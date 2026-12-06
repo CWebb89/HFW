@@ -306,3 +306,64 @@ and spreads them. `Mode::Field` — beads traced from a distance field, variable
 that and covers every bar in the table within 1 %, at a cost that grows with the area under the layer
 rather than with its boundary. Making that the engine's wall mode, and measuring what it does to slice
 time and to the preview, is the work that follows this entry.
+
+## A strip one bead wide on a wall's midline was printed from both sides
+
+**Found and fixed 2026-12-08**, the same day and the same family as the entry above: one bead, laid
+twice.
+
+A bar **exactly three beads wide** (1.2 mm at 0.4) is filled by its first loop and nothing else: the two
+0.4 mm beads of loop 0 meet in the middle, and what is left between them is a strip exactly one bead
+wide sitting on the bar's own midline. The gap pass walks *each ring* of the remainder, and a strip that
+thin is bounded by two rings — one from each side — so both walks measure the same gap and each lays a
+strand down the middle of it. Measured on a 40 mm bar:
+
+| bar | before | after | the bar holds |
+| --- | --- | --- | --- |
+| 1.2 mm | 63.3 mm² (158 %) | **47.8 mm² (99.6 %)** | 48.0 mm² |
+| 2.0 mm | 79.8 mm² | 79.8 mm² | 80.0 mm² |
+| 2.4 mm | 96.0 mm² | 96.0 mm² | 96.0 mm² |
+
+```fish
+cargo test -p hfw-walls --test field_beads -- --ignored --nocapture what_each_mode_covers_on_a_bar
+```
+
+**Fix.** `poly::gap_fill` keeps the strands it has laid, and `without_strands` cuts a candidate strand
+where it lies within half the narrower of the two beads of one already laid; a run that is wholly inside
+another is dropped, one that only overlaps at its end is shortened. The test
+`a_section_that_divides_exactly_prints_its_middle_bead_once` now checks the ladder as well as the field
+generator, and it fails without this (`the ladder laid 63.3 mm² of bead in a 48.0 mm² bar`).
+
+Benchy, 0.2 mm, `profiles/voron_klipper.cfg`: filament 3615.5 → **3613.7 mm** (the case does not occur on
+the hull), slice CPU 8.54 → **8.50 s** (median of 5), material ratios unchanged (cube 1.0070, sphere
+1.0037, torus 1.0151). A narrow fix for a narrow defect, and the eleven bars in the generator's diagnostic
+now cover their own area to within 0.4 % except 1.4 mm (+14 %, the ladder cannot re-space) and 0.46 mm
+(+73 %, a wall thinner than one bead).
+
+## Wall mode `Field`: better material, worse paths — measured, and why it is not the default
+
+**Measured 2026-12-08**, when the next piece of work was going to be making the medial-axis generator the
+engine's wall mode on the strength of its material ratios. It is not ready, and the reasons are numbers.
+
+| | ladder + gap pass (`hfw`) | medial axis (`field`) |
+| --- | --- | --- |
+| material ratio cube / sphere / torus | 1.0070 / 1.0037 / 1.0151 | **1.0062 / 1.0022 / 1.0027** |
+| Benchy filament, 240 layers at 0.2 | 3613.7 mm | 3371.5 mm (−6.7 %) |
+| slice CPU, median of 5 | **8.50 s** | 9.26 s |
+| a 1.0 mm bar (holds 40.0 mm²) | 32.2 mm² (81 %) | 45.1 mm² (113 %) |
+| vertices on the Benchy's z=10.8 layer | **526** | 757 |
+
+The ratios favour the field generator, and one bar out of eleven favours it strongly — but the paths are
+the wrong shape where the layer tapers. On the Benchy's z=10.8 layer the bow's outer wall is a chain of
+0.1–0.2 mm steps with slivers of nothing between them, where the ladder's offsets are smooth; the −6.7 %
+of filament on the Benchy is not economy, it is the same slivers (a hole in a wall). The cause is in the
+method, not in a bug: the paths are iso-lines of a distance field **sampled on a 0.2 mm grid**, and a
+bilinear level set can only be as smooth as the grid it is sampled on, while an offset of the true polygon
+is exact. Flattening the per-cell width to the nominal one (`HFW_FIELD_FLAT`) does not remove the steps,
+which rules out the width as their cause.
+
+So `Mode::Field` stays a diagnostic and `Mode::Hfw` stays the engine's mode. What the field generator
+measures — how wide the section is, and therefore how many beads it holds — is still the right input for
+the ladder; the step that is missing is an **exact** medial-axis decomposition (Arachne's own approach:
+branches of the skeleton, each with its own measured width, offset as polygons), which is a piece of work
+of its own and not a mode switch.

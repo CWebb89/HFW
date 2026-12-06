@@ -40,6 +40,17 @@ fn area(line: &Line) -> f64 {
     a
 }
 
+fn length(pts: &[V2], closed: bool) -> f64 {
+    let mut s = 0.0;
+    for i in 1..pts.len() {
+        s += pts[i - 1].dist(pts[i]);
+    }
+    if closed && pts.len() > 2 {
+        s += pts[pts.len() - 1].dist(pts[0]);
+    }
+    s
+}
+
 fn total(lines: &[Line]) -> f64 {
     lines.iter().map(area).sum()
 }
@@ -194,6 +205,22 @@ fn a_section_that_divides_exactly_prints_its_middle_bead_once() {
         covered <= 1.05 * band,
         "a 1.2 mm bar holds 1.2 mm of beads, not a middle bead printed twice: \
          {covered:.1} mm² against the layer's {band:.1}"
+    );
+    // And the ladder the engine runs has to hold it too. Three 0.4 mm loops fill a 1.2 mm bar
+    // exactly, so the middle strip left over is one bead wide and lies on the bar's midline: the
+    // gap pass walks it from both sides and, before `without_strands`, laid the same strand down its
+    // middle twice — 1.58 mm of bead in a 1.2 mm wall.
+    let ladder = generate(&region, &WallParams::new(0.4, 3), WallMode::Hfw);
+    let laid = total(&ladder.lines);
+    assert!(
+        laid <= 1.05 * band,
+        "the ladder laid {laid:.1} mm² of bead in a {band:.1} mm² bar: a strip one bead wide on the \
+         midline is one strand, not one from each side"
+    );
+    assert!(
+        laid >= 0.95 * band,
+        "the ladder left {:.1} mm² of a {band:.1} mm² bar unprinted",
+        band - laid
     );
 }
 
@@ -397,9 +424,14 @@ fn what_each_mode_covers_on_a_bar() {
             strands,
             total(&field.lines),
             field.lines.len(),
-            hfw.lines
+            field.lines
                 .iter()
-                .map(|l| format!("{:.2}", l.width.iter().sum::<f64>() / l.width.len() as f64))
+                .map(|l| format!(
+                    "len {:.1} w {:.3} kind {}",
+                    length(&l.pts, l.closed),
+                    l.width.iter().sum::<f64>() / l.width.len() as f64,
+                    l.kind.is_wall() as u8
+                ))
                 .collect::<Vec<_>>()
         );
     }

@@ -273,6 +273,12 @@ pub(crate) fn gap_fill(rest: &[Vec<V2>], p: &Params, out: &mut Vec<Line>, stats:
     let mut claims = Claims::new();
     let mut arc = 0.0;
     let smallest_area = 0.25 * p.w * p.w;
+    // Strands this pass has already laid, with the width each one covers. A strip that is thinner
+    // than two beads is walked from both of the band's sides, and each side measures the same gap
+    // and lays the same strand down the middle of it: on a bar exactly three beads wide that is the
+    // middle bead printed twice. A run that lies inside a strand already laid is that second pass,
+    // and it is dropped.
+    let mut placed: Vec<(Vec<V2>, f64)> = Vec::new();
     for ring in &region.rings {
         if hfw_kernel::ring_signed_area(ring).abs() < smallest_area {
             continue;
@@ -305,19 +311,91 @@ pub(crate) fn gap_fill(rest: &[Vec<V2>], p: &Params, out: &mut Vec<Line>, stats:
             if length_of(&sp) < shortest {
                 continue;
             }
-            stats.gaps += 1;
-            stats.points += sp.len();
-            out.push(Line {
-                pts: sp,
-                width: sw,
-                closed: false,
-                kind: Kind::Middle,
-                flow: 1.0,
-                overhang: 0.0,
-                object: 0,
-            });
+            for piece in without_strands(&sp, &sw, &placed) {
+                if length_of(&piece.0) < shortest {
+                    continue;
+                }
+                stats.gaps += 1;
+                stats.points += piece.0.len();
+                placed.push((piece.0.clone(), piece.1));
+                out.push(Line {
+                    pts: piece.0,
+                    width: piece.2,
+                    closed: false,
+                    kind: Kind::Middle,
+                    flow: 1.0,
+                    overhang: 0.0,
+                    object: 0,
+                });
+            }
         }
     }
+}
+
+/// Cuts a strand where it would lie inside a strand already laid by this pass.
+///
+/// Returns the pieces that cover ground nothing else has: the point list split at the runs whose
+/// distance to an already-placed strand is under half the narrower of the two beads, with the widths
+/// cut the same way. A piece keeps a single width — the median of its own — because a strand laid
+/// inside another is a whole strand or none of it, never half.
+fn without_strands(
+    pts: &[V2],
+    widths: &[f64],
+    placed: &[(Vec<V2>, f64)],
+) -> Vec<(Vec<V2>, f64, Vec<f64>)> {
+    if placed.is_empty() {
+        return vec![(pts.to_vec(), median_of(widths), widths.to_vec())];
+    }
+    let mut runs: Vec<Vec<usize>> = vec![Vec::new()];
+    for i in 0..pts.len() {
+        let w = widths[i];
+        let clear = placed.iter().all(|(line, lw)| {
+            let half = 0.5 * w.min(*lw);
+            nearest_on(line, pts[i]) > half
+        });
+        if clear {
+            runs.last_mut().expect("a run is open").push(i);
+        } else if !runs.last().expect("a run is open").is_empty() {
+            runs.push(Vec::new());
+        }
+    }
+    let mut out = Vec::new();
+    for run in runs {
+        if run.len() < 2 {
+            continue;
+        }
+        let piece: Vec<V2> = run.iter().map(|&i| pts[i]).collect();
+        let ww: Vec<f64> = run.iter().map(|&i| widths[i]).collect();
+        let w = median_of(&ww);
+        out.push((piece, w, ww));
+    }
+    out
+}
+
+/// Distance from a point to the nearest segment of a polyline.
+fn nearest_on(line: &[V2], q: V2) -> f64 {
+    let mut best = f64::INFINITY;
+    for w in line.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let ab = b - a;
+        let len2 = ab.x * ab.x + ab.y * ab.y;
+        let t = if len2 > 0.0 {
+            (((q - a).x * ab.x + (q - a).y * ab.y) / len2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        best = best.min(q.dist(a + V2::new(ab.x * t, ab.y * t)));
+    }
+    best
+}
+
+fn median_of(values: &[f64]) -> f64 {
+    if values.is_empty() {
+        return 0.0;
+    }
+    let mut v = values.to_vec();
+    v.sort_by(f64::total_cmp);
+    v[v.len() / 2]
 }
 
 /// Walks one ring at a fixed spacing, sampling the gap across it.
