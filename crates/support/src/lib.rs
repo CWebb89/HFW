@@ -818,7 +818,13 @@ fn contact_nodes(mask: &[u64], grid: &SkinGrid, tip_r: f64, spacing: f64) -> Vec
                     stack.push((ux, uy));
                 }
             }
-            let (x0, y0) = *members.iter().min().unwrap();
+            // Each axis's own minimum, not the minimum *pair*: a patch that is a hook — one
+            // column tall on the left, one row wide at the bottom on the right — has its
+            // lexicographically smallest pair at the top of the left column, and every member
+            // of the bottom row then subtracts a larger `y` from a smaller one. That panicked
+            // with `attempt to subtract with overflow` on a rotated Benchy (docs/BUGS.md).
+            let x0 = members.iter().map(|(x, _)| *x).min().unwrap_or(0);
+            let y0 = members.iter().map(|(_, y)| *y).min().unwrap_or(0);
             for (cx, cy) in members {
                 if (cx - x0) % cells != 0 || (cy - y0) % cells != 0 {
                     continue;
@@ -1776,6 +1782,47 @@ mod tests {
         assert!(
             !cell(&columns(&m).0[15], &grid, 20.0, 10.0),
             "a bed-only column cannot float over the part"
+        );
+    }
+}
+
+#[cfg(test)]
+mod contact_node_tests {
+    use super::*;
+    use hfw_kernel::{Region, V2};
+
+    /// A hook-shaped patch: the cells are (2,5), (3,5), (3,4) and (3,3), so the lexicographically
+    /// smallest pair is (2,5) while the smallest `y` in the patch is 3. Substituting the pair's
+    /// minimum for each axis's own minimum underflows a `usize` here.
+    #[test]
+    fn a_hook_shaped_patch_is_sampled_without_underflowing() {
+        // A grid big enough for an 8x8 patch, built from a 10 mm square at 1 mm resolution.
+        let square = Region::new(vec![vec![
+            V2::new(0.0, 0.0),
+            V2::new(10.0, 0.0),
+            V2::new(10.0, 10.0),
+            V2::new(0.0, 10.0),
+        ]]);
+        let skin = SkinGrid::new(&[square], 1.0);
+        let g = skin.grid;
+        println!("grid {}x{} h {}", g.nx, g.ny, g.h);
+        // A hook: cells (2,5), (3,5), (3,4), (3,3). Lexicographic min is (2,5); (3,3) has a
+        // smaller y, so `cy - y0` underflows for it.
+        let mut mask = vec![0u64; (g.nx * g.ny).div_ceil(64)];
+        for (ix, iy) in [(2usize, 5usize), (3, 5), (3, 4), (3, 3)] {
+            let id = iy * g.nx + ix;
+            mask[id / 64] |= 1u64 << (id % 64);
+        }
+        let nodes = contact_nodes(&mask, &skin, 0.4, 1.0);
+        assert!(
+            !nodes.is_empty(),
+            "the patch is supported, so it has contact nodes"
+        );
+        assert!(
+            nodes
+                .iter()
+                .all(|node| node.x.is_finite() && node.y.is_finite()),
+            "every node is a finite point"
         );
     }
 }

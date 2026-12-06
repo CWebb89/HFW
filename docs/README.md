@@ -1,6 +1,6 @@
 # The documents, and what each one is for
 
-Twenty-one documents live here. Each has one job, and no two answer the same
+Twenty-two documents live here. Each has one job, and no two answer the same
 question. "Generated" means a script writes it — edit the script, never the file.
 
 ## Start with these
@@ -25,6 +25,7 @@ question. "Generated" means a script writes it — edit the script, never the fi
 | `SLICE-SPEED-STATUS.md` | where the clock stands, what each phase costs, what was fixed and what was not |
 | `PRINT-TESTS.md` | the physical print sheet. **Unfilled** — nothing from this engine has been printed yet |
 | `TESTING-BY-HAND.md` | copy-paste manual testing, written for someone who does not write Rust |
+| `BUGS.md` | defects found by something other than this repository's gate — symptom, cause, fix, reproduction; one entry per defect | current, newest first |
 
 ## What it understands
 
