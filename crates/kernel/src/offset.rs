@@ -30,6 +30,8 @@ use i_overlay::mesh::int::arc::ArcOptions;
 use i_overlay::mesh::int::outline::offset::IntOutlineOffset;
 use i_overlay::mesh::int::style::{IntLineJoin, IntOutlineStyle};
 
+use std::collections::HashMap;
+
 use crate::geom::{ring_signed_area, V2};
 
 /// Lattice units per millimetre: one nanometre.
@@ -127,7 +129,7 @@ fn operated(a: &[Vec<V2>], b: &[Vec<V2>], rule: OverlayRule) -> Vec<Vec<V2>> {
     let origin = origin_of(&[a, b]);
     let subj = snap_shapes(a, origin);
     let clip = snap_shapes(b, origin);
-    unsnap(subj.overlay(&clip, rule, FillRule::Positive), origin)
+    unsnap(subj.overlay(&clip, rule, FillRule::Positive), origin, true)
 }
 
 /// Runs one or two offsets on a single lattice, snapping and unsnapping once.
@@ -149,7 +151,7 @@ fn lattice(rings: &[Vec<V2>], first: f64, second: f64, arc_tol: f64, join: Join)
             return Vec::new();
         }
     }
-    unsnap(shapes, origin)
+    unsnap(shapes, origin, true)
 }
 
 /// Where a layer's coordinates are moved to before they are snapped.
@@ -308,7 +310,7 @@ pub const MIN_SEGMENT_MM: f64 = 0.005;
 const DEBRIS: f64 = 1.0e-6;
 
 /// Reads the lattice back, dropping rings whose vertices all collapsed.
-fn unsnap(shapes: IntShapes<i32>, origin: V2) -> Vec<Vec<V2>> {
+fn unsnap(shapes: IntShapes<i32>, origin: V2, folds: bool) -> Vec<Vec<V2>> {
     let mut rings = Vec::new();
     for shape in shapes {
         for contour in shape {
@@ -324,7 +326,11 @@ fn unsnap(shapes: IntShapes<i32>, origin: V2) -> Vec<Vec<V2>> {
                     )
                 })
                 .collect();
-            let ring = without_micro_edges(&without_spikes(&ring));
+            let ring = if folds {
+                without_micro_edges(&without_folds(&ring))
+            } else {
+                without_micro_edges(&ring)
+            };
             if ring.len() >= 3 && ring_signed_area(&ring).abs() >= DEBRIS {
                 rings.push(ring);
             }
@@ -333,41 +339,146 @@ fn unsnap(shapes: IntShapes<i32>, origin: V2) -> Vec<Vec<V2>> {
     rings
 }
 
-/// The ring with every zero-width out-and-back removed.
+/// The ring with every run that leaves a point and comes back to it, with nothing between, removed.
 ///
-/// A sliver is `A -> B -> C` where `C` lands back on `A`: the ring leaves a point, travels out and
-/// comes back along the line it went, so the material between is a strip of no width that no bead
-/// can follow and no preview can draw as anything but a spike.
+/// A fold is a run `A -> ... -> B -> ... -> A` that goes out and comes back along the same line: the
+/// strip between the two directions has no width, so it encloses no material, no bead can follow it,
+/// and a preview draws it as a spike standing out of the wall — or, when the run is long, as a bead
+/// laid where there is nothing to lay it on.
 ///
-/// Measured, on the Benchy at 0.2 mm: the closing leaves **two of these per layer**, each exactly
-/// `2r` = 0.049 mm long, at the places the wall's seam puts its two ends; the wall ladder's own
-/// erosion leaves more, up to **3.1 mm** long, where a thin neck pinches. The common factor is not
-/// their length — it is that the ring returns to within a micron of where it left, which is what
-/// this tests, so a genuine notch of any printable width survives.
-fn without_spikes(ring: &[V2]) -> Vec<V2> {
+/// Where it comes from, measured on the Benchy at 0.2 mm (`crates/engine/tests/wall_turns.rs`,
+/// `one_slot`): a tapered band eroded at exactly the width the band has when it runs out leaves the
+/// two sides of the erosion on the same line, and the integer offset returns that line as a ribbon
+/// **3.12 mm long whose ends are 1.1 µm apart** — two of them per layer at ±`y`, and the wall ladder
+/// only produces them at all at this one loop offset (`-0.99` and `-1.01` mm are clean).
+///
+/// The test is a *property*, not a length. A run from `i` to `j` is a fold when its two ends land
+/// within [`MIN_SEGMENT_MM`] of each other **and** the strip between them is thinner than that on
+/// average, `2 · |area| / length` — the width of a strip with that area and that length. That is
+/// what tells a fold from a notch: a slit of printable width encloses real area per unit length and
+/// survives, whatever its length; a fold encloses none, so dropping it leaves the material the ring
+/// stands for unchanged, which is why this is safe to do last rather than a smoothing pass.
+///
+/// It subsumes the one-vertex spike test this replaces: a spike is the run `before -> tip -> after`
+/// whose ends land together with no width between them.
+fn without_folds(ring: &[V2]) -> Vec<V2> {
     let mut out = ring.to_vec();
-    let mut index = 0;
-    while index < out.len() && out.len() > 3 {
-        let n = out.len();
-        let before = out[(index + n - 1) % n];
-        let here = out[index];
-        let after = out[(index + 1) % n];
-        let (u, v) = (here - before, after - here);
-        let (lu, lv) = (u.len(), v.len());
-        if lu > 1e-12 && lv > 1e-12 {
-            let cos = ((u.x * v.x + u.y * v.y) / (lu * lv)).clamp(-1.0, 1.0);
-            let turn = cos.acos().to_degrees();
-            if turn > 150.0 && (after - before).len() <= MIN_SEGMENT_MM {
-                out.remove(index);
-                // The removal can leave its own micro-edge at the same place: step back and look
-                // again rather than skipping past it.
-                index = index.saturating_sub(1);
-                continue;
-            }
+    while out.len() >= 4 {
+        // A fold is a run that leaves a point and comes back to it, so the ring that holds one either
+        // turns back on itself (a fold's far end is a reversal) or carries a segment shorter than the
+        // distance its ends are allowed to be apart. Both are a handful of multiplications per
+        // vertex, which is what keeps the search below off rings that cannot hide a fold.
+        if !may_contain_a_fold(&out) {
+            break;
         }
-        index += 1;
+        let n = out.len();
+        let Some((start, end)) = longest_fold(&out) else {
+            break;
+        };
+        // Keep the fold's base point, then everything from its far end round to the point before
+        // the base: the run between them is the part with no width. `without_micro_edges`, which
+        // runs next, collapses the two base points into one.
+        let mut next: Vec<V2> = Vec::with_capacity(n);
+        next.push(out[start]);
+        next.extend((end..start + n).map(|k| out[k % n]));
+        out = next;
     }
     out
+}
+
+/// Whether the ring could hold a fold: a turn sharper than 150 degrees, or a segment shorter than
+/// [`MIN_SEGMENT_MM`].
+///
+/// Necessity, not sufficiency — a fold's own test is in [`longest_fold`]. A fold's far end is a
+/// reversal, so the ring turns back on itself there; and where a fold rejoins the boundary it does so
+/// between two points that are closer together than the distance its ends may be apart. Failing both
+/// means no pair of points can be the ends of a fold.
+///
+/// The comparison is squared because this runs on every ring an offset returns, and a square root
+/// or an arc cosine there is most of the cost of the search it is meant to avoid.
+fn may_contain_a_fold(ring: &[V2]) -> bool {
+    let n = ring.len();
+    let short = MIN_SEGMENT_MM * MIN_SEGMENT_MM;
+    for i in 0..n {
+        let before = ring[(i + n - 1) % n];
+        let here = ring[i];
+        let after = ring[(i + 1) % n];
+        let (u, v) = (here - before, after - here);
+        if u.len2() <= short {
+            return true;
+        }
+        let dot = u.dot(v);
+        // A turn `t` over 150 degrees is `dot < 0` and `dot^2 > 0.75 |u|^2 |v|^2`.
+        if dot < 0.0 && dot * dot > 0.75 * u.len2() * v.len2() {
+            return true;
+        }
+    }
+    false
+}
+
+/// The longest run of `ring` that comes back to where it left, as `(start, end)` with
+/// `start < end < start + n`, or `None` when there is none.
+///
+/// Only pairs of points within [`MIN_SEGMENT_MM`] of each other can be the ends of a fold, so the
+/// search is a grid of that pitch rather than every pair: a ring of a few thousand points is a few
+/// thousand lookups, and the lookups only happen on rings an offset returned.
+fn longest_fold(ring: &[V2]) -> Option<(usize, usize)> {
+    let n = ring.len();
+    if n < 4 {
+        return None;
+    }
+    let cell = MIN_SEGMENT_MM;
+    let bucket = |p: V2| ((p.x / cell).floor() as i64, (p.y / cell).floor() as i64);
+    let mut grid: HashMap<(i64, i64), Vec<usize>> = HashMap::with_capacity(n * 2);
+    for (index, &point) in ring.iter().enumerate() {
+        grid.entry(bucket(point)).or_default().push(index);
+    }
+    // Chord lengths and cross products around the ring, twice over, so the run between any two
+    // indices is a subtraction rather than a walk.
+    let mut chord = vec![0.0f64; 2 * n + 1];
+    let mut cross = vec![0.0f64; 2 * n + 1];
+    for k in 0..2 * n {
+        let a = ring[k % n];
+        let b = ring[(k + 1) % n];
+        chord[k + 1] = chord[k] + (b - a).len();
+        cross[k + 1] = cross[k] + a.cross(b);
+    }
+    let mut best: Option<(f64, usize, usize)> = None;
+    for i in 0..n {
+        let (cx, cy) = bucket(ring[i]);
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                let Some(candidates) = grid.get(&(cx + dx, cy + dy)) else {
+                    continue;
+                };
+                for &j in candidates {
+                    // The run has to go forward and not all the way round: `j` is the same point
+                    // as `i` only when the ring visits that cell again.
+                    let ahead = (j + n - i) % n;
+                    if ahead < 2 || ahead > n - 2 {
+                        continue;
+                    }
+                    if (ring[j] - ring[i]).len() > MIN_SEGMENT_MM {
+                        continue;
+                    }
+                    let end = i + ahead;
+                    let length = chord[end] - chord[i];
+                    if length <= 2.0 * MIN_SEGMENT_MM {
+                        continue;
+                    }
+                    // Shoelace of the closed run `i -> .. -> j -> i`.
+                    let area = 0.5 * ((cross[end] - cross[i]) + ring[j % n].cross(ring[i])).abs();
+                    if 2.0 * area / length > MIN_SEGMENT_MM {
+                        continue;
+                    }
+                    if best.map(|(run, _, _)| length > run).unwrap_or(true) {
+                        best = Some((length, i, end));
+                    }
+                }
+            }
+        }
+    }
+    best.map(|(_, i, end)| (i, end))
 }
 
 /// The ring with every run of segments shorter than [`MIN_SEGMENT_MM`] collapsed to one segment.
@@ -558,6 +669,64 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_run_that_comes_back_to_where_it_left_is_removed_however_long_it_is() {
+        // The shape the wall ladder's own erosion produced on the Benchy at 0.2 mm: a rectangle
+        // whose right edge carries a 3 mm sliver of no width, and a second sliver inside it. The
+        // sliver is `A -> out -> back -> A` with the two directions 1.1 um apart, which is what an
+        // erosion at exactly the half-width of a 2 mm wall returns. A bead cannot be laid on it, so
+        // it is not part of the ring.
+        let ring = vec![
+            V2::new(0.0, 0.0),
+            V2::new(10.0, 0.0),
+            V2::new(10.0, 3.0),
+            V2::new(13.0, 3.0),
+            V2::new(10.0011, 3.0),
+            V2::new(10.0, 10.0),
+            V2::new(0.0, 10.0),
+        ];
+        let out = without_micro_edges(&without_folds(&ring));
+        // The rectangle, with its right edge still split where the sliver left it: five points, and
+        // nothing outside the rectangle.
+        assert_eq!(out.len(), 5, "the sliver is gone: {out:?}");
+        assert!(
+            out.iter().all(|p| p.x <= 10.0011 + 1e-9),
+            "nothing sticks out: {out:?}"
+        );
+        let out_area = ring_signed_area(&out).abs();
+        assert!(
+            (out_area - 100.0).abs() < 1e-9,
+            "the rectangle is untouched: {out_area}"
+        );
+        // The fold rule alone leaves the two base points, a micron apart; the micro-edge pass is
+        // what makes them one, and `unsnap` runs the two in that order.
+        assert_eq!(without_folds(&ring).len(), 6);
+    }
+
+    #[test]
+    fn a_notch_of_printable_width_survives_the_fold_rule() {
+        // The same rectangle, with a 0.2 mm slot cut into it instead of a sliver. The slot is a
+        // genuine feature: it encloses area per unit of its own length, so the fold rule leaves it.
+        let ring = vec![
+            V2::new(0.0, 0.0),
+            V2::new(10.0, 0.0),
+            V2::new(10.0, 3.0),
+            V2::new(6.0, 3.0),
+            V2::new(6.0, 7.0),
+            V2::new(5.8, 7.0),
+            V2::new(5.8, 3.0),
+            V2::new(0.0, 3.0),
+        ];
+        let out = without_folds(&ring);
+        assert_eq!(out.len(), ring.len(), "the slot survives: {out:?}");
+    }
+
+    #[test]
+    fn a_plain_square_keeps_every_corner() {
+        let ring = square(10.0);
+        assert_eq!(without_folds(&ring), ring);
     }
 
     #[test]

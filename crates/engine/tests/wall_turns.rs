@@ -417,31 +417,55 @@ fn measure(name: &str, z: f64, layer_height: f64) {
         "{}",
         Turns::over_rings(&walls).line("3. wall paths, as planned")
     );
-    // The ladder's own first offset, straight from the kernel, then the simplify pass after it, so
-    // a sliver can be attributed to one or the other.
-    let outer = walls.first().cloned().unwrap_or_default();
-    let _ = outer;
-    let offset = hfw_kernel::offset::offset_rings(
-        &layer.reference,
-        -0.4,
-        0.002,
-        hfw_kernel::offset::Join::Miter,
-    );
-    println!(
-        "{}",
-        Turns::over_rings(&offset).line("3a. kernel offset -0.4")
-    );
-    let simplified_walls: Vec<Vec<V2>> = offset
-        .iter()
-        .map(|ring| {
-            let widths = vec![0.4; ring.len()];
-            hfw_walls::simplify(ring, &widths, 0.05, 0.02, true).0
-        })
-        .collect();
-    println!(
-        "{}",
-        Turns::over_rings(&simplified_walls).line("3b. then walls::simplify")
-    );
+    // The ladder exactly as `crates/walls` builds it, one loop at a time: the same offsets, the same
+    // arc tolerance the wall generator passes to the kernel (0.02), then the same simplify call
+    // `push_loops` makes. This is the only way to say which loop a sliver is born in, because a
+    // staged reproduction that uses a different offset or tolerance measures a different object —
+    // the first version of this table offset by a whole `w` at a 0.002 tolerance and reported 26
+    // sharp turns where the plan has 82.
+    let p = hfw_walls::WallParams::new(0.4, 3);
+    for i in 0..p.walls {
+        let offset = p.loop_offset(i);
+        let ring = hfw_kernel::offset::offset_rings(
+            &layer.reference,
+            -offset,
+            0.02,
+            hfw_kernel::offset::Join::Miter,
+        );
+        println!(
+            "{}",
+            Turns::over_rings(&ring).line(&format!(
+                "3{}. offset -{offset:.2} loop {i}",
+                (b'a' + i as u8) as char
+            ))
+        );
+        let simplified: Vec<Vec<V2>> = ring
+            .iter()
+            .map(|ring| {
+                let widths = vec![p.loop_width(i); ring.len()];
+                hfw_walls::simplify(ring, &widths, p.simplify, 0.05 * p.w, true).0
+            })
+            .collect();
+        println!(
+            "{}",
+            Turns::over_rings(&simplified).line(&format!("   . loop {i} after simplify"))
+        );
+        if std::env::var_os("HFW_TURNS_DUMP").is_some() {
+            for simplify_at in [0.012, 0.05] {
+                let s: Vec<Vec<V2>> = ring
+                    .iter()
+                    .map(|ring| {
+                        let widths = vec![p.loop_width(i); ring.len()];
+                        hfw_walls::simplify(ring, &widths, simplify_at, 0.05 * p.w, true).0
+                    })
+                    .collect();
+                println!(
+                    "{}",
+                    Turns::over_rings(&s).line(&format!("   . loop {i} simplify {simplify_at}"))
+                );
+            }
+        }
+    }
     if std::env::var_os("HFW_TURNS_DUMP").is_some() {
         println!(
             "  sharpest joints in the region:\n{}",
@@ -511,4 +535,279 @@ fn the_region_of_a_sphere_is_as_smooth_as_its_slice() {
         "the sliced section already has right angles: {}",
         turns.line("sliced")
     );
+}
+
+/// The section and one eroded ring drawn together, so a zero-width ribbon can be *seen*.
+#[test]
+#[ignore = "diagnostic: SVG of the section and one offset ring over a box"]
+fn one_slot_svg() {
+    let path = PathBuf::from(std::env::var("HFW_TURNS_MODEL").expect("model"));
+    let z: f64 = std::env::var("HFW_TURNS_Z")
+        .ok()
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(10.9);
+    let delta: f64 = std::env::var("HFW_TURNS_DELTA")
+        .ok()
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(-1.0);
+    // The box, x0,y0,x1,y1.
+    let raw = std::env::var("HFW_TURNS_BOX").unwrap_or("-9,-8,-2,-4".into());
+    let v: Vec<f64> = raw.split(',').map(|s| s.parse().unwrap()).collect();
+    let (x0, y0, x1, y1) = (v[0], v[1], v[2], v[3]);
+    let scale: f64 = std::env::var("HFW_TURNS_SCALE")
+        .ok()
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(120.0);
+    let (w, h) = ((x1 - x0) * scale, (y1 - y0) * scale);
+    let tx = |p: V2| -> (f64, f64) { ((p.x - x0) * scale, (y1 - p.y) * scale) };
+    let mut svg = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" \
+         viewBox=\"0 0 {w} {h}\"><rect width=\"{w}\" height=\"{h}\" fill=\"#101010\"/>"
+    );
+    let mesh = Mesh::load_stl(&path).expect("fixture loads");
+    let (_, region) = slice_plane(&mesh, z).expect("slice");
+    for ring in &region.rings {
+        let d: Vec<String> = ring
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let (a, b) = tx(*p);
+                if i == 0 {
+                    format!("M {a:.2} {b:.2}")
+                } else {
+                    format!("L {a:.2} {b:.2}")
+                }
+            })
+            .collect();
+        svg.push_str(&format!(
+            "<path d=\"{}Z\" fill=\"none\" stroke=\"#4a6a8a\" stroke-width=\"0.7\"/>",
+            d.join(" ")
+        ));
+    }
+    let ring = hfw_kernel::offset::offset_rings(
+        &region.rings,
+        delta,
+        0.02,
+        hfw_kernel::offset::Join::Miter,
+    );
+    for (r, rr) in ring.iter().enumerate() {
+        let d: Vec<String> = rr
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let (a, b) = tx(*p);
+                if i == 0 {
+                    format!("M {a:.2} {b:.2}")
+                } else {
+                    format!("L {a:.2} {b:.2}")
+                }
+            })
+            .collect();
+        svg.push_str(&format!(
+            "<path d=\"{}Z\" fill=\"none\" stroke=\"#{:06x}\" stroke-width=\"1.2\"/>",
+            d.join(" "),
+            0x404040 + 0x2f2f2f * (r as u32 % 4)
+        ));
+    }
+    svg.push_str("</svg>");
+    std::fs::write("/tmp/hfw-slot.svg", svg).expect("write");
+    println!("wrote /tmp/hfw-slot.svg");
+}
+
+/// Are the plan's sharp turns the model's own corners, or new ones?
+#[test]
+#[ignore = "diagnostic: every drawable sharp turn, per stage, by place"]
+fn where_the_corners_are() {
+    let path = PathBuf::from(std::env::var("HFW_TURNS_MODEL").expect("model"));
+    let z: f64 = std::env::var("HFW_TURNS_Z")
+        .ok()
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(10.9);
+    let mesh = Mesh::load_stl(&path).expect("fixture loads");
+    let (_, region) = slice_plane(&mesh, z).expect("slice");
+    let closed = hfw_walls::close_gaps(&region, 0.049);
+    let simplified = hfw_walls::simplify_region(&closed, 0.012);
+    println!("\nsection, every turn over 60 degrees (drawable or not):");
+    for ring in &region.rings {
+        let n = ring.len();
+        for i in 0..n {
+            let (a, b, c) = (ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]);
+            let (u, v) = (b - a, c - b);
+            if u.len() < 1e-9 || v.len() < 1e-9 {
+                continue;
+            }
+            let cos = (u.x * v.x + u.y * v.y) / (u.len() * v.len());
+            let turn = cos.clamp(-1.0, 1.0).acos().to_degrees();
+            if turn > 60.0 {
+                println!(
+                    "  section {:6.1}° at ({:>9.4},{:>9.4})  chords {:.4} {:.4}",
+                    turn,
+                    b.x,
+                    b.y,
+                    u.len(),
+                    v.len()
+                );
+            }
+        }
+    }
+    println!(
+        "section after the region builder's simplify: {} rings",
+        simplified.rings.len()
+    );
+    let p = hfw_walls::WallParams::new(0.4, 3);
+    for i in 0..p.walls {
+        let offset = p.loop_offset(i);
+        let ring = hfw_kernel::offset::offset_rings(
+            &region.rings,
+            -offset,
+            0.02,
+            hfw_kernel::offset::Join::Miter,
+        );
+        let simplified: Vec<Vec<V2>> = ring
+            .iter()
+            .map(|r| {
+                let widths = vec![p.loop_width(i); r.len()];
+                hfw_walls::simplify(r, &widths, p.simplify, 0.05 * p.w, true).0
+            })
+            .collect();
+        for r in &simplified {
+            let n = r.len();
+            for k in 0..n {
+                let (a, b, c) = (r[(k + n - 1) % n], r[k], r[(k + 1) % n]);
+                let (u, v) = (b - a, c - b);
+                if u.len() < 1e-9 || v.len() < 1e-9 {
+                    continue;
+                }
+                let cos = (u.x * v.x + u.y * v.y) / (u.len() * v.len());
+                let turn = cos.clamp(-1.0, 1.0).acos().to_degrees();
+                if turn > 60.0 {
+                    println!(
+                        "  loop{i} {:6.1}° at ({:>9.4},{:>9.4})  chords {:.4} {:.4}",
+                        turn,
+                        b.x,
+                        b.y,
+                        u.len(),
+                        v.len()
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// How thick the wall is, and how much room a loop has inside it.
+///
+/// A loop path is the boundary of the region eroded by the loop's own offset, so a wall exactly twice
+/// the offset thick leaves a strip of no width: the ring that comes back is two lines a micron apart
+/// with the run between them empty. This prints both numbers — the wall's own thickness, measured as
+/// the distance from one contour to the other, and the mean strip each eroded ring encloses,
+/// `2 · |area| / perimeter`.
+#[test]
+#[ignore = "diagnostic: the wall's thickness, and the strip each eroded ring encloses"]
+fn a_wall_that_is_exactly_twice_the_offset_has_no_room() {
+    let path = PathBuf::from(std::env::var("HFW_TURNS_MODEL").expect("model"));
+    let z: f64 = std::env::var("HFW_TURNS_Z")
+        .ok()
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(10.9);
+    let mesh = Mesh::load_stl(&path).expect("fixture loads");
+    let (_, region) = slice_plane(&mesh, z).expect("slice");
+    // The thickest pair of contours: the hull's outer surface and its inner one.
+    let mut pairs: Vec<(f64, usize, usize, f64, f64)> = Vec::new();
+    for a in 0..region.rings.len() {
+        for b in 0..region.rings.len() {
+            if a == b {
+                continue;
+            }
+            let mut near = f64::MAX;
+            let mut wide = 0.0f64;
+            let mut sum = 0.0;
+            let mut count = 0;
+            for p in &region.rings[b] {
+                let d = region.rings[a]
+                    .iter()
+                    .map(|q| (*q - *p).len())
+                    .fold(f64::MAX, f64::min);
+                near = near.min(d);
+                wide = wide.max(d);
+                sum += d;
+                count += 1;
+            }
+            pairs.push((sum / count as f64, a, b, near, wide));
+        }
+    }
+    pairs.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap());
+    for (mean, a, b, near, wide) in pairs.iter().rev().take(4) {
+        println!(
+            "contour {a} -> contour {b}: mean {mean:.6} mm, nearest {near:.6}, farthest {wide:.6}"
+        );
+    }
+    for delta in [-0.2, -0.6, -1.0, -1.2] {
+        let rings = hfw_kernel::offset::offset_rings(
+            &region.rings,
+            delta,
+            0.02,
+            hfw_kernel::offset::Join::Miter,
+        );
+        println!("\noffset {delta:+.1} mm: {} rings", rings.len());
+        for (r, ring) in rings.iter().enumerate() {
+            let n = ring.len();
+            let perimeter: f64 = (0..n).map(|i| (ring[(i + 1) % n] - ring[i]).len()).sum();
+            let area = ring
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    let q = ring[(i + 1) % n];
+                    p.x * q.y - q.x * p.y
+                })
+                .sum::<f64>()
+                .abs()
+                * 0.5;
+            println!(
+                "  ring {r:>2}: {n:>5} points, perimeter {perimeter:9.3} mm, area {area:9.4} mm2, \
+                 strip {:.4} mm wide",
+                if perimeter > 0.0 {
+                    2.0 * area / perimeter
+                } else {
+                    0.0
+                }
+            );
+        }
+    }
+}
+
+/// How wide the window is in which a loop's erosion collapses into a fold.
+///
+/// A fold is not a property of the shape in the large: it is what happens when an offset lands on the
+/// shape's own scale. On the Benchy's layer 54 the third loop is clean at `-0.99` and `-1.01` mm and
+/// folds at `-1.00`, which is why a fix cannot be "smooth the output" — the output is right on either
+/// side of the knife.
+#[test]
+#[ignore = "diagnostic: the sharpest turn per offset, in steps of 0.005 mm"]
+fn a_fold_is_a_coincidence_of_one_offset() {
+    let path = PathBuf::from(std::env::var("HFW_TURNS_MODEL").expect("model"));
+    let z: f64 = std::env::var("HFW_TURNS_Z")
+        .ok()
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(10.9);
+    let mesh = Mesh::load_stl(&path).expect("fixture loads");
+    let (_, region) = slice_plane(&mesh, z).expect("slice");
+    for step in -4..=4 {
+        let delta = -1.0 + 0.005 * step as f64;
+        let ring = hfw_kernel::offset::offset_rings(
+            &region.rings,
+            delta,
+            0.02,
+            hfw_kernel::offset::Join::Miter,
+        );
+        let turns = Turns::over_rings(&ring);
+        println!(
+            "  offset {delta:+.3}: rings {:>2}, drawable >60° {:>3}, sharpest {:5.1}° at ({:.2}, {:.2})",
+            ring.len(),
+            turns.drawn[3],
+            turns.sharpest,
+            turns.at.0,
+            turns.at.1
+        );
+    }
 }

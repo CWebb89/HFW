@@ -109,20 +109,67 @@ HFW_TURNS_MODEL=~/downloads/3DBenchy.stl HFW_TURNS_Z=10.8 \
 ```
 
 Before: stage 2 (region) `needles 1`, sharpest turn 180.0°. After: `needles 0`, sharpest 93.2° — a
-corner of the cabin. The wall offset's own erosion produced more of them (up to 3.1 mm long) and
-those are gone too.
+corner of the cabin.
 
-**Fix.** `crates/kernel/src/offset.rs` cleans every ring it returns: `without_spikes` drops a vertex
-whose neighbours' ends land back within `MIN_SEGMENT_MM` of each other — zero width, whatever the
-length — and `without_micro_edges` collapses runs of segments shorter than 5 µm, which are the same
-defect before it has grown. Both are measured (see the staircase entry below), and the closing of a
-smooth circle now returns **exactly the points it was given**.
+**Fix, first half (2026-12-07).** `crates/kernel/src/offset.rs` cleans every ring it returns:
+`without_micro_edges` collapses runs of segments shorter than 5 µm, which are the same defect before it
+has grown, and `without_spikes` dropped a vertex whose neighbours' ends landed back within
+`MIN_SEGMENT_MM` of each other — zero width, whatever the length. Both are measured (see the staircase
+entry below), the closing of a smooth circle returns **exactly the points it was given**, and the
+material ratios moved towards 1.0 on all three fixtures (sphere 1.0082 → 1.0041, torus 1.0220 →
+1.0107). `without_spikes` could only see a fold **one vertex deep**, and the ladder's own erosion left
+longer ones; the second half below replaces it.
 
-**Still open**: the *paths* at layer 54 still contain a 180° turn between drawable beads. The
-diagnostic names it `(-6.0628,-6.1133) -> (-2.9444,-6.2866) -> (-6.0619,-6.1127)`: three millimetres
-out and back, ends 1.1 µm apart. It is a sliver created *after* the kernel — by `poly::ladder`'s
-`without_bead` or by `simplify`'s closed-ring pass, which anchors at the ring's first point and never
-looks at the segment that closes the loop — and it is the same defect the staircase entry counts.
+**The other half, fixed 2026-12-08.** The plan still had a 180° turn between drawable beads, and it
+was *not* in `poly::ladder`'s `without_bead` bookkeeping nor in `simplify`'s closed-ring pass, which is
+where the previous session's brief pointed it. It is the same defect one size larger: a **fold**, a run
+of a ring that leaves a point and comes back to it with nothing between. `without_spikes` could only
+see a fold one vertex deep (`A -> B -> A`); this one is a *ribbon*, with points along both directions.
+
+```fish
+cd ~/dev/HFW
+HFW_TURNS_MODEL=~/downloads/3DBenchy.stl HFW_TURNS_Z=10.8 HFW_TURNS_DUMP=1 \
+    cargo test --release -p hfw-engine --test wall_turns -- --ignored --nocapture one_layer
+```
+
+The diagnostic named it `(-6.0628,-6.1133) -> (-2.9444,-6.2866) -> (-6.0619,-6.1127)`: three
+millimetres out and back, **ends 1.1 µm apart**. It appears at exactly one loop offset — the Benchy's
+layer 54 planned at `-0.99` and `-1.01` mm has no 180° turn at all and its sharpest is 178°; at
+`-1.00` mm it is there (`wall_turns`, `a_fold_is_a_coincidence_of_one_offset`, which steps the offset
+by 0.005 mm and prints the sharpest turn at each). That is what a collapse landing on the shape's own
+scale looks like.
+
+**Fix.** `without_folds` in `crates/kernel/src/offset.rs` replaces `without_spikes`: it removes every
+run whose two ends land within `MIN_SEGMENT_MM` of each other **and** whose strip is thinner than that
+on average, `2 · |area| / length`. That is a property, not a length: a notch, a slit or a tapering
+spike encloses area per unit of its own length and survives whatever its size, and a fold encloses
+none — so removing it cannot change the material the ring stands for, which is why it is safe to do
+last rather than a smoothing pass. A one-vertex spike is the special case `before -> tip -> after`
+whose ends land together with no width between them, so the old test was deleted rather than kept
+beside the new one. The scan runs only on rings that could hold a fold — one with a turn over 150°, or
+a segment shorter than `MIN_SEGMENT_MM` — which is what keeps it off the rings that cannot.
+
+Measured, Benchy at 0.2 mm, 240 layers, `profiles/voron_klipper.cfg`:
+
+| | before | after |
+| --- | --- | --- |
+| filament (`hfw <model> --profile profiles/voron_klipper.cfg --gcode out.gcode`) | 3439.3 mm | **3433.4 mm** |
+| the 3.12 mm feather in the plan | present | gone |
+| slice CPU, 5 runs, median (`getrusage` of the same command) | 8.94 s | 9.36 s (+4.7 %) |
+
+**What is left, and why it is not the same defect.** Loop 2 is still the sharpest turn in the plan,
+180° at `(-6.0628,-6.1133)`, and it is a *tapering* spike, not a fold: the eroded region there is a
+1.93 × 9.49 mm patch with a 1.37 mm spike on each end whose width runs from 0.42 mm at the base to
+nothing. Measured with the same diagnostic (`a_wall_that_is_exactly_twice_the_offset_has_no_room`): the
+eroded rings at `-1.0` mm are 1182 points / 274.76 mm² and 125 points / 18.35 mm², and the patch is the
+second. Its ends are 0.42 mm apart, which is four hundred times `MIN_SEGMENT_MM`, so it is geometry —
+the strip where the wall runs out — and the fold rule must leave it. What *should* happen to a strip
+with no room for a bead is not a fold question at all: it is the gap pass's, and PrusaSlicer asked for
+the same three perimeters on the same model puts **five** centre lines across that wall
+(`prusa-slicer --export-gcode --perimeters 3 --layer-height 0.2 ~/downloads/3DBenchy.stl`; the
+crossings of `y=109.304` on its `Z=10.8` layer are at `x` = 70.238, 70.655, 71.089, 71.499, 71.938,
+about 0.42 mm apart), where a ladder asking for three loops a side emits six. That is a change to how
+every thin wall is planned — the owner's decision, not a fix to slip in while measuring a fold.
 
 ## Wall contours arrive staircased, and a preview draws the staircase
 
@@ -149,33 +196,42 @@ staircase from a benchy.
 ### What *is* wrong, measured
 
 With turns counted only between chords long enough to be drawn as a bead (0.1 mm — a quarter of a
-bead's width, which is what the preview skips below):
+bead's width, which is what the preview skips below), on the Benchy at 0.2 mm, layer 54:
 
 | stage | drawable turns > 60° |
 | --- | --- |
-| sliced section | 24 (the model's corners) |
+| sliced section | 24 |
 | region after closing | 16 |
-| kernel offset −0.4 mm | 26 |
-| wall paths as planned | **82** |
+| loop 0 (−0.20 mm), as planned | 29 |
+| loop 1 (−0.60 mm), as planned | 34 |
+| loop 2 (−1.00 mm), as planned | 14 |
+| **all three loops** | **77** |
 
-So the *planner* amplifies corners 3.4× between the section it was given and the paths it emits,
-which is 58 extra sharp corners a layer, and two per sliver. Two mechanisms were found and one is
-fixed:
+**The "3.4× amplification" was arithmetic, not a defect.** The table above was read as "one section
+gives 24, the plan gives 82, so the planner invents 58 corners". The plan is *three loops* of that
+section: every loop goes round the model's own corners, so three loops of a section with 24 drawable
+corners is ~72 drawable corners by construction. `where_the_corners_are` prints all of them with
+their coordinates, and every sharp turn on loop 0 and loop 1 is one of the section's own, moved out
+by its loop's offset — `(-7.0628,-5.7468)` in the section is `(-6.8628,-5.5468)` on loop 0 and
+`(-6.4628,-5.1468)` on loop 1. Nothing is invented. (The count rises from 24 to 29 within a single
+loop because `simplify` draws a corner as one turn where the section drew it across chords of 5 to
+50 µm, which the 0.1 mm filter does not count at all. Two pictures, one corner.)
 
-1. **Fixed, 2026-12-07**: the integer offsetting returned runs of vertices a few microns apart —
-   1 nm to 2.5 µm — wherever it came back to where it started. A segment with no direction has no
-   normal, so the next offset turned each run into a needle: the closing left **two 0.049 mm
-   out-and-backs per layer** on the Benchy (exactly `2 × slice_closing_radius`, at the two places the
-   seam puts the perimeter's ends) and the wall offset left more, up to 3.1 mm long. Both are gone
-   (`MIN_SEGMENT_MM`, `without_spikes` in `crates/kernel/src/offset.rs`). Measured: closing a
-   256-point circle of radius 15 mm by 0.049 mm now returns **exactly its own points**, the sphere's
-   wall paths have **zero** sharp joints, and the material ratios moved towards 1.0 on all three
-   fixtures (cube 1.0070 unchanged, sphere 1.0082 → 1.0041, torus 1.0220 → 1.0107).
-2. **Not fixed**: the erosion still emits slivers where a thin neck pinches, and the two sides of
-   each sliver are two of the 58. The next number to move is the 26 → 82 amplification; the
-   instrument is the same diagnostic, and the likely place is `poly::ladder`'s `without_bead`
-   bookkeeping plus `simplify`'s closed-ring pass, which anchors at the ring's first point and never
-   examines the segment that closes the loop.
+```fish
+cd ~/dev/HFW
+HFW_TURNS_MODEL=~/downloads/3DBenchy.stl HFW_TURNS_Z=10.9 \
+    cargo test --release -p hfw-engine --test wall_turns -- --ignored --nocapture where_the_corners_are
+```
 
-**Why it matters**: no renderer can draw a sliver smoothly, and a wall whose nozzle reverses
-direction deposits material twice in one place.
+What *was* wrong was a **fold**: a run of a ring that leaves a point and comes back to it with nothing
+between, which no bead can follow and which a preview draws as a bead standing out of the wall. It is
+fixed, and its measurement, its cause and the numbers that moved are in "A perimeter can reverse
+direction at the seam" above. After the fix the plan has **77** drawable turns over 60°, all but two
+of them the model's own. The two that are left are the ends of loop 2's *tapering* spike — real
+geometry, 0.42 mm wide where it starts — and the difference from PrusaSlicer there is that a thin wall
+gets as many beads as fit rather than one on a strip with no room; that entry says what that would
+cost and whose decision it is.
+
+**Why it matters**: a wall whose nozzle reverses direction deposits material twice in one place, and
+a preview draws the out-and-back as a bead standing out of the wall. A count of corners, without
+looking at where they are, cannot tell either from a Benchy's cabin.
