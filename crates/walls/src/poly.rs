@@ -79,6 +79,16 @@ fn ladder(region: &Region, p: &Params, track: bool) -> (Vec<Line>, Vec<Vec<V2>>,
         let t = std::time::Instant::now();
         let path = offset_rings(&viable.rings, -offset, ARC_TOL, Join::Miter);
         stats.ms_offset += t.elapsed().as_secs_f64() * 1e3;
+        // A path whose two sides are closer together than one bead is not a perimeter: two beads
+        // centred on it would print the same material twice. That is what a wall exactly as thick as
+        // the loop's offset times two leaves behind — the eroded region comes back as a strip, and
+        // the loop runs out along one side of it and back along the other. The strip's material is
+        // not lost: what the loop does not cover stays in `rest` and the gap pass prints it.
+        let path: Vec<Vec<V2>> = path
+            .into_iter()
+            .map(|ring| hfw_kernel::without_folds_within(&ring, width))
+            .filter(|ring| ring.len() >= 3)
+            .collect();
         if path.is_empty() {
             continue;
         }
@@ -88,7 +98,7 @@ fn ladder(region: &Region, p: &Params, track: bool) -> (Vec<Line>, Vec<Vec<V2>>,
         push_loops(&path, width, Kind::Side(i as u8), p, &mut lines, &mut stats);
         if track {
             for line in &lines[first..] {
-                rest = without_bead(&rest, std::slice::from_ref(&line.pts), offset, 0.5 * width);
+                rest = without_the_band(&rest, &line.pts, 0.5 * line.width[0]);
             }
         }
     }
@@ -135,6 +145,33 @@ pub(crate) fn printable(region: &Region, p: &Params) -> Region {
 /// Asking for that edge by growing the region would land a nanometre from the
 /// surface the caller already has, and the difference between two boundaries that
 /// close would come back as thousands of slivers.
+/// What one emitted path's bead leaves uncovered, given the remainder before it.
+///
+/// The bead of a path at width `w` is the band one `w` deep centred on the path: everything within
+/// `w/2` of it. Asking the kernel for that band directly — the difference between the path grown by
+/// `w/2` and shrunk by `w/2` — is the same set on the outside of a shape and on the inside of a hole,
+/// once the ring is wound the same way, which is what [`without_bead`]'s outermost shortcut cannot be.
+/// It also keeps the bookkeeping honest when only *part* of a loop was emitted: what is not printed
+/// stays in `rest`, and the gap pass sees it.
+fn without_the_band(rest: &[Vec<V2>], path: &[V2], half_width: f64) -> Vec<Vec<V2>> {
+    if rest.is_empty() || path.len() < 3 || !(half_width.is_finite() && half_width > 0.0) {
+        return rest.to_vec();
+    }
+    // One winding for every ring, so "grow" always means into the material and never depends on
+    // whether this ring bounds a shape or a hole.
+    let mut ring = path.to_vec();
+    if hfw_kernel::ring_signed_area(&ring) < 0.0 {
+        ring.reverse();
+    }
+    let grown = offset_rings(&[ring.clone()], half_width, ARC_TOL, Join::Miter);
+    let shrunk = offset_rings(&[ring], -half_width, ARC_TOL, Join::Miter);
+    let band = difference_rings(&grown, &shrunk);
+    if band.is_empty() {
+        return rest.to_vec();
+    }
+    difference_rings(rest, &band)
+}
+
 pub(crate) fn without_bead(
     rest: &[Vec<V2>],
     path: &[Vec<V2>],
@@ -312,7 +349,10 @@ fn walk(
             let t = (j as f64 + 0.5) / count as f64;
             let at = a + edge * t;
             let here = base + t * len;
-            let half = side_ray(index, at, inward, widest, step);
+            // One step past the widest bead: `side_ray` reports nothing when its ray reaches the
+            // limit, so a gap exactly one `widest` bead across — which is what the ladder leaves
+            // behind when it drops a loop — has to be found inside the limit, not on it.
+            let half = side_ray(index, at, inward, widest + step, step);
             let width = half.map(|h| 2.0 * h).unwrap_or(0.0);
             let mut primary = false;
             if width >= narrowest {

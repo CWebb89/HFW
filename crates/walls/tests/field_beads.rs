@@ -47,7 +47,11 @@ fn total(lines: &[Line]) -> f64 {
 fn walls(rings: Vec<Vec<V2>>) -> (Region, f64, f64, Vec<Line>) {
     let region = Region::new(rings);
     let p = WallParams::new(0.4, 3);
-    let ladder = total(&generate(&region, &p, WallMode::Classic).lines);
+    // `Hfw` rather than `Classic`: since a loop whose path has no room for its own bead is not
+    // emitted (see `poly::ladder`), the ladder alone leaves a strip down the middle of a wall that is
+    // an exact number of beads thick, and the gap pass is what covers it. The mode the engine runs is
+    // the fair baseline for the field generator, which fills that strip with a bead of its own.
+    let ladder = total(&generate(&region, &p, WallMode::Hfw).lines);
     let out = generate(&region, &p, WallMode::Field);
     let covered = total(&out.lines);
     (region, ladder, covered, out.lines)
@@ -339,4 +343,99 @@ fn plate_layers() -> Vec<(f64, Vec<Vec<V2>>)> {
         out.push((z, rings));
     }
     out
+}
+
+#[test]
+#[ignore = "diagnostic: what each wall mode covers on the plate's layers"]
+fn what_each_mode_covers_on_the_plate() {
+    for (z, rings) in plate_layers() {
+        let region = Region::new(rings);
+        let p = WallParams::new(0.4, 3);
+        let classic = generate(&region, &p, WallMode::Classic);
+        let hfw = generate(&region, &p, WallMode::Hfw);
+        let field = generate(&region, &p, WallMode::Field);
+        let strands = hfw.lines.iter().filter(|l| !l.kind.is_wall()).count();
+        println!(
+            "z={z:>5}: layer {:7.2} mm², classic {:7.2} ({} lines), hfw {:7.2} ({} lines, {} strands), \
+             field {:7.2} ({} lines)",
+            region_area(&region),
+            total(&classic.lines),
+            classic.lines.len(),
+            total(&hfw.lines),
+            hfw.lines.len(),
+            strands,
+            total(&field.lines),
+            field.lines.len()
+        );
+    }
+}
+
+/// What each wall mode covers, on bars from thinner than one bead to six.
+///
+/// This is the table the thin-wall rule was built from: a bar whose width is a whole number of beads is
+/// the case where the ladder's fixed offsets and a re-spacing generator disagree, and the ratio of
+/// covered area to the bar's own area says which one is filling the wall and which is printing the same
+/// bead twice. `Classic` is the bare ladder, `Hfw` the ladder plus the gap pass, `Field` the
+/// medial-axis generator.
+#[test]
+#[ignore = "diagnostic: covered area by mode, on bars from thinner than a bead to six"]
+fn what_each_mode_covers_on_a_bar() {
+    for h in [0.46, 0.8, 1.0, 1.1, 1.2, 1.4, 2.0, 2.4] {
+        let region = Region::new(vec![rect(0.0, 0.0, 40.0, h)]);
+        let p = WallParams::new(0.4, 3);
+        let classic = generate(&region, &p, WallMode::Classic);
+        let hfw = generate(&region, &p, WallMode::Hfw);
+        let field = generate(&region, &p, WallMode::Field);
+        let strands = hfw.lines.iter().filter(|l| !l.kind.is_wall()).count();
+        println!(
+            "{h:>4} mm bar ({:6.2} mm²): classic {:6.2} ({} lines), hfw {:6.2} ({} lines, {} strands), field {:6.2} ({} lines), widths {:?}",
+            40.0 * h,
+            total(&classic.lines),
+            classic.lines.len(),
+            total(&hfw.lines),
+            hfw.lines.len(),
+            strands,
+            total(&field.lines),
+            field.lines.len(),
+            hfw.lines
+                .iter()
+                .map(|l| format!("{:.2}", l.width.iter().sum::<f64>() / l.width.len() as f64))
+                .collect::<Vec<_>>()
+        );
+    }
+}
+
+/// A wall that is a whole number of beads thick gets beads, and never the same bead twice.
+///
+/// On a bar two beads thick the ladder's third loop (at `0.5 w` from each side, its bead reaching a
+/// whole `w` in) lands on the bar's own midline from both sides: the eroded region comes back as a
+/// strip of no width and the loop runs out along one side of it and back along the other, so the bead
+/// in the middle is printed twice. It is not printed at all any more — the strip is left to the gap
+/// pass, which lays one bead of its measured width — and the wall comes out with five beads across it,
+/// which is what PrusaSlicer puts there for the same request
+/// (`prusa-slicer --export-gcode --perimeters 3 --layer-height 0.2 ~/downloads/3DBenchy.stl`).
+#[test]
+fn a_wall_a_whole_number_of_beads_thick_does_not_print_one_twice() {
+    let p = WallParams::new(0.4, 3);
+    for (height, expected) in [(2.0, 5), (2.4, 6), (1.4, 4)] {
+        let region = Region::new(vec![rect(0.0, 0.0, 40.0, height)]);
+        let out = generate(&region, &p, WallMode::Hfw);
+        let beads: f64 = total(&out.lines) / (40.0 * 0.4);
+        assert!(
+            (beads - expected as f64).abs() < 0.35,
+            "a {height} mm wall takes {expected} beads; the plan laid {beads:.2} \
+             ({} lines, {:.2} mm² of bead on {:.2} mm² of wall)",
+            out.lines.len(),
+            total(&out.lines),
+            40.0 * height
+        );
+        // And nothing in it doubles back: a bead whose two sides are closer than an eighth of a bead
+        // is the same bead twice.
+        assert!(
+            total(&out.lines) <= 1.2 * 40.0 * height,
+            "a {height} mm wall is covered {:.2} mm² against its own {:.2}",
+            total(&out.lines),
+            40.0 * height
+        );
+    }
 }

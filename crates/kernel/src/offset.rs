@@ -301,6 +301,26 @@ fn oriented(contour: &IntContour<i32>, counter_clockwise: bool) -> IntContour<i3
 /// as two distinct moves anyway.
 pub const MIN_SEGMENT_MM: f64 = 0.005;
 
+/// How much of its `distance` a run's strip must enclose to count as room.
+///
+/// [`without_folds_within`] calls a run a fold when the strip between its two directions is thinner
+/// than this fraction of the distance. For the kernel's own call — a distance of [`MIN_SEGMENT_MM`] —
+/// the fraction does not matter: a strip narrower than a few microns holds nothing.
+///
+/// For a wall loop, whose distance is the loop's own bead width, it is the line between *the same bead
+/// laid twice* and *a bead a shade too wide for its channel*. Two beads whose centres are `s` apart
+/// deposit `distance − s` of the same material. At an eighth of the distance (this number, with the
+/// `20 µm` a 0.4 mm bead makes of it) a seventh of the bead overlaps its neighbour: that is a wall a
+/// fraction over-full, which libslic3r also accepts when a bead is a shade wider than its channel. At
+/// nothing at all it is the same bead printed twice, which is what a wall exactly as thick as its
+/// loop's offset times two leaves behind.
+///
+/// The strip's mean width is `2 · area / length`, which a short run's end caps pull a little under the
+/// arms' true separation, so the line sits well below the numbers a real loop meets: the plate's
+/// 1.43 mm rim measures 0.23 against 0.05 here and keeps its second loop, and the Benchy's hull — the
+/// wall this exists for — measures 0.001 and loses its third.
+const FOLD_WIDTH: f64 = 0.125;
+
 /// Area below which a ring is lattice debris rather than geometry.
 ///
 /// One square micrometre: a ring that encloses less than that is a few lattice
@@ -362,17 +382,32 @@ fn unsnap(shapes: IntShapes<i32>, origin: V2, folds: bool) -> Vec<Vec<V2>> {
 /// It subsumes the one-vertex spike test this replaces: a spike is the run `before -> tip -> after`
 /// whose ends land together with no width between them.
 fn without_folds(ring: &[V2]) -> Vec<V2> {
+    without_folds_within(ring, MIN_SEGMENT_MM)
+}
+
+/// The ring with every run removed that leaves a point and comes back to it with less than
+/// `distance` of room between, whatever that distance is.
+///
+/// [`without_folds`] asks for [`MIN_SEGMENT_MM`], because a strip that narrow has no direction and no
+/// normal. The wall generator asks for the loop's own bead width, because that is the distance at
+/// which two beads on the path would print the same material twice: a path whose two sides are closer
+/// than one bead is not a perimeter, it is a strip with no room, and what it would have covered belongs
+/// to the gap pass.
+pub fn without_folds_within(ring: &[V2], distance: f64) -> Vec<V2> {
+    if !(distance.is_finite() && distance > 0.0) {
+        return ring.to_vec();
+    }
     let mut out = ring.to_vec();
     while out.len() >= 4 {
         // A fold is a run that leaves a point and comes back to it, so the ring that holds one either
         // turns back on itself (a fold's far end is a reversal) or carries a segment shorter than the
         // distance its ends are allowed to be apart. Both are a handful of multiplications per
         // vertex, which is what keeps the search below off rings that cannot hide a fold.
-        if !may_contain_a_fold(&out) {
+        if !may_contain_a_fold(&out, distance) {
             break;
         }
         let n = out.len();
-        let Some((start, end)) = longest_fold(&out) else {
+        let Some((start, end)) = longest_fold(&out, distance) else {
             break;
         };
         // Keep the fold's base point, then everything from its far end round to the point before
@@ -396,9 +431,9 @@ fn without_folds(ring: &[V2]) -> Vec<V2> {
 ///
 /// The comparison is squared because this runs on every ring an offset returns, and a square root
 /// or an arc cosine there is most of the cost of the search it is meant to avoid.
-fn may_contain_a_fold(ring: &[V2]) -> bool {
+fn may_contain_a_fold(ring: &[V2], distance: f64) -> bool {
     let n = ring.len();
-    let short = MIN_SEGMENT_MM * MIN_SEGMENT_MM;
+    let short = distance * distance;
     for i in 0..n {
         let before = ring[(i + n - 1) % n];
         let here = ring[i];
@@ -422,12 +457,12 @@ fn may_contain_a_fold(ring: &[V2]) -> bool {
 /// Only pairs of points within [`MIN_SEGMENT_MM`] of each other can be the ends of a fold, so the
 /// search is a grid of that pitch rather than every pair: a ring of a few thousand points is a few
 /// thousand lookups, and the lookups only happen on rings an offset returned.
-fn longest_fold(ring: &[V2]) -> Option<(usize, usize)> {
+fn longest_fold(ring: &[V2], distance: f64) -> Option<(usize, usize)> {
     let n = ring.len();
     if n < 4 {
         return None;
     }
-    let cell = MIN_SEGMENT_MM;
+    let cell = distance;
     let bucket = |p: V2| ((p.x / cell).floor() as i64, (p.y / cell).floor() as i64);
     let mut grid: HashMap<(i64, i64), Vec<usize>> = HashMap::with_capacity(n * 2);
     for (index, &point) in ring.iter().enumerate() {
@@ -455,20 +490,40 @@ fn longest_fold(ring: &[V2]) -> Option<(usize, usize)> {
                     // The run has to go forward and not all the way round: `j` is the same point
                     // as `i` only when the ring visits that cell again.
                     let ahead = (j + n - i) % n;
-                    if ahead < 2 || ahead > n - 2 {
+                    // A run of two points up to the whole ring less one: a closed loop whose every
+                    // point comes back on itself is a fold all the way round, and trimming it to one
+                    // point is what leaves nothing for the caller to keep.
+                    if ahead < 2 || ahead > n - 1 {
                         continue;
                     }
-                    if (ring[j] - ring[i]).len() > MIN_SEGMENT_MM {
+                    if (ring[j] - ring[i]).len() > distance {
+                        continue;
+                    }
+                    // The run has to *double back*: leave along its outbound direction and come back
+                    // along the opposite one. That is what tells a fold from a corner — a corner's two
+                    // legs are at an angle, so the strip between them is a filled triangle and a bead
+                    // goes round it, while a fold's two directions are the same line twice.
+                    let (out_way, in_way) = (
+                        ring[(i + 1) % n] - ring[i],
+                        ring[j % n] - ring[(j + n - 1) % n],
+                    );
+                    if out_way.dot(in_way) > -0.5 * out_way.len() * in_way.len() {
                         continue;
                     }
                     let end = i + ahead;
                     let length = chord[end] - chord[i];
-                    if length <= 2.0 * MIN_SEGMENT_MM {
+                    if length <= 2.0 * distance {
                         continue;
                     }
                     // Shoelace of the closed run `i -> .. -> j -> i`.
                     let area = 0.5 * ((cross[end] - cross[i]) + ring[j % n].cross(ring[i])).abs();
-                    if 2.0 * area / length > MIN_SEGMENT_MM {
+                    // The strip's mean width, `2A / L`, is a little under the arms' true separation —
+                    // the run's two end caps are in the perimeter but enclose no width — so a strip
+                    // exactly one bead wide measures about 0.99 of it and must keep its loop. Three
+                    // quarters is the line: a run whose strip is thinner than that cannot carry a
+                    // bead, and a run within a quarter of one can, with the overlap libslic3r accepts
+                    // from a bead that is fractionally wider than its channel.
+                    if 2.0 * area / length >= FOLD_WIDTH * distance {
                         continue;
                     }
                     if best.map(|(run, _, _)| length > run).unwrap_or(true) {

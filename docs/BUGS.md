@@ -235,3 +235,74 @@ cost and whose decision it is.
 **Why it matters**: a wall whose nozzle reverses direction deposits material twice in one place, and
 a preview draws the out-and-back as a bead standing out of the wall. A count of corners, without
 looking at where they are, cannot tell either from a Benchy's cabin.
+
+## A wall a whole number of beads thick printed its middle bead twice
+
+**Found 2026-12-08, fixed the same day.** The owner's standard for this engine is that HFW must be
+better than **libslic3r** — the engine behind PrusaSlicer and OrcaSlicer — and this is the first place
+it was not.
+
+The Benchy's hull is a shell **exactly 2.000 mm** thick, and the wall ladder asks for loops at 0.2, 0.6
+and **1.0** mm from each surface. The third loop from one side and the third loop from the other are
+the *same* line, so the erosion at 1.0 mm returns a strip **1.2 µm wide over 107 mm of the hull's
+perimeter** instead of an empty region: the loop path runs out along one side of that strip and back
+along the other, and the bead in the middle of the wall is laid twice. Measured against the reference:
+
+| | a 2.0 mm wall, three perimeters requested |
+| --- | --- |
+| PrusaSlicer | **five** centre lines across it, ~0.42 mm apart |
+| HFW, before | **six**, two of them on the same line |
+
+```fish
+prusa-slicer --export-gcode --perimeters 3 --layer-height 0.2 ~/downloads/3DBenchy.stl -o /tmp/ref.gcode
+```
+
+then count the crossings of `y=109.304` on its `Z=10.8` layer among `Perimeter`/`External perimeter`
+moves: `x` = 70.238, 70.655, 71.089, 71.499, 71.938.
+
+**Fix.** Two changes in `crates/walls/src/poly.rs`, and one in the kernel:
+
+1. `ladder` runs every loop's path through `without_folds_within(&ring, width)` — the same fold rule as
+   the kernel's own cleanup, with the *bead's* width as the distance — and drops a path ring that does
+   not survive. A loop whose two sides are closer than an eighth of its bead is the same bead laid
+   twice; anything wider is a bead a fraction too wide for its channel, which libslic3r also accepts.
+2. `without_the_band` replaces `without_bead` for the ladder's bookkeeping: the band a bead covers is
+   the difference between the path grown and shrunk by half its width, with every ring wound the same
+   way, so the same arithmetic is right on the outside of a shape and on the inside of a hole, and a
+   loop that was only partly emitted leaves the rest of its material in the remainder.
+3. `gap_fill`'s ray now reaches one step past the widest bead, so a strip *exactly* one bead wide —
+   which is precisely what dropping a loop leaves — is found instead of falling on the ray's limit.
+
+Measured, Benchy at 0.2 mm, 240 layers, `profiles/voron_klipper.cfg`
+(`hfw <model> --profile profiles/voron_klipper.cfg --gcode out.gcode`):
+
+| | before | after |
+| --- | --- | --- |
+| five beads across the hull's 2.0 mm wall | six, two coincident | **five** |
+| filament | 3439.3 mm | 3615.5 mm (+5.1 %) |
+| slice CPU, 5 runs, median | 8.94 s | 8.54 s |
+| material ratio cube / sphere / torus | 1.0070 / 1.0041 / 1.0107 | 1.0070 / **1.0037** / **1.0151** |
+
+The filament goes *up* because the bookkeeping that had claimed the strips was wrong: they were never
+printed, and now the gap pass prints them. The torus ratio goes the other way for the same reason and
+is the honest cost — the ratio cannot tell a filled strip from over-extrusion, and a hole in a wall is
+the worse of the two.
+
+Covered area against the wall's own area, by mode (`crates/walls/tests/field_beads.rs`,
+`what_each_mode_covers_on_a_bar`), on a 40 mm bar:
+
+| bar | bare ladder (`Classic`) | ladder + gap pass (`Hfw`) | medial axis (`Field`) |
+| --- | --- | --- | --- |
+| 1.1 mm | 0.73 | **1.00** | 0.99 |
+| 1.4 mm | 1.45 | **1.14** | 0.99 |
+| 2.0 mm | 0.81 | **1.00** | 0.99 |
+| 2.4 mm | 1.00 | **1.00** | 1.00 |
+
+**What is still not parity, and it is the next piece of work.** A bar that is a whole number of beads
+thick now comes out right, but one *between* those widths does not: at 1.4 mm the ladder keeps two loops
+where three beads fit and covers 14 % more than the bar holds, because its offsets are fixed at
+`0.5 w + k·w` and cannot be re-spaced; libslic3r chooses the number of beads from the measured thickness
+and spreads them. `Mode::Field` — beads traced from a distance field, variable width — already does
+that and covers every bar in the table within 1 %, at a cost that grows with the area under the layer
+rather than with its boundary. Making that the engine's wall mode, and measuring what it does to slice
+time and to the preview, is the work that follows this entry.

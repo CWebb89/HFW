@@ -192,12 +192,20 @@ fn a_thin_wall_is_printed_by_hfw_and_missed_by_classic() {
 /// run into a needle, and the needle deposited material that the model does not contain. The three-way oracle on the same build still reports the
 /// deposited total within tolerance: cube -1.0%, sphere -9.6%, cone -9.4%, torus -2.6%
 /// against the mean of OrcaSlicer and PrusaSlicer.
+///
+/// Re-measured once more when a wall loop with no room for its own bead stopped being
+/// emitted and the gap pass's ray was allowed to reach a step past the widest bead
+/// (`crates/walls/src/poly.rs`, 2026-12-08): cube 1.0070 unchanged, sphere 1.0041 ->
+/// 1.0037 (towards 1.0), torus 1.0107 -> 1.0151 (*away* from it). The torus moved because
+/// the strips the ladder stops claiming are now printed instead of being left as a hole,
+/// and the ratio cannot tell a filled strip from over-extrusion — a hole in a wall is the
+/// worse of the two.
 #[test]
 fn solid_infill_reproduces_the_published_volume_ratios() {
     for (name, expected) in [
         ("cube.stl", 1.0070),
-        ("sphere.stl", 1.0041),
-        ("torus.stl", 1.0107),
+        ("sphere.stl", 1.0037),
+        ("torus.stl", 1.0151),
     ] {
         let m = mesh(name);
         let mut s = settings(3);
