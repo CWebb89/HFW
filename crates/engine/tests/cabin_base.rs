@@ -89,9 +89,16 @@ fn what_the_plan_leaves_uncovered() {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(lo + 4.0);
-        println!("\n=== scan {} from z={lo:.1} to z={hi:.1} ===", path.display());
+        println!(
+            "\n=== scan {} from z={lo:.1} to z={hi:.1} ===",
+            path.display()
+        );
         println!("layer    z   rings  walls  solid  top   infill   uncovered  widest piece");
-        for layer in job.layers.iter().filter(|l| l.slice_z >= lo && l.slice_z <= hi) {
+        for layer in job
+            .layers
+            .iter()
+            .filter(|l| l.slice_z >= lo && l.slice_z <= hi)
+        {
             let region = &layer.reference;
             let mut rest = region.clone();
             let mut top = 0.0;
@@ -120,9 +127,16 @@ fn what_the_plan_leaves_uncovered() {
                     (2.0 * a / perimeter(r).max(1e-9), a)
                 })
                 .filter(|(w, a)| *w >= 0.15 && *a >= 0.05)
-                .fold((0.0, 0.0), |acc, (w, a)| {
-                    if w > acc.0 { (w, a) } else { acc }
-                });
+                .fold(
+                    (0.0, 0.0),
+                    |acc, (w, a)| {
+                        if w > acc.0 {
+                            (w, a)
+                        } else {
+                            acc
+                        }
+                    },
+                );
             println!(
                 "{:>5} {:6.2}   {:>2}   {:6.1} {:6.1} {:6.1} {:7.1}   {:9.2}   {:.3} mm ({:.2} mm²)",
                 layer.index,

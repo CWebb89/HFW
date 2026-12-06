@@ -1988,7 +1988,13 @@ fn bridge_speed_span(cfg: &PrinterConfig, span: f64) -> f64 {
     (cfg.bridge_speed * scale).max(5.0)
 }
 
-fn skirt_paths(first: &PlannedLayer, tx: f64, ty: f64, cfg: &PrinterConfig) -> Vec<Path> {
+/// The first layer's adhesion skirt, as the writer prints it.
+///
+/// Public because a preview that draws the plan and not the file is a preview of a different print:
+/// the skirt is decided by the profile (`skirt_loops`, `skirt_distance`, `min_skirt_length`) and by
+/// the first layer's own outline, and both are here already. One generator means the picture and the
+/// G-code cannot disagree about it.
+pub fn skirt_paths(first: &PlannedLayer, tx: f64, ty: f64, cfg: &PrinterConfig) -> Vec<Path> {
     if cfg.skirt_loops == 0 {
         return Vec::new();
     }

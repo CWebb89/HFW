@@ -30,7 +30,7 @@ pub use time::{Move, Planner, Tune};
 pub use verify::{verify, VerifyReport};
 pub use writer::{
     feature_of, generate, generate_with_extras, generate_with_markers, generate_with_paint,
-    path_speed, Extras, Feature, Gcode, GcodeStats, ModelExtent, Path,
+    path_speed, skirt_paths, Extras, Feature, Gcode, GcodeStats, ModelExtent, Path,
 };
 
 pub use hfw_toolpath::{bead_area, bead_width};
