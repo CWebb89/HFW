@@ -65,3 +65,38 @@ sampled and its nodes are finite.
   82 end-to-end sections — was run by itself (same script, the first three sections removed):
   **83 sections, `ALL HFW ENGINE CHECKS PASSED.`**, with only the two-reference oracle skipped
   (neither OrcaSlicer nor PrusaSlicer is installed here).
+
+## A perimeter can reverse direction at the seam
+
+**Found, 2026-12-06**, while chasing bumps on the preview's outer walls. Reproduce with the
+diagnostic that next-layer-rust keeps in `crates/nextlayer-hfw/src/toolpath.rs`:
+
+```fish
+cd ~/dev/NextLayer-rust
+NEXTLAYER_DIAG_MODEL=~/downloads/3DBenchy.stl NEXTLAYER_DIAG_LAYER=46 \
+    cargo test -p nextlayer-hfw how_loops_close -- --ignored --nocapture
+```
+
+On the Benchy at 0.2 mm, layer 46, the layer's six wall chains **close exactly** — the distance
+from a chain's last end back to its first start is `0.000 mm` for all six — so the loops themselves
+are right. But two consecutive beads **reverse**: 
+
+```
+SPIKE 165 deg at (71.82,109.11) -> (71.83,100.52) then (71.89,100.74)
+SPIKE 158 deg at (71.98,99.06) -> (71.83,99.45) then (71.83,90.78)
+```
+
+That is a bead 8.6 mm long down the stern's side, followed by a 0.22 mm bead going back *up* it. Both
+sit at `x ≈ 71.8`, the stern's own face, which is where an **aligned seam** puts the start and the end
+of the perimeter — so the last segment of one loop overlaps the first segment of the next, pointing
+the other way.
+
+**Why it matters**: a preview draws that as a bump on an otherwise flat surface, and on a wall it is
+material in the wrong place, not just a wrong pixel. Two per layer on the Benchy, at one place, so it
+is invisible in a totals check and obvious in a picture.
+
+**Not fixed.** The cause is in how the seam's closing segment is emitted (either the last point is
+repeated, or the loop is closed by a segment back to a point that is already behind the path). The
+next step is to print the seam points for the two chains that spike: their last three and first three
+beads, with the loop's start point, and see whether the duplication is at the source path or at the
+seam's rotation.
