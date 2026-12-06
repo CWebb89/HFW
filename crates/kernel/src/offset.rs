@@ -277,6 +277,28 @@ fn oriented(contour: &IntContour<i32>, counter_clockwise: bool) -> IntContour<i3
     out
 }
 
+/// The shortest segment a ring may come back with, in millimetres.
+///
+/// An integer offset that goes out and back leaves a run of vertices a few lattice cells apart
+/// where it should have left one: measured, closing a 256-point circle of radius 15 mm by
+/// 0.049 mm returns **512 points with 256 of the segments shorter than a micron**, and the
+/// shortest is a single nanometre (`closing_a_circle_prints_its_micro_edges`). Those points are
+/// numerically harmless in area — the closing moves 0.000003 mm² — and ruinous downstream: a
+/// segment with no direction has no normal, the wall offset that follows turns one into a needle
+/// (`A -> B -> A`), and the preview draws that as a spike standing out of the wall, one per layer,
+/// in the same place on every layer. A contour with a right angle at bead scale is the same defect
+/// seen from further away.
+///
+/// Five microns, and the number is measured rather than picked. Closing a smooth ring leaves
+/// vertex pairs **2.13 to 2.51 µm** apart (`closing_an_annulus_prints_its_junk` and the engine's
+/// `wall_turns` diagnostic agree), while the finest genuine chord in the sections this engine
+/// slices is **0.0755 mm** — thirty times coarser (`the_region_pipeline_one_operation_at_a_time` on
+/// `fixtures/torus.stl` at z = 4.1, whose *sliced* shortest chord is 0.0755 mm before the closing
+/// and 0.0021 mm after it). Five microns catches the litter with margin and is still two and a half
+/// times finer than `gcode_resolution` (0.0125 mm), so a segment this short could never be written
+/// as two distinct moves anyway.
+pub const MIN_SEGMENT_MM: f64 = 0.005;
+
 /// Area below which a ring is lattice debris rather than geometry.
 ///
 /// One square micrometre: a ring that encloses less than that is a few lattice
@@ -302,12 +324,75 @@ fn unsnap(shapes: IntShapes<i32>, origin: V2) -> Vec<Vec<V2>> {
                     )
                 })
                 .collect();
-            if ring_signed_area(&ring).abs() >= DEBRIS {
+            let ring = without_micro_edges(&without_spikes(&ring));
+            if ring.len() >= 3 && ring_signed_area(&ring).abs() >= DEBRIS {
                 rings.push(ring);
             }
         }
     }
     rings
+}
+
+/// The ring with every zero-width out-and-back removed.
+///
+/// A sliver is `A -> B -> C` where `C` lands back on `A`: the ring leaves a point, travels out and
+/// comes back along the line it went, so the material between is a strip of no width that no bead
+/// can follow and no preview can draw as anything but a spike.
+///
+/// Measured, on the Benchy at 0.2 mm: the closing leaves **two of these per layer**, each exactly
+/// `2r` = 0.049 mm long, at the places the wall's seam puts its two ends; the wall ladder's own
+/// erosion leaves more, up to **3.1 mm** long, where a thin neck pinches. The common factor is not
+/// their length — it is that the ring returns to within a micron of where it left, which is what
+/// this tests, so a genuine notch of any printable width survives.
+fn without_spikes(ring: &[V2]) -> Vec<V2> {
+    let mut out = ring.to_vec();
+    let mut index = 0;
+    while index < out.len() && out.len() > 3 {
+        let n = out.len();
+        let before = out[(index + n - 1) % n];
+        let here = out[index];
+        let after = out[(index + 1) % n];
+        let (u, v) = (here - before, after - here);
+        let (lu, lv) = (u.len(), v.len());
+        if lu > 1e-12 && lv > 1e-12 {
+            let cos = ((u.x * v.x + u.y * v.y) / (lu * lv)).clamp(-1.0, 1.0);
+            let turn = cos.acos().to_degrees();
+            if turn > 150.0 && (after - before).len() <= MIN_SEGMENT_MM {
+                out.remove(index);
+                // The removal can leave its own micro-edge at the same place: step back and look
+                // again rather than skipping past it.
+                index = index.saturating_sub(1);
+                continue;
+            }
+        }
+        index += 1;
+    }
+    out
+}
+
+/// The ring with every run of segments shorter than [`MIN_SEGMENT_MM`] collapsed to one segment.
+///
+/// A point is dropped only when it is already within `MIN_SEGMENT_MM` of the last point kept, so the
+/// boundary moves by less than that and never the wrong way. Consecutive duplicates — which an
+/// offset emits at a corner that is very nearly straight — are always dropped, however many of them
+/// a corner has.
+pub fn without_micro_edges(ring: &[V2]) -> Vec<V2> {
+    if ring.len() < 3 {
+        return ring.to_vec();
+    }
+    let mut out: Vec<V2> = Vec::with_capacity(ring.len());
+    for &point in ring {
+        match out.last() {
+            Some(&last) if (point - last).len() < MIN_SEGMENT_MM => continue,
+            _ => out.push(point),
+        }
+    }
+    // The closing segment is the one from the last point back to the first, so the first point has
+    // to survive the same test: a run that wraps the ring's start leaves them coincident.
+    while out.len() > 1 && (out[0] - out[out.len() - 1]).len() < MIN_SEGMENT_MM {
+        out.pop();
+    }
+    out
 }
 
 /// The integer offset style for a millimetre offset on the lattice.
@@ -380,6 +465,99 @@ mod tests {
     #[test]
     fn shrinking_past_the_middle_removes_the_square() {
         assert!(round(&[square(10.0)], -6.0, 0.05).is_empty());
+    }
+
+    /// A circle, `n` points, radius `r`, counter-clockwise.
+    fn circle(n: usize, r: f64) -> Vec<V2> {
+        (0..n)
+            .map(|i| {
+                let a = std::f64::consts::TAU * i as f64 / n as f64;
+                V2::new(r * a.cos(), r * a.sin())
+            })
+            .collect()
+    }
+
+    /// Consecutive points closer together than `near` apart, which is a segment with no useful
+    /// direction.
+    fn micro_edges(rings: &[Vec<V2>], near: f64) -> (usize, f64) {
+        let mut count = 0;
+        let mut shortest = f64::MAX;
+        for ring in rings {
+            for i in 0..ring.len() {
+                let d = (ring[(i + 1) % ring.len()] - ring[i]).len();
+                shortest = shortest.min(d);
+                if d < near {
+                    count += 1;
+                }
+            }
+        }
+        (count, shortest)
+    }
+
+    /// Diagnostic: a closing must be the identity on a shape with no crack in it, to the micron.
+    #[test]
+    #[ignore = "diagnostic: prints what closing does to a smooth circle"]
+    fn closing_a_circle_prints_its_micro_edges() {
+        let radius = 0.049f64;
+        for n in [64usize, 128, 256, 512] {
+            {
+                let raw = vec![circle(n, 15.0)];
+                let out = closing(&raw, radius, 0.002, Join::Miter);
+                let (count, shortest) = micro_edges(&out, 1e-3);
+                println!(
+                    "circle n={n} closing r={radius}: {} rings, {} points (was {}), \
+                     {} micro edges, shortest {:.6} mm, area {:.6} -> {:.6}",
+                    out.len(),
+                    out.iter().map(Vec::len).sum::<usize>(),
+                    n,
+                    count,
+                    shortest,
+                    area(&raw),
+                    area(&out)
+                );
+            }
+        }
+    }
+
+    /// Diagnostic: the same identity property for a ring with a hole in it, which is where the
+    /// closing goes wrong once the micro-edges are gone.
+    #[test]
+    #[ignore = "diagnostic: prints what closing does to an annulus"]
+    fn closing_an_annulus_prints_its_junk() {
+        let mut hole = circle(256, 8.0);
+        hole.reverse();
+        let raw = vec![circle(256, 16.0), hole];
+        let out = closing(&raw, 0.049, 0.002, Join::Miter);
+        let (micro, shortest) = micro_edges(&out, 1e-3);
+        println!(
+            "annulus closing: {} rings, {} points (was 512), {} micro edges, shortest {:.6}, \
+             area {:.6} -> {:.6}",
+            out.len(),
+            out.iter().map(Vec::len).sum::<usize>(),
+            micro,
+            shortest,
+            area(&raw),
+            area(&out)
+        );
+        // Every turn over 60 degrees, with the points that make it.
+        for ring in &out {
+            let n = ring.len();
+            for i in 0..n {
+                let (a, b, c) = (ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]);
+                let (u, v) = (b - a, c - b);
+                if u.len() < 1e-9 || v.len() < 1e-9 {
+                    continue;
+                }
+                let cos = (u.x * v.x + u.y * v.y) / (u.len() * v.len());
+                let turn = cos.clamp(-1.0, 1.0).acos().to_degrees();
+                if turn > 60.0 {
+                    println!(
+                        "  {:6.1}° ({:.4},{:.4}) -> ({:.4},{:.4}) -> ({:.4},{:.4})  chords {:.4} {:.4}",
+                        turn, a.x, a.y, b.x, b.y, c.x, c.y, u.len(), v.len()
+                    );
+                }
+            }
+        }
     }
 
     #[test]

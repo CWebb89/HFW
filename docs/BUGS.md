@@ -95,41 +95,87 @@ the other way.
 material in the wrong place, not just a wrong pixel. Two per layer on the Benchy, at one place, so it
 is invisible in a totals check and obvious in a picture.
 
-**Not fixed.** The cause is in how the seam's closing segment is emitted (either the last point is
-repeated, or the loop is closed by a segment back to a point that is already behind the path). The
-next step is to print the seam points for the two chains that spike: their last three and first three
-beads, with the loop's start point, and see whether the duplication is at the source path or at the
-seam's rotation.
+**Cause found and fixed, 2026-12-07.** The reversal is not in the seam's own geometry — the six
+chains still close exactly, and `hfw-slicing`'s contour has no needle at all (measured: `needles 0`
+at stage 1 of the table below). It is the **closing**: `slice_closing_radius` (0.049 mm) grows the
+section by `r` and shrinks it back, and where the outline comes back near itself the shrink leaves an
+out-and-back **exactly `2r` = 0.049 mm long and of no width**, two per layer, at the two places the
+seam puts the perimeter's ends.
+
+```fish
+cd ~/dev/HFW
+HFW_TURNS_MODEL=~/downloads/3DBenchy.stl HFW_TURNS_Z=10.8 \
+    cargo test --release -p hfw-engine --test wall_turns -- --ignored --nocapture one_layer
+```
+
+Before: stage 2 (region) `needles 1`, sharpest turn 180.0°. After: `needles 0`, sharpest 93.2° — a
+corner of the cabin. The wall offset's own erosion produced more of them (up to 3.1 mm long) and
+those are gone too.
+
+**Fix.** `crates/kernel/src/offset.rs` cleans every ring it returns: `without_spikes` drops a vertex
+whose neighbours' ends land back within `MIN_SEGMENT_MM` of each other — zero width, whatever the
+length — and `without_micro_edges` collapses runs of segments shorter than 5 µm, which are the same
+defect before it has grown. Both are measured (see the staircase entry below), and the closing of a
+smooth circle now returns **exactly the points it was given**.
+
+**Still open**: the *paths* at layer 54 still contain a 180° turn between drawable beads. The
+diagnostic names it `(-6.0628,-6.1133) -> (-2.9444,-6.2866) -> (-6.0619,-6.1127)`: three millimetres
+out and back, ends 1.1 µm apart. It is a sliver created *after* the kernel — by `poly::ladder`'s
+`without_bead` or by `simplify`'s closed-ring pass, which anchors at the ring's first point and never
+looks at the segment that closes the loop — and it is the same defect the staircase entry counts.
 
 ## Wall contours arrive staircased, and a preview draws the staircase
 
-**Found, 2026-12-06**, from the same loop as the reversal above. The owner's report was "little
-bumps in the perimeters"; the preview draws what the planner emitted, so the question is what the
-planner's polyline does between beads. Measure it:
+**Found, 2026-12-06**; **the diagnosis was wrong and is corrected below (2026-12-07)**.
+
+### What the original measurement counted
+
+The turn histogram said layer 100's outer wall had 52 joints over 60 degrees and concluded a
+staircase. It counts *every* vertex, including ones no reader ever sees, and it counts a corner as a
+defect. Drawing the same section settles it — `crates/engine/tests/wall_turns.rs`, `one_layer` writes
+it to `/tmp/hfw-slice.svg`:
 
 ```fish
-cd ~/dev/NextLayer-rust
-for layer in 20 60 100 150 200 230
-    NEXTLAYER_DIAG_MODEL=~/downloads/3DBenchy.stl NEXTLAYER_DIAG_LAYER=$layer \
-        cargo test -p nextlayer-hfw how_sharply_the_walls_turn -- --ignored --nocapture
-end
+cd ~/dev/HFW
+HFW_TURNS_MODEL=~/downloads/3DBenchy.stl HFW_TURNS_Z=20.0 \
+    cargo test --release -p hfw-engine --test wall_turns -- --ignored --nocapture one_layer
 ```
 
-Layer 54 of the Benchy at 0.2 mm, outer wall, 232 beads: **31 joints turn by more than 60 degrees**
-and 12 more by 20-60. Layer 100 (the round hull, 20 mm up): **52 joints over 60 degrees**. A chorded
-approximation of that hull at 0.4 mm steps turns by a couple of degrees a joint, so these are
-**right angles at bead scale** — the contour walks a staircase.
+The section's sharp turns are **the Benchy's own corners** — the cabin's walls, the chimney, the
+transom, and the deck's rectangular outline — and the hull's curved contour has none: on that layer
+every drawable turn over 60 degrees sits on a straight-edged feature. A turn histogram cannot tell a
+staircase from a benchy.
 
-Visible in one layer of the outer wall in the preview (`layer 100`, outer wall only): the outline has
-square steps of 1-2 mm along a surface that is curved. Stacked over 240 layers those steps line up
-vertically, which is what a "bump on the perimeter" looks like.
+### What *is* wrong, measured
 
-**Why it matters**: no renderer can draw that smoothly without inventing geometry, and it costs
-print quality too — a staircased wall is a wall whose nozzle changes direction by 90 degrees every
-millimetre.
+With turns counted only between chords long enough to be drawn as a bead (0.1 mm — a quarter of a
+bead's width, which is what the preview skips below):
 
-**Not fixed.** Two questions to answer before touching it: *where* the staircase enters (a grid trace
-of the contour, or the arc/chord splitting of a smooth contour), and whether the fix is a
-Douglas-Peucker pass, a smoothing pass, or fixing the trace itself. The measurement above is the
-before-number for any of them; the after-number should be "no joint turns more than 20 degrees on a
-curved wall".
+| stage | drawable turns > 60° |
+| --- | --- |
+| sliced section | 24 (the model's corners) |
+| region after closing | 16 |
+| kernel offset −0.4 mm | 26 |
+| wall paths as planned | **82** |
+
+So the *planner* amplifies corners 3.4× between the section it was given and the paths it emits,
+which is 58 extra sharp corners a layer, and two per sliver. Two mechanisms were found and one is
+fixed:
+
+1. **Fixed, 2026-12-07**: the integer offsetting returned runs of vertices a few microns apart —
+   1 nm to 2.5 µm — wherever it came back to where it started. A segment with no direction has no
+   normal, so the next offset turned each run into a needle: the closing left **two 0.049 mm
+   out-and-backs per layer** on the Benchy (exactly `2 × slice_closing_radius`, at the two places the
+   seam puts the perimeter's ends) and the wall offset left more, up to 3.1 mm long. Both are gone
+   (`MIN_SEGMENT_MM`, `without_spikes` in `crates/kernel/src/offset.rs`). Measured: closing a
+   256-point circle of radius 15 mm by 0.049 mm now returns **exactly its own points**, the sphere's
+   wall paths have **zero** sharp joints, and the material ratios moved towards 1.0 on all three
+   fixtures (cube 1.0070 unchanged, sphere 1.0082 → 1.0041, torus 1.0220 → 1.0107).
+2. **Not fixed**: the erosion still emits slivers where a thin neck pinches, and the two sides of
+   each sliver are two of the 58. The next number to move is the 26 → 82 amplification; the
+   instrument is the same diagnostic, and the likely place is `poly::ladder`'s `without_bead`
+   bookkeeping plus `simplify`'s closed-ring pass, which anchors at the ring's first point and never
+   examines the segment that closes the loop.
+
+**Why it matters**: no renderer can draw a sliver smoothly, and a wall whose nozzle reverses
+direction deposits material twice in one place.

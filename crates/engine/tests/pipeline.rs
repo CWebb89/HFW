@@ -183,15 +183,21 @@ fn a_thin_wall_is_printed_by_hfw_and_missed_by_classic() {
 /// the section division kept as `Mode::Field` (2026-11-19): cube 1.0070, sphere 1.0082,
 /// torus 1.0220 — the ladder's own torus figure, because a section holding an odd number
 /// of beads has a fractional band left that the ladder over-extrudes and the section
-/// division spreads instead. The three-way oracle on the same build still reports the
+/// division spreads instead.
+///
+/// Re-measured again when the kernel stopped returning micro-segments (`MIN_SEGMENT_MM`,
+/// `crates/kernel/src/offset.rs`): cube 1.0070 unchanged, sphere 1.0082 -> 1.0041, torus
+/// 1.0220 -> 1.0107. All three moved *towards* 1.0, which is this test's whole point: the
+/// closing used to leave a run of vertices a few microns apart, the wall offset turned each
+/// run into a needle, and the needle deposited material that the model does not contain. The three-way oracle on the same build still reports the
 /// deposited total within tolerance: cube -1.0%, sphere -9.6%, cone -9.4%, torus -2.6%
 /// against the mean of OrcaSlicer and PrusaSlicer.
 #[test]
 fn solid_infill_reproduces_the_published_volume_ratios() {
     for (name, expected) in [
         ("cube.stl", 1.0070),
-        ("sphere.stl", 1.0082),
-        ("torus.stl", 1.0220),
+        ("sphere.stl", 1.0041),
+        ("torus.stl", 1.0107),
     ] {
         let m = mesh(name);
         let mut s = settings(3);

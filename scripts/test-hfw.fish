@@ -106,9 +106,12 @@ for model in cube sphere torus
         case cube
             set want 1.0070
         case sphere
-            set want 1.0082
+            # Re-measured 2026-12-07 with the kernel's micro-segment cleanup: 1.0082 -> 1.0041,
+            # towards 1.0, which is the direction this check calls better.
+            set want 1.0041
         case torus
-            set want 1.0220
+            # 1.0220 -> 1.0107, the same change and the same reason.
+            set want 1.0107
     end
     set -l delta (math "abs($got - $want)")
     test -n "$delta"; or fail "could not compute the deviation for $model"
@@ -157,11 +160,14 @@ grep -q 'PRINT_START BED=60 EXTRUDER=215' "$tmp/cube.gcode"; or fail 'the start 
 grep -q 'SET_PRESSURE_ADVANCE ADVANCE=0.045' "$tmp/cube.gcode"; or fail 'pressure advance was not emitted'
 set cube_mm (grep -oE 'G-code: 100 layers, [0-9.]+' "$tmp/gcode.log" | string replace -r '.*, ' '')
 test -n "$cube_mm"; or fail 'no layer and filament summary was printed'
-# 1144.8, the total this profile produces on the polygon-offset wall model: the
+# 1138.6, the total this profile produces on the polygon-offset wall model: the
 # ladder, the gap pass and the bead's own corner accounting decide the deposit
-# after the first layer, so a wall rewrite moves this number. 1186.1 before it.
-set drift (math "abs($cube_mm - 1144.8)")
-awk -v d="$drift" 'BEGIN { exit !(d < 2) }'; or fail "the filament total drifted $drift mm from 1144.8 mm"
+# after the first layer, so a wall rewrite moves this number. 1186.1 before it,
+# then 1144.8 — and 1138.6 once the kernel stopped returning micro-segments at a
+# corner (`MIN_SEGMENT_MM`), which is 0.5% less material and in the same direction
+# the material-accounting check moved.
+set drift (math "abs($cube_mm - 1138.6)")
+awk -v d="$drift" 'BEGIN { exit !(d < 2) }'; or fail "the filament total drifted $drift mm from 1138.6 mm"
 $bin fixtures/cube.stl --profile profiles/voron_klipper.cfg --layer-height 0.2 \
     --out-dir "$tmp/gcode2" --gcode "$tmp/cube2.gcode" >/dev/null
 or fail 'the second G-code run failed'
