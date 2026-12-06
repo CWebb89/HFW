@@ -30,8 +30,13 @@ fn z_of() -> f64 {
         .unwrap_or(9.2)
 }
 
+/// The area a set of rings stands for: outer contours add, holes subtract.
+///
+/// Summing absolute areas — the first thing written here — counts every hole as material, and the
+/// hull's own cavity is a hole: it turned a plan with no gaps in its walls into "232 mm²
+/// uncovered, 31 %" and sent me looking for a hole that was the inside of the boat.
 fn area(rings: &[Vec<V2>]) -> f64 {
-    rings.iter().map(|r| ring_signed_area(r).abs()).sum()
+    rings.iter().map(|r| ring_signed_area(r)).sum::<f64>().abs()
 }
 
 fn perimeter(ring: &[V2]) -> f64 {
@@ -169,6 +174,106 @@ fn what_the_plan_leaves_uncovered() {
         region.len(),
         layer.paths.len()
     );
+
+    if std::env::var_os("HFW_CABIN_DUMP").is_some() {
+        println!("region rings:");
+        for (i, ring) in region.iter().enumerate() {
+            let (mut lo, mut hi) = (V2::new(f64::MAX, f64::MAX), V2::new(f64::MIN, f64::MIN));
+            for q in ring {
+                lo = V2::new(lo.x.min(q.x), lo.y.min(q.y));
+                hi = V2::new(hi.x.max(q.x), hi.y.max(q.y));
+            }
+            println!(
+                "  {i}: {:8.2} mm², {} pts, x {:.2}..{:.2}, y {:.2}..{:.2}",
+                ring_signed_area(ring).abs(),
+                ring.len(),
+                lo.x,
+                hi.x,
+                lo.y,
+                hi.y
+            );
+        }
+        println!("paths:");
+        for (i, line) in layer.paths.iter().enumerate() {
+            let (mut lo, mut hi) = (V2::new(f64::MAX, f64::MAX), V2::new(f64::MIN, f64::MIN));
+            for q in &line.pts {
+                lo = V2::new(lo.x.min(q.x), lo.y.min(q.y));
+                hi = V2::new(hi.x.max(q.x), hi.y.max(q.y));
+            }
+            println!(
+                "  {i:>2}: {:<8} len {:7.2}, w {:.3}, {} pts, closed {}, x {:.2}..{:.2}, y {:.2}..{:.2}",
+                kind_name(line.kind),
+                line.length(),
+                line.mean_width(),
+                line.pts.len(),
+                line.closed,
+                lo.x,
+                hi.x,
+                lo.y,
+                hi.y
+            );
+        }
+        return;
+    }
+
+    if let Some(path) = std::env::var_os("HFW_CABIN_SVG") {
+        // Draw the plan: the layer's material in grey, every bead's band in its own colour, and the
+        // part of the layer no bead covers in red. A picture of the plan answers in one look what a
+        // list of pieces cannot: where the hole is and what surrounds it.
+        let scale = 12.0;
+        let (mut lo, mut hi) = (V2::new(f64::MAX, f64::MAX), V2::new(f64::MIN, f64::MIN));
+        for ring in &region {
+            for q in ring {
+                lo = V2::new(lo.x.min(q.x), lo.y.min(q.y));
+                hi = V2::new(hi.x.max(q.x), hi.y.max(q.y));
+            }
+        }
+        let (w, h) = ((hi.x - lo.x) * scale + 20.0, (hi.y - lo.y) * scale + 20.0);
+        let mut svg = format!(
+            "<svg xmlns='http://www.w3.org/2000/svg' width='{w:.0}' height='{h:.0}' viewBox='0 0 {w:.0} {h:.0}'><rect width='{w:.0}' height='{h:.0}' fill='#101014'/>"
+        );
+        let mut poly = |ring: &[V2], fill: &str, opacity: f64| {
+            let mut d = String::new();
+            for (i, q) in ring.iter().enumerate() {
+                let x = 10.0 + (q.x - lo.x) * scale;
+                let y = 10.0 + (hi.y - q.y) * scale;
+                d.push_str(&format!("{}{x:.2},{y:.2} ", if i == 0 { "M" } else { "L" }));
+            }
+            d.push('Z');
+            svg.push_str(&format!(
+                "<path d='{d}' fill='{fill}' fill-opacity='{opacity}' stroke='none'/>"
+            ));
+        };
+        for ring in &region {
+            poly(ring, "#2a2a33", 1.0);
+        }
+        let mut rest = region.clone();
+        for line in &layer.paths {
+            let covered = band(&line.pts, line.mean_width());
+            if covered.is_empty() {
+                continue;
+            }
+            rest = difference_rings(&rest, &covered);
+            let paint = match line.kind {
+                Kind::Side(0) => "#e07b39",
+                Kind::Side(_) => "#e8c547",
+                Kind::Middle => "#ff5fb0",
+                Kind::Solid | Kind::TopSolid => "#3ad1b0",
+                Kind::Infill => "#7f7fff",
+                _ => "#9aa0b0",
+            };
+            for ring in &covered {
+                poly(ring, paint, 0.85);
+            }
+        }
+        for ring in &rest {
+            poly(ring, "#ff2222", 0.9);
+        }
+        svg.push_str("</svg>");
+        std::fs::write(&path, svg).expect("write the plan");
+        println!("wrote {}", path.to_string_lossy());
+        return;
+    }
     let mut by_kind: Vec<(String, usize, f64)> = Vec::new();
     for line in &layer.paths {
         let key = kind_name(line.kind);

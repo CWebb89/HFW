@@ -331,21 +331,89 @@ pub(crate) fn gap_fill(rest: &[Vec<V2>], p: &Params, out: &mut Vec<Line>, stats:
                 if length_of(&piece.0) < shortest {
                     continue;
                 }
-                stats.gaps += 1;
-                stats.points += piece.0.len();
-                placed.push((piece.0.clone(), piece.1));
-                out.push(Line {
-                    pts: piece.0,
-                    width: piece.2,
-                    closed: false,
-                    kind: Kind::Middle,
-                    flow: 1.0,
-                    overhang: 0.0,
-                    object: 0,
-                });
+                // A middle wider than the widest bead takes more than one strand. The lanes are cut
+                // here, on the finished piece, and not per boundary sample: a lane count that
+                // changed from sample to sample would make the strand jump between lanes and the
+                // polyline would zig-zag across the gap instead of running down it. On the piece the
+                // count is one number, so each lane is a smooth offset of one polyline.
+                let mean = piece.1;
+                let lanes = if mean > widest {
+                    (mean / widest).ceil() as usize
+                } else {
+                    1
+                };
+                let lane_width = mean / lanes as f64;
+                let offsets = lane_offsets(&piece.0, lane_width, lanes);
+                for (j, pts) in offsets.into_iter().enumerate() {
+                    stats.gaps += 1;
+                    stats.points += pts.len();
+                    placed.push((pts.clone(), lane_width));
+                    out.push(Line {
+                        pts,
+                        width: vec![lane_width; piece.2.len()],
+                        closed: false,
+                        kind: Kind::Middle,
+                        flow: 1.0,
+                        overhang: 0.0,
+                        object: 0,
+                    });
+                    let _ = j;
+                }
             }
         }
     }
+}
+
+/// The same polyline moved sideways, once per lane across a gap.
+///
+/// A gap wider than the widest bead is filled by `lanes` strands of `lane_width` each, side by side.
+/// Each lane is one offset of the whole polyline along its own normals, computed from the finished
+/// piece: the count is fixed per piece, so every lane is smooth. Offsetting per boundary sample
+/// instead — the first thing tried — made the strand jump lanes wherever the measured width changed,
+/// and the zig-zag measured 186 % of a bar's material.
+fn lane_offsets(pts: &[V2], lane_width: f64, lanes: usize) -> Vec<Vec<V2>> {
+    if lanes <= 1 {
+        return vec![pts.to_vec()];
+    }
+    let n = pts.len();
+    if n < 2 {
+        return vec![pts.to_vec()];
+    }
+    let mut normals = vec![V2::ZERO; n];
+    for i in 0..n {
+        let before = if i > 0 {
+            (pts[i] - pts[i - 1]).norm()
+        } else {
+            V2::ZERO
+        };
+        let after = if i + 1 < n {
+            (pts[i + 1] - pts[i]).norm()
+        } else {
+            V2::ZERO
+        };
+        let mut sum = V2::ZERO;
+        for d in [before, after] {
+            if d != V2::ZERO {
+                sum = sum + V2::new(-d.y, d.x);
+            }
+        }
+        normals[i] = if sum.len() > 1e-12 {
+            sum.norm()
+        } else {
+            V2::ZERO
+        };
+    }
+    let mut out = Vec::with_capacity(lanes);
+    for lane in 0..lanes {
+        let across = (lane as f64 - 0.5 * (lanes as f64 - 1.0)) * lane_width;
+        out.push(
+            pts.iter()
+                .zip(&normals)
+                .map(|(p, n)| *p + *n * across)
+                .collect(),
+        );
+    }
+    out
 }
 
 /// Cuts a strand where it would lie inside a strand already laid by this pass.
@@ -443,10 +511,14 @@ fn walk(
             let t = (j as f64 + 0.5) / count as f64;
             let at = a + edge * t;
             let here = base + t * len;
-            // One step past the widest bead: `side_ray` reports nothing when its ray reaches the
-            // limit, so a gap exactly one `widest` bead across — which is what the ladder leaves
-            // behind when it drops a loop — has to be found inside the limit, not on it.
-            let half = side_ray(index, at, inward, widest + step, step);
+            // The ray reaches **two** widest beads past the near side, not one. A gap the ladder
+            // leaves behind is one it dropped a loop from, and that gap is `strip + width` — up to
+            // twice the widest bead. With the ray capped at one bead the pass could only see half of
+            // that range: a 0.73 mm strip measured no far side at all and was left unprinted, which
+            // is a hole in a wall that no later stage fills (measured on the Benchy's cabin at
+            // z = 9.2, where a 16.2 mm long, 0.73 mm wide strip of the layer stayed empty).
+            let reach = 2.0 * widest + step;
+            let half = side_ray(index, at, inward, reach, step);
             let width = half.map(|h| 2.0 * h).unwrap_or(0.0);
             let mut primary = false;
             if width >= narrowest {
@@ -469,7 +541,7 @@ fn walk(
             out.push(Sample {
                 centre: at,
                 width: 0.0,
-                primary,
+                primary: false,
             });
         }
         base += len;
