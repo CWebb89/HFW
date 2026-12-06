@@ -520,11 +520,10 @@ fn walk(
             let reach = 2.0 * widest + step;
             let half = side_ray(index, at, inward, reach, step);
             let width = half.map(|h| 2.0 * h).unwrap_or(0.0);
-            let mut primary = false;
             if width >= narrowest {
                 let centre = at + inward * (0.5 * width);
                 let key = cell_of(centre, cell);
-                primary = match claims.get(&key) {
+                let primary = match claims.get(&key) {
                     Some(&there) => (here - there).abs() <= 1.5 * step,
                     None => true,
                 };
