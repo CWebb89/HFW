@@ -100,3 +100,36 @@ repeated, or the loop is closed by a segment back to a point that is already beh
 next step is to print the seam points for the two chains that spike: their last three and first three
 beads, with the loop's start point, and see whether the duplication is at the source path or at the
 seam's rotation.
+
+## Wall contours arrive staircased, and a preview draws the staircase
+
+**Found, 2026-12-06**, from the same loop as the reversal above. The owner's report was "little
+bumps in the perimeters"; the preview draws what the planner emitted, so the question is what the
+planner's polyline does between beads. Measure it:
+
+```fish
+cd ~/dev/NextLayer-rust
+for layer in 20 60 100 150 200 230
+    NEXTLAYER_DIAG_MODEL=~/downloads/3DBenchy.stl NEXTLAYER_DIAG_LAYER=$layer \
+        cargo test -p nextlayer-hfw how_sharply_the_walls_turn -- --ignored --nocapture
+end
+```
+
+Layer 54 of the Benchy at 0.2 mm, outer wall, 232 beads: **31 joints turn by more than 60 degrees**
+and 12 more by 20-60. Layer 100 (the round hull, 20 mm up): **52 joints over 60 degrees**. A chorded
+approximation of that hull at 0.4 mm steps turns by a couple of degrees a joint, so these are
+**right angles at bead scale** — the contour walks a staircase.
+
+Visible in one layer of the outer wall in the preview (`layer 100`, outer wall only): the outline has
+square steps of 1-2 mm along a surface that is curved. Stacked over 240 layers those steps line up
+vertically, which is what a "bump on the perimeter" looks like.
+
+**Why it matters**: no renderer can draw that smoothly without inventing geometry, and it costs
+print quality too — a staircased wall is a wall whose nozzle changes direction by 90 degrees every
+millimetre.
+
+**Not fixed.** Two questions to answer before touching it: *where* the staircase enters (a grid trace
+of the contour, or the arc/chord splitting of a smooth contour), and whether the fix is a
+Douglas-Peucker pass, a smoothing pass, or fixing the trace itself. The measurement above is the
+before-number for any of them; the after-number should be "no joint turns more than 20 degrees on a
+curved wall".
