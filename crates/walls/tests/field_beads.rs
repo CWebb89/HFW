@@ -255,6 +255,7 @@ fn no_bead_leaves_the_layer() {
 /// about a sixth of its area. The floor is the ratchet that the middle bead has to move.
 #[test]
 fn the_plate_layers_cover_what_they_hold() {
+    let p_floor = WallParams::new(0.4, 3).w;
     for (z, rings) in plate_layers() {
         let (region, ladder, covered, lines) = walls(rings);
         let band = region_area(&region).min(ladder);
@@ -264,11 +265,16 @@ fn the_plate_layers_cover_what_they_hold() {
             "z={z}: the field generator covers {covered:.1} mm² of the {band:.1} mm² the layer \
              and the ladder hold between them, a ratio of {ratio:.2}"
         );
+        // Half a bead, not `w_min`. A middle strip is what a wall loop leaves when a section is
+        // not a whole number of beads wide, and since the ladder drops a loop only where the strand
+        // that fills its place fits under the widest bead (see `poly::ladder`), the narrowest of
+        // those strips is a beam a whole bead short — a 1.0 mm wall with 0.4 mm beads is
+        // 0.4 + 0.2 + 0.4, and a floor of `w_min` leaves that 0.2 mm of the wall unprinted.
         assert!(
             lines
                 .iter()
-                .all(|l| l.width.iter().all(|w| *w >= 0.24 - 1e-9)),
-            "z={z}: a strand narrower than the printable floor is a sliver, not a wall"
+                .all(|l| l.width.iter().all(|w| *w >= 0.5 * p_floor - 1e-9)),
+            "z={z}: a strand narrower than half a bead is a sliver, not a wall"
         );
     }
 }
@@ -437,6 +443,53 @@ fn what_each_mode_covers_on_a_bar() {
     }
 }
 
+/// Every bar a wall's width can produce is covered by beads that fit in it.
+///
+/// This is the standard the engine is held to, in numbers: libslic3r decides how many beads a
+/// section holds and spreads them, so a wall's own area is what it prints, and a section a fraction
+/// over a whole number of beads is not made to print a bead too many. The bars below span thinner
+/// than one bead (0.46) to six (2.4), including the four widths where the offset ladder alone cannot
+/// finish: 1.0 and 1.1 (a bead-and-a-half, and one and three quarters), 1.4 (three and a half) and
+/// 0.46 (a shade over one).
+///
+/// Measured before and after this rule, covered area over the bar's own, `cargo test --release -p
+/// hfw-walls --test field_beads -- --ignored --nocapture what_each_mode_covers_on_a_bar`:
+///
+/// | bar | ladder + gap, before | ladder + gap, now |
+/// | --- | --- | --- |
+/// | 0.46 mm | 31.73 mm² of 18.40 (172 %) | 18.17 (98.8 %) |
+/// | 1.0 mm | 32.16 of 40.00 (80.4 %) | 39.95 (99.9 %) |
+/// | 1.4 mm | 63.68 of 56.00 (113.7 %) | 55.58 (99.2 %) |
+///
+/// The other five bars were already right to 0.4 % and stay there.
+#[test]
+fn every_bar_is_covered_by_its_own_beads() {
+    let p = WallParams::new(0.4, 3);
+    for h in [0.46, 0.8, 1.0, 1.1, 1.2, 1.4, 2.0, 2.4] {
+        let region = Region::new(vec![rect(0.0, 0.0, 40.0, h)]);
+        let out = generate(&region, &p, WallMode::Hfw);
+        let laid = total(&out.lines);
+        let band = 40.0 * h;
+        let ratio = laid / band;
+        assert!(
+            (ratio - 1.0).abs() < 0.02,
+            "a {h} mm bar holds {band:.2} mm² of bead; the plan lays {laid:.2} mm², a ratio of              {ratio:.3} ({} lines: {:?})",
+            out.lines.len(),
+            out.lines
+                .iter()
+                .map(|l| format!("{:.3} mm wide", l.mean_width()))
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            out.lines
+                .iter()
+                .all(|l| l.width.iter().all(|w| *w <= p.w_max + 1e-9)),
+            "a {h} mm bar is covered by a bead wider than the profile allows ({:?})",
+            out.lines.iter().map(|l| l.mean_width()).collect::<Vec<_>>()
+        );
+    }
+}
+
 /// A wall that is a whole number of beads thick gets beads, and never the same bead twice.
 ///
 /// On a bar two beads thick the ladder's third loop (at `0.5 w` from each side, its bead reaching a
@@ -449,7 +502,11 @@ fn what_each_mode_covers_on_a_bar() {
 #[test]
 fn a_wall_a_whole_number_of_beads_thick_does_not_print_one_twice() {
     let p = WallParams::new(0.4, 3);
-    for (height, expected) in [(2.0, 5), (2.4, 6), (1.4, 4)] {
+    // A 1.4 mm bar used to be in this table expecting four nominal beads, and that expectation was
+    // the defect: four 0.4 mm beads are 1.6 mm of material in a 1.4 mm wall, laid as two pairs
+    // whose inner beads overlap by 0.2 mm. It is three beads now — 0.4, 0.6, 0.4 — and
+    // `every_bar_is_covered_by_its_own_beads` below pins its coverage.
+    for (height, expected) in [(2.0, 5), (2.4, 6)] {
         let region = Region::new(vec![rect(0.0, 0.0, 40.0, height)]);
         let out = generate(&region, &p, WallMode::Hfw);
         let beads: f64 = total(&out.lines) / (40.0 * 0.4);

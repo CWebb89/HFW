@@ -372,3 +372,70 @@ measures — how wide the section is, and therefore how many beads it holds — 
 the ladder; the step that is missing is an **exact** medial-axis decomposition (Arachne's own approach:
 branches of the skeleton, each with its own measured width, offset as polygons), which is a piece of work
 of its own and not a mode switch.
+
+## A wall between whole beads was over-filled, and the wedge that fixes it
+
+**Found and fixed 2026-12-08.** The last entry left two bars wrong: 1.4 mm covered 14 % more of itself
+than it holds, and 0.46 mm 73 %. Both are the same defect seen at two sizes — **a loop was emitted
+where the strand that replaces it could not fit**, so the two loops facing each other across a narrow
+strip printed the same material twice.
+
+The rule was an eighth of a bead (`FOLD_WIDTH`, `crates/kernel/src/offset.rs`): a loop's path was
+dropped when the eroded region's strip came back narrower than `w/8`. That is right for a *fold* (a
+run that leaves a point and returns to it, enclosing nothing) and wrong for a *wall*: two beads whose
+centres are `s` apart overlap by `w - s`, so a strip of 0.2 mm between two 0.4 mm beads is a fifth of a
+bead of double material, not a fold.
+
+**How narrow is too narrow is arithmetic, not a fraction.** Dropping a loop at distance `r` from the
+surface leaves a middle strip `strip + w` wide — the strip the erosion left, plus the bead that was
+going to cover its near half — and one gap strand can only cover `w_max`. So the loop is dropped where
+its strip is under `w_max - w` (0.2 mm for a 0.4 mm bead with a 0.6 mm widest), and **kept, with the
+little overlap libslic3r also accepts, where dropping it would leave a middle too wide for one
+strand**. The gap pass's floor also has to reach half a bead rather than `w_min`: a 1.0 mm wall with
+0.4 mm beads is 0.4 + 0.2 + 0.4, and a floor of 0.24 leaves that 0.2 mm of wall unprinted.
+
+The kernel gained `without_runs_narrower_than(ring, reach, strip)`, which is `without_folds_within`
+with a run's reach and its minimum strip width taken separately; `without_folds_within` is now
+`without_runs_narrower_than(ring, d, FOLD_WIDTH * d)`, so every other caller behaves exactly as before.
+
+Measured, `cargo test --release -p hfw-walls --test field_beads -- --ignored --nocapture
+what_each_mode_covers_on_a_bar` (covered area over the bar's own; bars are 40 mm long, 0.4 mm beads,
+`walls = 3`):
+
+| bar | before | after |
+| --- | --- | --- |
+| 0.46 mm (18.40 mm²) | 31.73 (172.4 %) | **18.17 (98.8 %)** |
+| 0.8 mm (32.00) | 32.00 (100.0 %) | 32.00 (100.0 %) |
+| 1.0 mm (40.00) | 32.16 (80.4 %) | **39.95 (99.9 %)** |
+| 1.1 mm (44.00) | 43.92 (99.8 %) | 43.92 (99.8 %) |
+| 1.2 mm (48.00) | 47.81 (99.6 %) | 47.81 (99.6 %) |
+| 1.4 mm (56.00) | 63.68 (113.7 %) | **55.58 (99.2 %)** |
+| 2.0 mm (80.00) | 79.81 (99.8 %) | 79.81 (99.8 %) |
+| 2.4 mm (96.00) | 96.00 (100.0 %) | 96.00 (100.0 %) |
+
+Every bar is within 1.2 % of its own area, and no bead is wider than `w_max`.
+`every_bar_is_covered_by_its_own_beads` pins the table; `a_wall_a_whole_number_of_beads_thick_does_not_print_one_twice`
+lost its 1.4 mm row, because a 1.4 mm bar is three beads (0.4 + 0.6 + 0.4) and not four nominal ones —
+that expectation was the defect written down.
+
+Everything else that carries a pinned number was re-measured in the same change:
+
+| | before | after |
+| --- | --- | --- |
+| Benchy filament, 240 layers, `profiles/voron_klipper.cfg` | 3613.7 mm | 3614.6 mm (+0.03 %) |
+| Benchy slice CPU, median of 5 (`getrusage`, same command) | 8.41 s | **7.32 s (−13.0 %)** |
+| Benchy z=10.8 plan: wall vertices / gap strands (`hfw <m> --z 10.8 --mode hfw --svg`) | 526 / 5 | 504 / 7 |
+| material ratio cube / sphere / torus | 1.0070 / 1.0037 / 1.0151 | unchanged |
+| cube G-code total, `profiles/voron_klipper.cfg` | 1138.6 mm | unchanged |
+
+The Benchy barely moves because its hull is exactly 2.000 mm — five 0.4 mm beads — which is the case
+that was already right. The walls it does lay are still `offset_rings` output, so nothing here
+introduces a step: the plan's shortest chord at z = 10.8 is 0.051 mm and `wall_turns` reports
+`needles 0`.
+
+**What is still not parity.** A wall whose leftover middle strip is between `w_max` and `2w` (0.6 to
+0.8 mm for a 0.4 mm bead) is still over-filled by up to 0.2 mm, because one gap strand cannot cover it
+and two would need the gap pass to lay two lanes. libslic3r's Arachne re-spaces every bead from the
+measured thickness, which needs the width-driven bead count the skeleton crate is being built for
+(`docs/WALLS-SKELETON.md`, phase 4).
+

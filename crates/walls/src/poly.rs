@@ -79,14 +79,24 @@ fn ladder(region: &Region, p: &Params, track: bool) -> (Vec<Line>, Vec<Vec<V2>>,
         let t = std::time::Instant::now();
         let path = offset_rings(&viable.rings, -offset, ARC_TOL, Join::Miter);
         stats.ms_offset += t.elapsed().as_secs_f64() * 1e3;
-        // A path whose two sides are closer together than one bead is not a perimeter: two beads
-        // centred on it would print the same material twice. That is what a wall exactly as thick as
-        // the loop's offset times two leaves behind — the eroded region comes back as a strip, and
-        // the loop runs out along one side of it and back along the other. The strip's material is
-        // not lost: what the loop does not cover stays in `rest` and the gap pass prints it.
+        // A path whose two sides are closer together than the bead that fills the space left behind
+        // is not a perimeter: loops from both sides of such a strip exist, and their beads would land
+        // within one bead's width of each other and print the same material twice.
+        //
+        // How narrow is "too narrow" is not the bead's whole width, it is the width of the strand that
+        // will replace the loop: dropping a loop at distance `r` from the surface leaves a middle strip
+        // `strip + width` wide (the strip the erosion left, plus the bead that was going to cover its
+        // near half), and one gap strand can only cover `w_max`. So the loop is dropped where its strip
+        // is under `w_max - width`, and kept — with the little overlap libslic3r also accepts — where
+        // dropping it would leave a middle too wide for one strand. Material the loop does not cover is
+        // not lost: it stays in `rest` and the gap pass prints it.
+        //
+        // Measured on bars 0.46 to 2.4 mm thick with 0.4 mm beads (`field_beads`,
+        // `what_each_mode_covers_on_a_bar`).
+        let room = (p.w_max - width).max(2.0 * hfw_kernel::MIN_SEGMENT_MM);
         let path: Vec<Vec<V2>> = path
             .into_iter()
-            .map(|ring| hfw_kernel::without_folds_within(&ring, width))
+            .map(|ring| hfw_kernel::without_runs_narrower_than(&ring, room, room))
             .filter(|ring| ring.len() >= 3)
             .collect();
         if path.is_empty() {
@@ -264,7 +274,13 @@ pub(crate) fn gap_fill(rest: &[Vec<V2>], p: &Params, out: &mut Vec<Line>, stats:
         return;
     }
     let floor = 0.5 * p.w;
-    let narrowest = p.min_feature.max(p.w_min).max(floor);
+    // Half a bead, and no wider floor than that. A middle strip is what a wall loop leaves when the
+    // section is not a whole number of beads wide, and the ladder now drops a loop only where the
+    // strand that fills it fits under `w_max`; a floor above half a bead would then leave the
+    // narrowest of those sections unprinted — a 1.0 mm wall is 0.4 + 0.2 + 0.4. `w_min` is not the
+    // floor here: it is the narrowest *loop* a profile will print, and a strand filling a measured gap
+    // is a different thing from a loop at a fixed offset.
+    let narrowest = p.min_feature.max(floor);
     let widest = p.w_max.max(p.w);
     let bounds = region.bounds().grown(widest + p.w);
     let index = SegIndex::new(region.segments(), bounds.grown(2.0 * widest), 2.0 * widest);

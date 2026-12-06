@@ -394,7 +394,20 @@ fn without_folds(ring: &[V2]) -> Vec<V2> {
 /// than one bead is not a perimeter, it is a strip with no room, and what it would have covered belongs
 /// to the gap pass.
 pub fn without_folds_within(ring: &[V2], distance: f64) -> Vec<V2> {
-    if !(distance.is_finite() && distance > 0.0) {
+    without_runs_narrower_than(ring, distance, FOLD_WIDTH * distance)
+}
+
+/// The ring with every run removed whose two sides come back within `reach` of each other and whose
+/// strip is thinner on average than `strip`.
+///
+/// Two distances, because a wall loop needs them to differ. `reach` is how far apart a run's two ends
+/// may be and still be the same run — the widest strip that can be removed — and `strip` is how much
+/// material such a strip has to enclose per unit of its own length to be kept. The kernel's own call
+/// makes the second a fraction of the first ([`without_folds`]: a fold encloses nothing). A wall loop
+/// makes both the same: a bead laid on a path whose two sides are less than the bead's own width apart
+/// is only worth dropping when the strand that replaces it fits, and that is a width, not a ratio.
+pub fn without_runs_narrower_than(ring: &[V2], reach: f64, strip: f64) -> Vec<V2> {
+    if !(reach.is_finite() && reach > 0.0) {
         return ring.to_vec();
     }
     let mut out = ring.to_vec();
@@ -403,11 +416,11 @@ pub fn without_folds_within(ring: &[V2], distance: f64) -> Vec<V2> {
         // turns back on itself (a fold's far end is a reversal) or carries a segment shorter than the
         // distance its ends are allowed to be apart. Both are a handful of multiplications per
         // vertex, which is what keeps the search below off rings that cannot hide a fold.
-        if !may_contain_a_fold(&out, distance) {
+        if !may_contain_a_fold(&out, reach) {
             break;
         }
         let n = out.len();
-        let Some((start, end)) = longest_fold(&out, distance) else {
+        let Some((start, end)) = longest_fold(&out, reach, strip) else {
             break;
         };
         // Keep the fold's base point, then everything from its far end round to the point before
@@ -457,7 +470,7 @@ fn may_contain_a_fold(ring: &[V2], distance: f64) -> bool {
 /// Only pairs of points within [`MIN_SEGMENT_MM`] of each other can be the ends of a fold, so the
 /// search is a grid of that pitch rather than every pair: a ring of a few thousand points is a few
 /// thousand lookups, and the lookups only happen on rings an offset returned.
-fn longest_fold(ring: &[V2], distance: f64) -> Option<(usize, usize)> {
+fn longest_fold(ring: &[V2], distance: f64, strip: f64) -> Option<(usize, usize)> {
     let n = ring.len();
     if n < 4 {
         return None;
@@ -519,11 +532,10 @@ fn longest_fold(ring: &[V2], distance: f64) -> Option<(usize, usize)> {
                     let area = 0.5 * ((cross[end] - cross[i]) + ring[j % n].cross(ring[i])).abs();
                     // The strip's mean width, `2A / L`, is a little under the arms' true separation —
                     // the run's two end caps are in the perimeter but enclose no width — so a strip
-                    // exactly one bead wide measures about 0.99 of it and must keep its loop. Three
-                    // quarters is the line: a run whose strip is thinner than that cannot carry a
-                    // bead, and a run within a quarter of one can, with the overlap libslic3r accepts
-                    // from a bead that is fractionally wider than its channel.
-                    if 2.0 * area / length >= FOLD_WIDTH * distance {
+                    // exactly as wide as the line measures about 0.99 of it and is kept. The caller
+                    // decides where that line is: a fold encloses nothing at all, and a wall loop is
+                    // dropped only when the bead that replaces it fits in the space it leaves.
+                    if 2.0 * area / length >= strip {
                         continue;
                     }
                     if best.map(|(run, _, _)| length > run).unwrap_or(true) {

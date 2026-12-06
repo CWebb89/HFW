@@ -2064,14 +2064,23 @@ else
     set -l text_layers (grep -c '^;LAYER:' "$tmp/text/text.gcode")
     test "$text_layers" -eq 4
     or fail "the text prism printed $text_layers layers, not the four its 0.8 mm height asks for"
-    grep -q '^;TYPE:Inner wall' "$tmp/text/text.gcode"; or fail 'the letters planned no walls'
+    # A letter's stroke is about 1.4 mm, so it is an outer loop and one measured middle strand, not
+    # two loops of 0.4 mm: the inner loop this used to find was a 0.2 mm stub (0.27 mm of filament
+    # over the four layers). A loop whose two sides are closer than the width of the strand that
+    # replaces it is not emitted any more (`poly::ladder`), so the outer wall and the strand that
+    # fills the stroke's middle are what says the letters were planned:
+    grep -q '^;TYPE:Outer wall' "$tmp/text/text.gcode"; or fail 'the letters planned no outer walls'
+    grep -q '^;TYPE:Gap infill' "$tmp/text/text.gcode"; or fail 'the letters left their middles empty'
     $bin --text HFW --text-font "$text_font" --text-size 12 --text-height 0.8 --layer-height 0.2 >"$tmp/text/plan.log" 2>&1
     or fail 'planning the text without G-code failed'
     # Three letters, four layers, two loops each = 24 lines. A loop whose two sides are closer than an
     # eighth of a bead is not emitted any more (see `poly::ladder` and `without_folds_within`); a
     # letter's stroke is four times that, so all 24 stay, and this number still catches a loop that
     # goes missing:
-    grep -q '24 walls' "$tmp/text/plan.log"; or fail 'the three letters did not plan their outer walls'
+    # Three letters, four layers, one loop each = 12 lines. It was 24 while the second loop was
+    # emitted on a 1.4 mm stroke, which is two beads of 0.4 mm plus their overlap in a stroke that
+    # holds three; the deposited volume moved 43.86 -> 43.42 mm³ with it (-1.0 %, the stub loop).
+    grep -q '12 walls' "$tmp/text/plan.log"; or fail 'the three letters did not plan their outer walls'
     grep -o 'Deposited volume [0-9.]* mm' "$tmp/text/plan.log"
     $bin --text '' --text-font "$text_font" >"$tmp/text/empty.log" 2>&1
     and fail 'an empty string was accepted'
