@@ -401,7 +401,7 @@ mod tests {
         let layers = u32_at(&bytes, 16) as usize;
         let table = u32_at(&bytes, 36) as usize;
         let mut expected = 0u32;
-        for layer in 0..layers {
+        for (layer, planned) in job.layers.iter().enumerate().take(layers) {
             let at = table + layer * LAYER_BYTES;
             let first_move = u32_at(&bytes, at);
             let count = u32_at(&bytes, at + 4);
@@ -413,7 +413,7 @@ mod tests {
             assert_eq!(first_vertex, first_move * VERTICES_PER_MOVE);
             assert_eq!(
                 f32_at(&bytes, at + 12),
-                ((job.layers[layer].slice_z + job.layers[layer].bottom_z) * 0.5) as f32,
+                ((planned.slice_z + planned.bottom_z) * 0.5) as f32,
                 "layer {layer} carries the height it prints at"
             );
             expected += count;

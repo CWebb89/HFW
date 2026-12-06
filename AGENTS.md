@@ -68,9 +68,34 @@ HFW_PY=.venv/bin/python fish scripts/wallbench.fish    # wall coverage and speed
 .venv/bin/python scripts/oracle.py fixtures/cube.stl   # against Prusa/Orca
 ```
 
+The Tests section of the gate prefers `cargo nextest` when it is installed: process-per-test,
+and `--no-fail-fast` means one run lists every failing test instead of stopping at the first.
+nextest never runs doctests, so the gate follows it with `cargo test --doc --workspace
+--release`; without nextest the section is the plain `cargo test --workspace --all-targets
+--release` it has always been.
+
 Report in one of three forms and no other: **ran and passed**, **ran what could
 be run** (what ran, what did not, why), or **cannot run here** (the command and
 what is missing). Timing claims are the median of at least three runs.
+
+## Language server (pi)
+
+pi has no LSP of its own; `@gitawego/pi-lsp` is installed and runs `rust-analyzer` over a
+persistent per-project session, configured by `~/.pi/agent/pi-lsp.json`. Use it *before*
+grepping when the question is about types rather than text — `lsp_definition`, `lsp_references`,
+`lsp_hover`, `lsp_symbols`, `lsp_workspace_symbol`, `lsp_call_hierarchy`, `lsp_rename` (preview
+only, never `apply`) — and `lsp_diagnostics` for one file instead of a whole-workspace clippy
+when only one file changed.
+
+- A position is a **0-based line/character at a usage site** — the tools do not take a symbol
+name. Absolute and relative paths both work; the **first call of a session may answer `file not
+found`** while rust-analyzer is still loading — retry it (or pass `wait: "full"` to
+`lsp_diagnostics`) before concluding a path form is wrong.
+- Its diagnostics are `cargo check` of the touched package (`check.workspace = false`), not
+clippy, and not this repository's lint set. Feedback, never the verdict: the gate decides.
+- The first call after a session start pays the workspace load (~40 s measured on these 17
+crates); warm `cargo clippy --release --workspace -- -D warnings` is 21 s here, so the LSP is
+for questions the compiler output does not answer, not for replacing it.
 
 ## Where the truth is
 

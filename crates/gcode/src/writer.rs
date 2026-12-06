@@ -1110,6 +1110,82 @@ fn trim_open(pts: &[V2], width: &[f64], floor: f64) -> Option<(Vec<V2>, Vec<f64>
     Some((out_pts, out_width))
 }
 
+/// Area under a closed polyline, in mm².
+fn ring_area(pts: &[V2]) -> f64 {
+    let n = pts.len();
+    let mut total = 0.0;
+    for i in 0..n {
+        let a = pts[i];
+        let b = pts[(i + 1) % n];
+        total += a.x * b.y - b.x * a.y;
+    }
+    (total * 0.5).abs()
+}
+
+/// True when a closed path encloses less than a bead is worth printing.
+///
+/// The wall generator's offset ladder can leave a ring that collapsed: three vertices on top of one
+/// another, enclosing nothing. Printed, that is a blob where the nozzle sat still; previewed, it is a
+/// small tab standing off the wall, and on an aligned seam one appears at the same place on every
+/// layer, so the tabs read as a column of blocks up the side of the part. A ring whose area is under
+/// a quarter of one bead's area cannot hold a bead.
+fn is_degenerate_ring(pts: &[V2], width: f64) -> bool {
+    if pts.len() < 3 || width <= 0.0 {
+        return pts.len() < 3;
+    }
+    ring_area(pts) < 0.25 * width * width
+}
+
+/// Drops the out-and-back excursions that a contour can carry: a pair of segments that leaves
+/// the line and comes straight back, no longer than `limit` millimetres.
+///
+/// A slice of a curved surface can leave a sliver on its contour — a point a few tenths of a
+/// millimetre off the path, with the path continuing on the far side. Printed, that is a bead
+/// that goes out and comes back, which is plastic in the wrong place; in a preview it is a tab
+/// standing out of the wall, and on an aligned seam it is one tab per layer in the same place, so
+/// it reads as a column of blocks up the side of the part.
+///
+/// The test is deliberately narrow: the vertex doubles back (`cos < -0.5`, a turn past 120
+/// degrees) **and** one of its two segments is shorter than `limit`. A rectangular feature's
+/// corner turns by 90 degrees, so it survives untouched however short its sides are.
+fn drop_slivers(pts: &mut Vec<V2>, width: &mut Vec<f64>, limit: f64) {
+    if pts.len() < 4 || limit <= 0.0 {
+        return;
+    }
+    let n = pts.len();
+    let mut keep = vec![true; n];
+    for i in 0..n {
+        let prev = (i + n - 1) % n;
+        let next = (i + 1) % n;
+        let here = pts[i];
+        let (a, b) = (here - pts[prev], pts[next] - here);
+        let (la, lb) = (a.len(), b.len());
+        if la <= 0.0 || lb <= 0.0 {
+            continue;
+        }
+        let cosine = (a.dot(b) / (la * lb)).clamp(-1.0, 1.0);
+        if cosine < -0.5 && la.min(lb) < limit {
+            keep[i] = false;
+        }
+    }
+    if keep.iter().all(|k| *k) {
+        return;
+    }
+    let mut out_pts = Vec::with_capacity(n);
+    let mut out_width = Vec::with_capacity(n);
+    for (i, k) in keep.iter().enumerate() {
+        if *k {
+            out_pts.push(pts[i]);
+            out_width.push(width[i]);
+        }
+    }
+    // Never leave a loop too short to be one.
+    if out_pts.len() >= 3 {
+        *pts = out_pts;
+        *width = out_width;
+    }
+}
+
 /// The `;TYPE:` feature a bead belongs to.
 ///
 /// The preview and the file share this one mapping, so a viewer cannot group a
@@ -1185,6 +1261,13 @@ fn path_from(
             line.flow
         },
     };
+    // A ring the offsets collapsed encloses no bead: printing it puts a blob where the nozzle stood
+    // still, and showing it puts a tab on the wall at the same place on every layer.
+    if path.closed && is_degenerate_ring(&path.pts, cfg.line_width) {
+        return None;
+    }
+    // A sliver is not printable, and on an aligned seam it stacks into a visible column of tabs.
+    drop_slivers(&mut path.pts, &mut path.width, cfg.min_bead_width * 1.5);
     if path.closed && path.pts.len() >= 3 {
         let at = match cfg.seam {
             Seam::Aligned => Some(seam_index(&path.pts)),
@@ -4030,6 +4113,58 @@ fn sanitise(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_collapsed_ring_is_not_printed() {
+        // Three vertices on top of one another enclose nothing: a blob where the nozzle stood still,
+        // and — drawn — a tab on the wall, one per layer, in a column.
+        let collapsed = vec![
+            V2::new(72.0, 102.0),
+            V2::new(72.05, 102.0),
+            V2::new(72.0, 102.02),
+        ];
+        assert!(is_degenerate_ring(&collapsed, 0.4));
+
+        // A one-bead ring is not degenerate: a 0.4 mm bead's area is the yardstick.
+        let bead_ring = vec![
+            V2::new(0.0, 0.0),
+            V2::new(0.4, 0.0),
+            V2::new(0.4, 0.4),
+            V2::new(0.0, 0.4),
+        ];
+        assert!(!is_degenerate_ring(&bead_ring, 0.4));
+    }
+
+    #[test]
+    fn a_sliver_is_dropped_and_a_corner_is_not() {
+        // A contour that leaves the path by 0.2 mm and comes straight back is plastic in the
+        // wrong place: printed it is a bead out and a bead back, and shown it is a tab standing
+        // out of the wall — on an aligned seam, one per layer, in a column.
+        // The measured shape, from the Benchy's stern at 0.2 mm: down the wall 8.6 mm, then
+        // 0.22 mm straight back up it.
+        let mut pts = vec![
+            V2::new(0.0, 0.0),
+            V2::new(10.0, 0.0),
+            V2::new(10.0, 8.6),
+            V2::new(10.06, 8.4),
+            V2::new(10.0, 20.0),
+        ];
+        let mut width = vec![0.4; pts.len()];
+        drop_slivers(&mut pts, &mut width, 0.6);
+        assert_eq!(pts.len(), 3, "the excursion should be gone: {pts:?}");
+
+        // The corner of a rectangular feature turns by ninety degrees and is untouched: a wall
+        // with its corners filed off is a different part.
+        let mut box_pts = vec![
+            V2::new(0.0, 0.0),
+            V2::new(10.0, 0.0),
+            V2::new(10.0, 10.0),
+            V2::new(0.0, 10.0),
+        ];
+        let mut box_width = vec![0.4; 4];
+        drop_slivers(&mut box_pts, &mut box_width, 0.6);
+        assert_eq!(box_pts.len(), 4, "a corner must survive: {box_pts:?}");
+    }
     use super::*;
 
     fn loop_of(pts: &[(f64, f64)]) -> Path {

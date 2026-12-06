@@ -31,7 +31,14 @@ section Lints
 cargo clippy --workspace --all-targets -- -D warnings; or fail 'clippy reported warnings'
 
 section Tests
-cargo test --workspace --all-targets --release; or fail 'tests failed'
+# nextest reports every failure in one run; it never runs doctests, so they follow separately.
+if command -q cargo-nextest
+    cargo nextest run --workspace --all-targets --release --no-fail-fast --failure-output immediate-final
+    or fail 'tests failed'
+    cargo test --doc --workspace --release; or fail 'doc tests failed'
+else
+    cargo test --workspace --all-targets --release; or fail 'tests failed'
+end
 
 section 'Release build'
 cargo build --release --workspace; or fail 'release build failed'
