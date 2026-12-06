@@ -61,6 +61,11 @@ sampled and its nodes are finite.
   fail on `Io("/home/cwebb/downloads/Revolver All Parts.3mf: No such file or directory")` —
   `crates/engine/tests/closing.rs:30` loads a plate that this machine does not have. With those
   excluded, `cargo nextest run --release --workspace --all-targets` shows no other failure.
+  **Fixed 2026-12-08:** that test file now assembles its plate out of eight of the repository's own
+  fixtures (`closing::plate`), so the suite depends on nothing outside `fixtures/` and the four tests
+  run everywhere: `cargo test --workspace` is **705 passed, 0 failed**. The measured numbers live in
+  the file with the command that produced them (ratio `0.99927 .. 1.00000` over 220 layers, worst at
+  z=29.3 on the cone's tangent outline; the ring count never changes).
 - Everything the gate does *after* its test step — the release build, the C ABI section and the
   82 end-to-end sections — was run by itself (same script, the first three sections removed):
   **83 sections, `ALL HFW ENGINE CHECKS PASSED.`**, with only the two-reference oracle skipped
