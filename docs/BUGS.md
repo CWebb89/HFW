@@ -439,10 +439,10 @@ and two would need the gap pass to lay two lanes. libslic3r's Arachne re-spaces 
 measured thickness, which needs the width-driven bead count the skeleton crate is being built for
 (`docs/WALLS-SKELETON.md`, phase 4).
 
-## `ensure_vertical_shell_thickness = enabled` is not implemented — it is `partial` under another name
+## `ensure_vertical_shell_thickness = enabled` — measured, rule recovered, not implemented
 
-**Measured 2026-12-06, and it is the last known gap on the panel.** `fixtures/sphere.stl`, the
-oracle's settings, the same profile with only this key changed:
+**Measured 2026-12-06. The last known gap on the panel, and the rule behind it is now known.**
+`fixtures/sphere.stl`, the oracle's settings, the same profile with only this key changed:
 
 | | HFW | PrusaSlicer |
 | --- | --- | --- |
@@ -450,32 +450,87 @@ oracle's settings, the same profile with only this key changed:
 | `partial` | 1842.0 mm | 1854.62 mm — **−0.7 %** |
 | `enabled` | **1842.0 mm** | **2074.72 mm** — **−11.2 %** |
 
-`partial` and `enabled` are the *same number*, which is what `crates/infill` says in its own
-words: `VerticalShell::Partial` and `VerticalShell::Enabled` both fall through to
-`(self.top_layers, self.bottom_layers)` in `window()`, and only `Disabled` differs. The reference
-charges 220.1 mm — 11.9 % — for the difference. **That 220.1 mm is the whole of the sphere's
-oracle gate.**
+`partial` and `enabled` give the *same number*, which is what `crates/infill` says in its own
+words: both return `(top_layers, bottom_layers)` from `window()` and only `Disabled` differs. The
+reference charges **220.1 mm** for the difference. That is the whole of the sphere's oracle gate.
 
-**What is already right, and why the obvious reading is wrong.** `SkinGrid::solid_bits` already
-computes the ensure-all shape: a cell is solid unless every layer in the window above *and* every
-layer in the window below carries material there. So this is not "the rule is missing" so much as
-"the rule the reference applies with `enabled` is a different one". The guess to avoid is
-tightening `solid_bits` — the sphere at `partial` is **−0.7 %**, so anything that changes the
-`partial` path breaks a fixture that is already level.
+### What the reference actually does, read off the toolpaths
 
-**The next step is to read the reference's rule, not to invent one.** PrusaSlicer's
-`ensure_vertical_shell_thickness = ensure_all` works on the *dilated* masks of the neighbouring
-layers rather than on the column test `solid_bits` performs; the difference shows up as the wedge
-under a slope, which is exactly where a dome is thin. Concretely: find the layers where the two
-slicers' solid regions differ on a sphere (an `--svg` of the same layer from each, at the same Z),
-and read which one the reference extends. Then change `window()` so `Enabled` returns something
-distinguishable — most likely a window plus a flag, since a wider window alone would change
-`partial` too.
+Per layer, from the G-code of the two reference slices (`;TYPE:Solid infill` segments, grouped by
+radius from the layer's own centre):
 
-**Acceptance, all four:** sphere `enabled` within 3 % of 2074.72 mm; sphere `partial` unchanged at
-1842.0; cube and torus unchanged at their `partial` numbers; the settings surface's row flips
-`partial` → `applied` in the same commit, because a row that says `partial` while behaving as
-`partial` is honest and a row that says `applied` while behaving as `partial` is not.
+- **z = 0.2 – 9.8: filled.** The solid is a set of **concentric rings just inside the perimeters**,
+  never a filled disc. At z=8.00 that is *one* ring at r = 12.00 of r_out 12.01…13.01 — 127 segments,
+  82.7 mm, which is the circumference (2π·12 = 75.4 mm) — a single bead.
+- **z = 10.0 – 19.0: empty.** Both settings, no solid infill at all.
+- **z = 19.2 – 29.8: filled**, again in rings, more of them as the dome flattens.
+
+The ring count is the rule, and it fits every layer measured:
+
+    rings = floor( top_layers · layer_height · |dr/dz| / extrusion_width )
+
+| z | rout | \|dr/dz\| | N·lh·s | N·lh·s/w | rings measured | depths from edge (mm) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 4.0 | 8.89 | 1.02 | 1.02 | 2.5 | 2 | 0.0, 0.4 |
+| 8.0 | 12.01 | 0.51 | 0.51 | 1.3 | 1 | 0.0 |
+| 9.6 | 12.79 | 0.37 | 0.37 | 0.93 | 1 | 0.0 |
+| **10.4** | 13.6 | **0.31** | 0.31 | **0.77** | **0** | — |
+| 20.0 | 12.99 | 0.36 | 0.36 | 0.90 | 1 | 0.0 |
+| 23.2 | 11.47 | 0.68 | 0.68 | 1.7 | 2 | 0.0, 0.5 |
+| 26.4 | 8.67 | 1.23 | 1.23 | 3.1 | 2–3 | 0.2, 0.7 |
+| 28.8 | 5.02 | 2.64 | 2.64 | 6.6 | 5 | 0.0, 0.5, 1.0, 1.5, 2.0 |
+
+So the rule in words: **the solid skin is `top_layers` layers thick measured perpendicular to the
+surface**, which on a layer of slope `|dr/dz|` is a horizontal band of `N·lh·s` mm, laid down as
+whole beads from the perimeter inward and **dropped entirely when the band would be less than one
+bead**. The empty band 10.0–19.0 is the equator, where the wall is near-vertical and no skin is
+needed; the cutoff at z=9.8/10.0 is exactly where `N·lh·s/w` crosses 1.0, which is a coincidence
+worth noting because it is a free check on the formula.
+
+### Two hypotheses the data killed, so nobody re-runs them
+
+1. **"Dilate the neighbouring layer and subtract"** — `solid = own − ⋃ⱼ dilate(mask(k±j), (N−j)·lh)`.
+   Dies immediately: below the equator the sphere *widens upward*, so the layer above dilated by
+   anything still contains the current layer, and the operator predicts **zero** solid at z=8, where
+   the reference lays a ring. The same holds for the below-side with `j·lh`.
+2. **"Tighten `SkinGrid::solid_bits`"** — its column test (`AND` over the window on both sides)
+   is already the ensure-all shape, and it does produce a band at z=8 — of **0.41 mm**, entirely
+   inside the 1.2 mm of perimeters, which is why HFW's extra solid is invisible. `partial` is
+   −0.7 % *because* of that test; changing it breaks a fixture that is level.
+
+### The implementation, when it is done
+
+The band width is a **distance from the layer boundary**, so it wants an inward offset, not a
+column test, and `hfw_walls::offset_region` already does the geometry (`inset_region` uses it).
+Sketch: for layer k and side s (top/bottom), estimate `slope` locally from the window (the height
+field implied by the neighbouring masks, or, as a first cut, from the layer's own bounds against
+the layer `N` away), compute `w_band = floor(N·lh·slope / extrusion_width) · extrusion_width`,
+and add `own − offset(own, −w_band)` to the solid mask, on the `Enabled` path only.
+
+**Acceptance, all four, and the first one is a per-layer table, not a total:**
+
+1. Sphere `enabled` **within 3 %** of 2074.72 mm, *and* the per-layer solid runs are non-zero on
+   the same layers the reference fills (1.4–9.8, 19.2–29.8) and zero on 10.0–19.0.
+2. Sphere `partial` unchanged at **1842.0 mm**.
+3. Cube and torus unchanged at their `partial` numbers.
+4. The settings surface's row flips `partial` → `applied` in the same commit — a row that says
+   `partial` while behaving as `partial` is honest; one that says `applied` while behaving as
+   `partial` is not.
+
+Reproduce the whole analysis (30 s each): the two reference slices are
+
+```
+prusa-slicer --export-gcode --output /tmp/p-enabled.gcode --layer-height 0.2 \
+    --first-layer-height 0.2 --fill-density 15% --fill-pattern rectilinear --perimeters 3 \
+    --top-solid-layers 5 --bottom-solid-layers 4 --extrusion-width 0.4 \
+    --first-layer-extrusion-width 0.4 --skirts 0 --brim-width 0 \
+    --ensure-vertical-shell-thickness enabled fixtures/sphere.stl
+```
+
+and the same with `partial`, then group `;TYPE:Solid infill` segments by radius per `;Z:` layer.
+HFW's side is `./target/release/hfw-cli fixtures/sphere.stl --profile /tmp/oracle_profile.cfg
+--walls 3 --layer-height 0.2 --density 0.15 --skin-top 5 --skin-bottom 4 --pattern rectilinear`.
+
 
 ## The infill walk spent 41 % of the path; it is now bounded by the joins it saves
 
@@ -832,6 +887,23 @@ Two candidate causes, neither measured yet: the negative volume is being thinned
 boolean before it reaches the planner, or the top solid layers are re-laid over the engraving (a
 0.2 mm deep pocket in a 1 mm solid shell leaves the skin pass one layer of material to put back).
 Confirmed not caused by DECISION-17: the same 0.6 mm reproduces with that change stashed.
+
+**Re-measured 2026-12-06 while running the gate for a documentation commit, and the sign flipped:**
+
+```
+engraving 3 letters removed -0.4 mm of filament from 1144.3 mm
+panicked at crates/capi/tests/abi.rs:1819:
+  engraved text removed nothing: 1144.3272 mm before, 1144.7717 mm after
+```
+
+So the engraving now *adds* 0.44 mm, where the entry above records it removing 0.6 mm. Nothing in
+the engraving path changed between the two runs; the infill's join walk did (that commit is in this
+same session). The swing is 1.0 mm on 1144.3 mm — 0.09 % — which means the quantity this test
+calls "what the engraving removed" **is inside the noise of the infill walk**, and neither 0.6 nor
+−0.4 is a measurement of the engraving. The test is right to fail; its diagnosis is not "0.6 mm is
+too little", it is "the difference between two whole-plate filament totals is the wrong instrument".
+The next step for this bug is to measure the engraving directly — the pocket's volume off the
+planned toolpaths, or `--svg` of the layer that crosses the text — not two totals subtracted.
 
 ## The bar table was too coarse: four widths mis-filled, and the fix is per-vertex
 
