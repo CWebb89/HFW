@@ -13,11 +13,29 @@ inventory (generated), `SETTINGS-GAPS.md` for what is left and what it costs
 
 ## What this project is for
 
+**Restated 2026-12-06, because the original wording named the wrong application.**
+
 Two jobs, in this order:
 
-1. **Be the engine next-layer ships.** That is the reason the project exists.
-2. **Be a reference-quality slicer on its own**, so it can be checked by printing
-   and compared against OrcaSlicer and PrusaSlicer without either being present.
+1. **Be the slicing engine of NextLayer-Rust** (`~/dev/NextLayer-rust`) — the Rust
+   application, which links this engine's Rust API directly. That is the reason the
+   project exists.
+2. **Be a reference-quality slicer on its own**, so it can be checked by printing and
+   compared against OrcaSlicer and PrusaSlicer without either being present.
+
+**The standard** (`~/dev/NextLayer-rust/docs/DECISIONS.md` D114, D123): better than
+libslic3r — the engine inside PrusaSlicer and OrcaSlicer — at each thing it is measured
+on, one defect at a time, with the number written down before the work starts. libslic3r
+is **never** a dependency of either project, only an oracle (D122).
+
+**Two other applications exist and are not the destination.** `~/dev/NextLayer` (Qt/QML)
+is the frozen interface reference: it still runs, still slices through `hfw-cli`, and is
+what this engine's output is compared against visually and numerically. The phase plan in
+`../next-layer/docs/rust-engine-plan.md` that this file used to route work through is
+**retired** — it existed to delete `upstream/` from that application, which is now frozen;
+see `docs/START-HERE.md`'s 2026-12-06 corrections. What of it landed (`crates/capi`,
+`crates/plate`, the settings surface, the preview document, project files) lives on in
+this repository and is used every day.
 
 The settings ledger exists to make job 1 measurable: next-layer's rule is that no
 control may be shown for a setting the engine ignores, so the ledger has to be
@@ -84,7 +102,16 @@ the verifier with the token named rather than reaching the printer as text. Orca
 `printable_area` and `printable_height` are read too, so the machine preset's bed is
 the machine's own.
 
-### 2. Walls: skeletal beading, replacing the offset ladder (next)
+### 2. Walls: the bead generator, and the medial axis that is still missing (current)
+
+> **Where this really is, 2026-12-06.** Phases 1–3 of `docs/WALLS-SKELETON.md` are done and
+> `Mode::Hfw` (`crates/walls/src/beads.rs`, beads as level sets of the distance to the
+> boundary) is the default. What is left is the **exact medial-axis decomposition**: the
+> distance field the levels are traced on is sampled on a 0.2 mm grid, so on the Benchy's
+> tapered bow a wall path steps by 0.1–0.2 mm and leaves slivers between the steps — that is
+> the −6.7 % of filament no other cause explains. The next piece of work, its four acceptance
+> numbers and the files it touches are in `~/dev/NextLayer-rust/docs/STATE.md` → "The next
+> piece of work"; do not re-derive them here.
 
 The ladder leaves a sliver along the outer loop on rounded geometry and pays it off
 as thousands of short gap strands — 5,224 of the Revolver plate's 6,663 start

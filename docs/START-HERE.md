@@ -6,6 +6,33 @@ moved from `~/dev/HFW/HFW-final` to `~/dev/HFW`. Nothing here is a guess: where 
 number is measured, the command that measures it is named; where it comes from
 someone else's document, that document is named.
 
+> **Corrections, 2026-12-06 — read these before the sections they contradict.** This file was
+> written when the plan was to feed the Qt application and retire its C++ engine. That plan is
+> dead; the sections that assume it are marked below and kept for history.
+>
+> - **§1 "the application" is not `~/dev/next-layer`.** Two applications exist.
+>   `~/dev/NextLayer` (the Qt/QML one) is the **frozen interface reference** — it still runs and
+>   still slices with HFW through `hfw-cli`, which is what makes interface comparison possible:
+>   every reference frame it renders prints `engine hfw: 175 settings not offered`.
+>   `~/dev/NextLayer-rust` is the **live application**: it links HFW's Rust API directly (no
+>   process, no C ABI in that path) and it is where all interface work now happens.
+> - **§10 is retired.** "Finish `engine-boundary.md`", the `crates/capi`/`crates/plate`/settings/
+>   preview/project-files phase list, existed to delete `upstream/` — PrusaSlicer's libslic3r —
+>   from the Qt application. That application is now frozen (its own `docs/DECISIONS.md` D56 in
+>   `~/dev/NextLayer-rust`), so the phases it lists no longer have a destination. The crates
+>   themselves landed and **this repository still uses them**: `crates/capi` is how the Qt
+>   application reaches the engine, and `crates/plate` is the plate model both applications
+>   share. Their *delivery* is done; the plan that motivated them is not.
+> - **A libslic3r dependency anywhere is a defect.** Recorded as `~/dev/NextLayer-rust`
+>   `docs/DECISIONS.md` D122. PrusaSlicer and OrcaSlicer are **oracles** — programs run to
+>   produce a number to compare against (`scripts/oracle.py`, `docs/ORACLE.md`) — and never a
+>   code path this engine or its application can take.
+> - **§"the engine is 32,071 lines across 12 crates" is one month stale.** `find crates -name
+>   '*.rs' | xargs wc -l | tail -1` → **69,523 lines** on 2026-12-06.
+> - **Where the work actually is**: `STATUS.md` (this repo) and
+>   `~/dev/NextLayer-rust/docs/STATE.md` (the application). This file is the orientation tour,
+>   not the status.
+
 ---
 
 ## 1. Two programs, not one

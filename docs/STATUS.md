@@ -3,9 +3,24 @@
 Written to be read in two minutes, by someone who does not work on this code.
 Every number here is measured, and the command that measures it is named.
 
-Updated 2026-11-20 (thirteenth pass: the out-of-scope list — seven features declined
-in writing, in the same document the application's panel reads — which settles phase
-7 of the engine-replacement plan; the slicing path itself is untouched).
+Updated 2026-12-06 (fourteenth pass: the application it feeds is now
+`~/dev/NextLayer-rust`, not the frozen Qt one; the wall generator is the bead generator and
+the medial-axis decomposition is the open piece; `docs/START-HERE.md` carries the stale-fact
+corrections).
+
+> **Read the rest of this file with three things in mind.**
+> 1. **The application is `~/dev/NextLayer-rust`.** The Qt application (`~/dev/NextLayer`) is
+>    frozen as the *interface reference*; the phases below that describe replacing its C++
+>    engine landed as crates and are history (`docs/START-HERE.md` corrections, and
+>    `~/dev/NextLayer-rust/docs/DECISIONS.md` D56/D122).
+> 2. **Where the work is now is not in this file.** It is
+>    `~/dev/NextLayer-rust/docs/STATE.md` → "The next piece of work": the exact medial-axis
+>    wall, with four acceptance numbers. This file is the engine's standing, not its next move.
+> 3. **The numbers below are dated 2026-11-20 and the wall stage has changed twice since**
+>    (`docs/BUGS.md`: "A strip one bead wide…", "A wall between whole beads…", and the bead
+>    generator becoming the default). Re-run the command beside a number before quoting it.
+>    `fish scripts/test-hfw.fish` is the gate; `docs/PARITY-BACKLOG.md` is what is still
+>    missing, generated.
 
 ## In one paragraph
 
