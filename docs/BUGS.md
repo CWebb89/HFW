@@ -439,3 +439,67 @@ and two would need the gap pass to lay two lanes. libslic3r's Arachne re-spaces 
 measured thickness, which needs the width-driven bead count the skeleton crate is being built for
 (`docs/WALLS-SKELETON.md`, phase 4).
 
+## The bar table was too coarse: four widths still mis-fill, and the fix is per-vertex
+
+**Found 2026-12-06** while looking for the next wall defect. The pinned test sweeps eight widths
+(0.46, 0.8, 1.0, 1.1, 1.2, 1.4, 2.0, 2.4) and all eight pass. A finer sweep — 0.46 to 3.2 mm in
+0.1 mm steps — finds four that do not:
+
+```
+cd ~/dev/HFW
+cargo test --release -p hfw-walls --test field_beads -- --ignored --nocapture what_each_mode_covers_on_a_bar
+```
+
+| bar | holds | `Mode::Hfw` lays | ratio | what it means |
+| --- | --- | --- | --- | --- |
+| 1.5 mm | 60.00 mm² | 63.84 | **106.4 %** | 1.6 mm of bead in 1.5 mm of wall |
+| 1.7 mm | 68.00 mm² | 64.16 | **94.4 %** | 0.1 mm strip left unprinted |
+| 2.2 mm | 88.00 mm² | 95.52 | **108.5 %** | 0.19 mm of double material |
+| 3.2 mm | 128.00 mm² | 119.94 | **93.7 %** | 0.2 mm strip left unprinted |
+
+The other sixteen widths are within 1.2 %. `every_bar_is_covered_by_its_own_beads` pins the eight
+that happen to be right, which is why the rule it enforces passed while the rule itself was wrong:
+the test was pinned to the widths that had been fixed, not swept across the widths a wall can be.
+The ignored diagnostic now sweeps all twenty, so the next session sees them at once.
+
+**Two coupled causes, both measured.**
+
+1. **A loop is emitted where its bead does not fit.** The drop test uses
+   `room = w_max - width` (0.2 mm at 0.4 mm beads) on the eroded ring's fold test. A loop's bead
+   is one width centred on the eroded boundary, so two loops facing each other across a strip
+   overlap exactly when the strip is narrower than **one bead**. A 1.5 mm bar erodes to a 0.3 mm
+   strip that survives a 0.2 mm floor, so both sides print 0.4 mm beads into it: 1.6 mm of bead,
+   +6.4 %. The correct test is `strip < width`, and the strip is the eroded ring's own width —
+   measurable as twice the largest inset the ring survives.
+2. **Dropping the loop is not enough, because the gap pass does not pick up what is left.**
+   Implemented as an experiment, the strict test fixed 2.2 mm (108.5 % → 99.7 %) and broke four
+   others: 0.8 mm 100 % → 73 %, 1.5 mm 106.4 % → 92.8 %, 1.6 mm 100 % → 86.8 %, 2.4 mm 100 % →
+   91.6 %. What is left behind is a strip of 0.6–0.8 mm, which is the case the entry above already
+   records ("A wall between whole beads was over-filled…"): one gap strand covers at most
+   `w_max` = 0.6 mm and the lane pass only splits a piece wider than that, so a 0.7 mm strip is
+   printed as 0.6 mm and 0.1 mm of wall is lost. **The two changes have to land together**; either
+   alone trades over-fill for under-fill. That is why the experiment was reverted, not shipped.
+
+**The fix, in the shape that closes all four.** Not the loop drop alone: give the innermost loop on
+each side a bead width that meets its opposite number exactly. If the eroded strip is `h` and the
+nominal width is `w`, the two beads overlap by `w - h`, so each should be `(w + h) / 2`:
+
+| bar | h | beads per side | total |
+| --- | --- | --- | --- |
+| 1.5 mm | 0.3 | 0.4 + (0.4+0.3)/2 = 0.4 + 0.35 | 1.5 exactly |
+| 1.7 mm | 0.5 | 0.4 + 0.45 | 1.7 exactly |
+| 2.2 mm | 1.0, capped at `w` | 0.4 + 0.4 + 0.4 | 2.4 > 2.2: needs the drop, not the widening |
+| 3.2 mm | 0.8 | 0.4·3 + 0.6 | 3.2 exactly |
+
+`Line.width` is already per-vertex and the writer already interpolates flow along it, so the
+output side needs nothing. `h` must be measured **per vertex, not per ring**: a ring's narrowest
+point is not the whole ring's width, and using it would shrink an entire loop because one corner of
+it is tight — which is why the ring-level version of this experiment was reverted too. That is
+Arachne's `Distributed` strategy, and it is the same missing piece `docs/WALLS-SKELETON.md` phase 4
+names — reached this time from a measurement rather than from the design document.
+
+**Cost, if it is done as one change**: the pinned test's bar list becomes the sweep (20 widths);
+the gap pass's lane floor has to accept two lanes down to `w_max`; and every number that carries a
+pinned value — Benchy 3614.6 mm, cube 1138.6 mm, the three fixture ratios (1.0070 / 1.0037 /
+1.0151), the Benchy's z = 10.8 wall vertex count (504) — is re-measured in the same commit.
+

@@ -413,7 +413,10 @@ fn what_each_mode_covers_on_the_plate() {
 #[test]
 #[ignore = "diagnostic: covered area by mode, on bars from thinner than a bead to six"]
 fn what_each_mode_covers_on_a_bar() {
-    for h in [0.46, 0.8, 1.0, 1.1, 1.2, 1.4, 2.0, 2.4] {
+    for h in [
+        0.46, 0.8, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.4, 2.6, 2.8,
+        3.0, 3.2,
+    ] {
         let region = Region::new(vec![rect(0.0, 0.0, 40.0, h)]);
         let p = WallParams::new(0.4, 3);
         let classic = generate(&region, &p, WallMode::Classic);
