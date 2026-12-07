@@ -1159,6 +1159,35 @@ the fix is to reuse it, and then the two candidate causes are separable on the s
 
 Gate: now covers all eleven fixtures (this entry's finding came from that change).
 
+## The internal-bridge label is a policy difference, not a defect, and nothing separates the layers
+
+**Measured and closed 2026-12-07.** The last behavioural difference the Benchy showed: this engine
+classifies **8 175 mm** of path as `internal bridge` where OrcaSlicer classifies 2 510 mm, and the
+material is the same - the two classes' paths add up to 23 507 against Orca's 24 763 (-5 %). The
+label carries `bridge_speed = 40` and `bridge_fan_speed = 100`, so 5 664 mm of it prints slowly with
+the part fan at full where the reference prints it at solid speed: **142 s on a job this engine
+finishes in 49.9 min against the reference's 107**.
+
+Seventeen layers bridge here and not in OrcaSlicer at all (6 490 mm), and on those Orca prints
+`internal solid infill` instead. Two candidate discriminators were measured against all 24 bridging
+layers, from a probe of the bridged mask itself:
+
+| | layers | bridged/solid area | interior depth (mm) |
+| --- | ---: | --- | --- |
+| both references bridge | 6 | 0.29 - 0.48 | 1.12 - 1.70 |
+| this engine only | 18 | 0.21 - 0.93 | 0.52 - 7.80 |
+
+**They overlap completely.** The fraction of the solid region that rests on sparse fill does not
+separate them, and neither does how deep that region is, so a rule fitted to these numbers would be
+a constant invented to match one model - the same mistake the sphere's cutoff and the bridge's
+spacing already cost this project. The layers where both bridge are also not the ones where either
+bridges most: Orca takes 105 mm of the region there where this engine takes 181-262.
+
+**So this stays as it is.** The difference is real, it is bounded (142 s, full fan over 5.7 m), and
+it is the same rule applied more widely rather than a wrong one - both references do apply bridge
+fan to their own internal bridges. Recording it here closes it: there is no measurement left that
+would tell a fix from a guess.
+
 ## The Benchy's gap fill is not a defect, and the claim that said it was is refuted
 
 **Investigated and closed 2026-12-07, before any code was written against it.** The application's
