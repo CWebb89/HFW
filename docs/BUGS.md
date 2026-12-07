@@ -476,7 +476,9 @@ same class of reason** (a profile skirt against `--skirts 0`, an anchor against 
 Benchy against PrusaSlicer's own defaults), and each time the apparent defect shrank or vanished
 once the settings were actually equal.
 
-**And it is the whole of the torus.** The same test on `fixtures/torus.stl`, 3 walls, 15 %:
+**And it is the whole of the torus — but as a behavioural difference, not a settings mismatch.**
+A follow-up measurement corrected the first reading. `fixtures/torus.stl`, 3 walls, 15 %, the shell
+rule held at `partial` on both sides (the semantics this engine implements):
 
 | | filament |
 | --- | --- |
@@ -485,25 +487,38 @@ once the settings were actually equal.
 | PrusaSlicer, `--infill-anchor 0` | **858.95 mm** |
 | PrusaSlicer, its own default | 858.95 mm (unchanged) |
 
-The anchor is **149.8 mm — 16 % of the model's plastic — and the reference deposits none of it here.**
-So the torus's +9.4 % is a **settings difference, not an engine defect**: this engine anchors every
-infill line into the perimeter by default, and the reference run does not anchor at all. With
-anchoring equalised, this engine is −8.1 % on a torus and −2.7 % on the 13 mm bar, i.e. inside the
-band the cube and sphere already sit in.
+The reference's header for the first row says `infill_anchor = 600%`, `infill_anchor_max = 50`
+— **the same defaults this engine carries**. So the *settings are equal*, and the behaviour is not:
 
-Two things follow:
+| torus, `ensure_vertical_shell_thickness = partial` on both | filament | anchor costs |
+| --- | --- | --- |
+| HFW, anchor at 600 % / 50 mm | 939.5 mm | |
+| HFW, anchor 0 | 789.7 mm | **149.8 mm** |
+| PrusaSlicer, anchor at 600 % / 50 mm | 858.95 mm | |
+| PrusaSlicer, anchor 0 | 858.95 mm | **0 mm** |
 
-1. **The anchor is a deliberate feature and should stay** — an infill line that is not anchored at
-   its end curls up at the wall. What is wrong is comparing a run that anchors with a run that does
-   not, which is what `scripts/oracle.py` has been doing.
-2. **`infill_anchor` and `infill_anchor_max` belong in the oracle's held-equal set**, alongside
-   `skirts` (already there) — and the amount this engine anchors, 150 mm on a torus, is worth
-   checking against the reference's own 400 %-of-width rule rather than being a default nobody chose.
+**This engine's anchor deposits 149.8 mm of plastic on a torus; the reference's, at the same nominal
+setting, deposits nothing.** That is a real difference in how the anchor is applied, and it is the
+torus's whole +9.4 %. It is not a comparison artefact — an earlier reading of this entry said it
+was, and the follow-up above corrected it.
 
-**So there is no open infill defect.** The list this entry grew out of — cube −9.2 %, torus +29.2 %,
-the flow, the spacing, the line count — resolves to: spacing exact, flow correct (its 12 % is
-cancelled by the reference's own narrower bead), line count driven by anchoring, and the anchoring
-not held equal. `STATE.md` is corrected.
+**Where it goes wrong, arithmetically.** 149.8 mm of filament is 4 499 mm of path, over 40 layers =
+112 mm a layer, against 207 mm of sparse infill a layer: the anchor adds **54 % on top of the infill
+it anchors**. The torus has ~2.4 infill lines a layer, so that is ~47 mm of extra path per line, which
+is more than half the line itself. An anchor segment at 2.4 mm per end could not produce that. The
+suspect is therefore not the anchor's length but the **linking** that carries it — `link_zigzag` in
+`crates/infill/src/lib.rs`, whose reach is `1.6 * spacing` and whose gate is `ip.anchor_length()`,
+so the whole joining path between consecutive infill lines is charged to the anchor and disappears
+when the anchor is switched off. **Next step: count the anchor's moves on one torus layer and separate
+"the stub into the wall" from "the join to the next line".**
+
+The anchor itself stays — an infill line that is not anchored at its end curls up at the wall. The
+question is why joining two lines costs 47 mm here and nothing upstream.
+
+**Also still true, and cheaper than all of the above:** the list this entry grew out of — cube
+−9.2 %, torus +29.2 %, the flow, the spacing, the line count — has had three of its four parts
+eliminated by measurement: the spacing is exact (2.666 mm), the flow is correct (its 12 % is
+cancelled by the reference's narrower bead), and the line count follows from the anchor.
 ## Sparse infill is extruded 12 % heavier than walls of the same nominal width
 
 **Measured 2026-12-06, and it is the torus's +9.4 %.** The class split said the excess is sparse
