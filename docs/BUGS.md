@@ -848,28 +848,47 @@ round-trip, which turned out to be `bridge_density` reaching the live plate and 
 width/spacing target above is still open: this prints the bridge bead at the profile's
 `bridge_line_width`/`bridge_density`, 0.40 mm at 0.381 mm spacing, not the reference's ~0.64/0.56.
 
-## The small-island threshold gains 13 mm more on a plate than the island alone
+## A plate is not the sum of its objects: layers 75–83 print 99 mm more than the parts alone
 
-**Found 2026-12-06**, in the gate's `solid_infill_below_area` section, which had not run since the
-test suite was red for an unrelated reason. The section asks that turning
-`solid_infill_below_area = 300` on makes the small island print solid **and nothing else**, by
-comparing the plate's gain against the island's own gain (tolerance 3 mm).
+**Found 2026-12-06.** The gate's `solid_infill_below_area` section compares a plate's gain against
+the small island's own gain and asks them to agree within 3 mm. They do not:
 
 ```
-cp profiles/voron_klipper.cfg /tmp/i0.cfg
-printf 'solid_infill_below_area = 0\ninfill_anchor = 0\n' >> /tmp/i0.cfg
-cp /tmp/i0.cfg /tmp/i300.cfg; printf 'solid_infill_below_area = 300\n' >> /tmp/i300.cfg
-./target/release/hfw-cli fixtures/bridge.stl --profile <i0|i300>              -> 482.0 / 747.9
-./target/release/hfw-cli fixtures/cube.stl fixtures/bridge.stl --profile <i0|i300> -> 1536.4 / 1815.4
+island alone, threshold 0 -> 300 :  482.0 -> 747.9  (gain 265.9)
+cube + island, threshold 0 -> 300 : 1536.4 -> 1815.4 (gain 279.0)
 ```
 
-Island alone gains 265.9 mm; the plate gains 279.0 mm. The cube's own number does not move at all
-(1036.3 either way), so the threshold is not leaking onto the cube — something else on the plate is
-13.1 mm heavier when the island prints solid.
+**The threshold is not the cause, and neither is the internal-bridge re-plan** (with the re-plan
+disabled the same four runs give 480.2 / 747.9 and 1536.1 / 1815.4, a 11.6 mm gap). What the
+comparison is actually catching is that **a plate does not print what its objects print on their
+own**, and it does so with the threshold switched off as well:
 
-**Not the internal-bridge re-plan**: with the re-plan disabled the same four runs give 480.2 /
-747.9 and 1536.1 / 1815.4, i.e. island 267.7 mm against plate 279.3 mm — the 11.6 mm gap survives.
+```
+hfw-cli fixtures/cube.stl fixtures/bridge.stl --profile <i0|i300> --layer-height 0.2 --json
+hfw-cli fixtures/cube.stl  --profile <i0|i300> ...   (cube alone, 277.1 mm on every layer)
+hfw-cli fixtures/bridge.stl --profile <i0|i300> ...  (island alone)
+```
 
-**Not yet diagnosed.** The next step is to diff the island's own layers between the two plate runs:
-the gap is about the size of one object's skirt, so the first thing to rule out is the plate
-annotating or skinning the neighbour's layer.
+| layers | plate | cube alone | island alone | plate − (cube + island) |
+| --- | ---: | ---: | ---: | ---: |
+| 4–74 | 387.5 | 277.1 | 112.5 | −2.0 |
+| 75–79 | 583.3 | 276.0 | 208.3 | **+99** |
+| 80–83 | 841.1 | 277.1 | 494.2 | **+70** |
+| 84–94 | 444.3 | 277.1 | 168.5 | −1.3 |
+
+The **same +99 / +70 excess appears with `solid_infill_below_area = 0`**, so it is a property of
+plate slicing, not of this key: on those nine layers the plate plans about a fifth of a layer more
+than the two objects do separately, and a couple of millimetres less on the ten after them.
+
+**Ruled out by instrumenting the engine** (`eprintln!` in `small_island_bits` and at its call site):
+
+- the small-island **decision** is identical on a plate and alone — same ring areas
+  (`146.1` for the island, `326.9` for the cube's inset), same mask (`14661` cells set on those
+  layers, `3402` on the narrow ones) in both scenes;
+- the **cube alone** is unaffected by the threshold: 8.23 mm and 23 paths at layer 82 with either
+  setting.
+
+So the threshold picks the same cells either way, and the difference has to be in what the plate's
+layer plan does around them. Next step: diff the plate's `--json` paths against the two objects'
+paths at layer 76 path by path — the JSON carries a per-path `object` and `feature`, so the extra
+99 mm can be attributed to one object and one feature before anything is changed.
