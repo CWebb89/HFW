@@ -127,6 +127,20 @@ Two further holes were closed with it, both of which had been hiding this:
   measured again. Before, a kept directory held only hfw and Prusa, and the Orca column could not be
   re-derived from a run that had produced it.
 
+### Where the second reference still refuses, and what that is worth
+
+Two of the fixtures are not two-way even with the column working, and both are recorded here so a
+later run does not read them as a defect in this engine:
+
+- **`thin_wall.stl`** - Orca exits with *"One object has an empty first layer and can't be printed"*
+  and produces no G-code at all. PrusaSlicer prints it at +12 % over the model because it substitutes
+  a full-width bead for a 0.3 mm wall; this engine prints it at the model's own width. So on the
+  fixture this project exists for, **libslic3r cannot produce the answer to compare against** - the
+  checker reports one reference, which is the truth and used to read as a spread of 0.0 %.
+- **`taper_wall.stl`** - both references print, and disagree with **each other** by 8.9 %; this engine
+  sits at -5.3 % of their mean, inside that band. A fixture whose references disagree by 8.9 % cannot
+  gate tighter than 25 %, and the gate says so.
+
 ### The panel with the column restored
 
 `scripts/oracle.py fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl --markdown`, mm of

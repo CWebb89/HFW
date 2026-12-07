@@ -917,6 +917,37 @@ the measurement; these are the numbers it printed), joined against the reference
 
 Per-layer agreement is otherwise good: median layer -0.02 mm3, 39 of 150 layers within 1 %.
 
+### Built and measured: the construction does not separate them either
+
+`probe_unbacked`, 2026-12-07. The construction the section below asks for was implemented and run as a
+measurement, not a rule: per body and per side, the one-bead ring inside the perimeter roots
+(`offset(body, -start) & !offset(body, -(start+w))`) that the matched neighbour's own inner boundary
+(`offset(neighbour, -start)`) does not cover. Counted in cells against both references' skin, layer by
+layer:
+
+| z | unbacked cells, up | down | Orca skin | Prusa skin |
+| --- | ---: | ---: | ---: | ---: |
+| 9.50 | 0 | 2707 | 5.38 | 5.41 |
+| 9.70 | 0 | 2810 | 5.41 | 5.45 |
+| 9.90 | 0 | **2624** | **0.00** | **0.00** |
+| 10.10 | 0 | **2314** | **0.00** | **0.00** |
+| 18.90 | **2656** | 0 | **0.00** | **0.00** |
+| 19.10 | 2689 | 0 | 5.62 | 5.65 |
+
+**The ring is unbacked on every layer of the sphere**, filled or not - 2300-3300 cells everywhere,
+and as a fraction of the ring it is 75 % on a layer the references leave empty (z = 9.9) against 77 %
+on one they fill (z = 19.1). The construction gives no separation at all, let alone a clean one.
+
+That closes the third explanation. A global slope average does not separate them (the fill and empty
+sets overlap by 3.6 %), a narrowing-side threshold gets to 0.7 %, and the local geometric comparison
+does not separate them. The reference's decision therefore depends on something this engine does not
+model - most plausibly the loop positions it snaps to whole beads, which is what moving the cutoff
+band from 0.65 to 0.70 would be fitting, not fixing.
+
+**What that means for the shape**: -5.2 % of the skin class on six layers, about 0.5 % of the sphere's
+total, against a reference spread of 2.2 % on the same shape. It is inside the band, and it is not the
+place to spend further runs.
+
 ### What it would take, stated so it is not re-litigated
 
 The reference is not thresholding an average. It compares the **contours after the perimeters**: the
