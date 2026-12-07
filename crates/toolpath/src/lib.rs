@@ -41,6 +41,8 @@ pub enum Feature {
     Brim,
     /// Skin printed over air and anchored at both ends.
     Bridge,
+    /// Skin printed over sparse infill: the first solid layer above it.
+    InternalBridge,
     /// Sacrificial support column.
     Support,
     /// Dense support layers in contact with the part.
@@ -61,6 +63,7 @@ impl Feature {
             Kind::Brim => Some(Feature::Brim),
             Kind::Bridge => Some(Feature::Bridge),
             Kind::BridgeAnchor => Some(Feature::Bridge),
+            Kind::InternalBridge => Some(Feature::InternalBridge),
             Kind::Support => Some(Feature::Support),
             Kind::SupportInterface => Some(Feature::SupportInterface),
             Kind::Ironing => Some(Feature::Ironing),
@@ -77,6 +80,7 @@ impl Feature {
             Feature::Infill => "infill",
             Feature::Brim => "brim",
             Feature::Bridge => "bridge",
+            Feature::InternalBridge => "internal_bridge",
             Feature::Support => "support",
             Feature::SupportInterface => "support_interface",
             Feature::Ironing => "ironing",
@@ -99,6 +103,7 @@ impl Feature {
             Feature::Infill => "#c8553d",
             Feature::Brim => "#7d5ba6",
             Feature::Bridge => "#b03a48",
+            Feature::InternalBridge => "#8c4a6b",
             Feature::Ironing => "#5f9ea0",
             Feature::Support => "#8a8f98",
             Feature::SupportInterface => "#5f6470",
@@ -123,6 +128,8 @@ pub struct LayerCounts {
     pub brim: usize,
     /// Number of bridge lines.
     pub bridge: usize,
+    /// Number of internal bridge lines.
+    pub internal_bridge: usize,
     /// Number of support body lines.
     pub support: usize,
     /// Number of support interface lines.
@@ -181,6 +188,7 @@ impl PlannedLayer {
                 Some(Feature::Infill) => c.infill += 1,
                 Some(Feature::Brim) => c.brim += 1,
                 Some(Feature::Bridge) => c.bridge += 1,
+                Some(Feature::InternalBridge) => c.internal_bridge += 1,
                 Some(Feature::Support) => c.support += 1,
                 Some(Feature::SupportInterface) => c.support_interface += 1,
                 Some(Feature::Ironing) => c.ironing += 1,

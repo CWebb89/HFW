@@ -1817,7 +1817,7 @@ pub fn infill_layer(
             }
             if let Some((_, mut bridge)) = best {
                 for line in &mut bridge {
-                    line.kind = Kind::Bridge;
+                    line.kind = Kind::InternalBridge;
                 }
                 lines.extend(bridge);
             }
@@ -3146,7 +3146,7 @@ mod tests {
         for (k, region) in regions.iter().enumerate() {
             for line in infill_layer(region, &cache, k, 0.0, &p, &ip, None) {
                 match line.kind {
-                    Kind::Bridge => bridged += 1,
+                    Kind::Bridge | Kind::InternalBridge => bridged += 1,
                     Kind::Solid | Kind::TopSolid => plain += 1,
                     _ => {}
                 }
@@ -3190,7 +3190,12 @@ mod tests {
             // A skin line resting on sparse fill is an internal bridge, and it is
             // still skin: this helper asks which way the skin runs, not what class
             // it was given.
-            .filter(|l| matches!(l.kind, Kind::Solid | Kind::TopSolid | Kind::Bridge))
+            .filter(|l| {
+                matches!(
+                    l.kind,
+                    Kind::Solid | Kind::TopSolid | Kind::Bridge | Kind::InternalBridge
+                )
+            })
             .collect()
     }
 
@@ -3228,11 +3233,14 @@ mod tests {
         ip.bottom_layers = 2;
         let lines = skin_lines(&ip, &regions, 8);
         assert!(
-            !lines.is_empty() && lines.iter().all(|l| l.kind == Kind::Bridge),
+            !lines.is_empty() && lines.iter().all(|l| l.kind == Kind::InternalBridge),
             "the layer that rests on sparse fill is one bridge layer, not skin with a \
              bridge in it: {} lines, {} of them a bridge",
             lines.len(),
-            lines.iter().filter(|l| l.kind == Kind::Bridge).count()
+            lines
+                .iter()
+                .filter(|l| l.kind == Kind::InternalBridge)
+                .count()
         );
         // One family: every line parallel to the first. The angle itself is chosen by
         // how much of the sparse fill below it lands on — 0, 45, 90 or 135 — so

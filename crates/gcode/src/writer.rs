@@ -22,6 +22,9 @@ pub enum Feature {
     Brim,
     /// Skin printed over air, anchored at both ends.
     Bridge,
+    /// Skin printed over sparse infill, the first solid layer above it. The
+    /// reference's `Internal bridge`, with its own type marker and fan.
+    InternalBridge,
     /// Sacrificial support column.
     Support,
     /// Dense support layers in contact with the part.
@@ -47,6 +50,16 @@ pub enum Feature {
 }
 
 impl Feature {
+    /// True for both bridge classes: a stroke spanning a gap, anchored at both ends.
+    ///
+    /// They differ in what they name — an external bridge takes the overhang fan, an
+    /// internal one the `internal_bridge_fan_speed` key — and not in how the stroke
+    /// is laid out, so the geometry and the span rule ask this rather than testing one
+    /// variant.
+    pub fn is_bridge(self) -> bool {
+        matches!(self, Feature::Bridge | Feature::InternalBridge)
+    }
+
     /// `;TYPE:` label, matching the names OrcaSlicer and PrusaSlicer emit so
     /// that viewers, Moonraker and analytic tooling group features the same way.
     pub fn label(self) -> &'static str {
@@ -54,6 +67,7 @@ impl Feature {
             Feature::Skirt => "Skirt",
             Feature::Brim => "Brim",
             Feature::Bridge => "Bridge",
+            Feature::InternalBridge => "Internal bridge",
             Feature::Support => "Support",
             Feature::SupportInterface => "Support interface",
             Feature::Outer => "Outer wall",
@@ -111,6 +125,7 @@ impl Feature {
             }
             Feature::Ironing => 42,
             Feature::Bridge => 43,
+            Feature::InternalBridge => 45,
             Feature::Custom => 44,
         }
     }
@@ -1200,6 +1215,7 @@ pub fn feature_of(kind: Kind) -> Feature {
         Kind::Infill => Feature::Sparse,
         Kind::Brim => Feature::Brim,
         Kind::Bridge | Kind::BridgeAnchor => Feature::Bridge,
+        Kind::InternalBridge => Feature::InternalBridge,
         Kind::Support => Feature::Support,
         Kind::SupportInterface => Feature::SupportInterface,
         Kind::Ironing => Feature::Ironing,
@@ -1234,7 +1250,7 @@ fn path_from(
         width.reverse();
     }
     let feature = feature_of(line.kind);
-    let span = if feature == Feature::Bridge && pts.len() > 1 {
+    let span = if feature.is_bridge() && pts.len() > 1 {
         pts[0].dist(pts[pts.len() - 1])
     } else {
         0.0
@@ -1574,7 +1590,7 @@ fn base_accel(feature: Feature, cfg: &PrinterConfig, first_layer: bool) -> f64 {
         Feature::Sparse => cfg.infill_accel,
         Feature::Support => cfg.support_accel,
         Feature::SupportInterface => cfg.support_interface_accel,
-        Feature::Bridge => cfg.bridge_acceleration,
+        Feature::Bridge | Feature::InternalBridge => cfg.bridge_acceleration,
         Feature::Ironing => 0.0,
         Feature::Skirt | Feature::Brim | Feature::Thin | Feature::Custom => 0.0,
     };
@@ -1843,13 +1859,13 @@ fn base_speed(feature: Feature, cfg: &PrinterConfig, first_layer: bool) -> f64 {
         Feature::Solid => cfg.solid_speed,
         Feature::TopSolid => top_solid,
         Feature::Sparse => cfg.infill_speed,
-        Feature::Bridge => cfg.bridge_speed,
+        Feature::Bridge | Feature::InternalBridge => cfg.bridge_speed,
         Feature::Support => cfg.support_speed,
         Feature::SupportInterface => cfg.support_interface_speed,
         Feature::Ironing => cfg.ironing_speed,
         Feature::Custom => cfg.solid_speed,
     };
-    if !first_layer || feature == Feature::Bridge {
+    if !first_layer || feature.is_bridge() {
         return clamp(speed);
     }
     let own_first = match feature {
@@ -1874,9 +1890,12 @@ fn base_speed(feature: Feature, cfg: &PrinterConfig, first_layer: bool) -> f64 {
         Feature::TopSolid => cfg.first_layer_top_solid_speed,
         Feature::Sparse => cfg.first_layer_infill_speed,
         Feature::Support | Feature::SupportInterface => cfg.first_layer_support_speed,
-        Feature::Skirt | Feature::Brim | Feature::Bridge | Feature::Ironing | Feature::Custom => {
-            0.0
-        }
+        Feature::Skirt
+        | Feature::Brim
+        | Feature::Bridge
+        | Feature::InternalBridge
+        | Feature::Ironing
+        | Feature::Custom => 0.0,
     };
     if own_first > 0.0 {
         clamp(own_first)
@@ -2424,7 +2443,7 @@ impl Writer<'_> {
         if path.feature == Feature::Bridge && !self.cfg.enable_overhang_bridge_fan {
             return;
         }
-        if path.feature == Feature::Bridge && self.cfg.internal_bridge_fan_speed >= 0.0 {
+        if path.feature == Feature::InternalBridge && self.cfg.internal_bridge_fan_speed >= 0.0 {
             let pwm = (self.cfg.internal_bridge_fan_speed * 2.55).round() as i64;
             if pwm != self.fan_pwm {
                 if self.fan_saved.is_none() {
@@ -2941,7 +2960,10 @@ impl Writer<'_> {
         let is_infill = |f: Option<Feature>| {
             matches!(
                 f,
-                Some(Feature::Solid) | Some(Feature::Sparse) | Some(Feature::Bridge)
+                Some(Feature::Solid)
+                    | Some(Feature::Sparse)
+                    | Some(Feature::Bridge)
+                    | Some(Feature::InternalBridge)
             )
         };
         let threshold = if is_infill(self.previous_feature) && is_infill(Some(path.feature)) {
@@ -2950,7 +2972,7 @@ impl Writer<'_> {
             self.cfg.retract_min_travel
         };
         if is_perimeter(path.feature) {
-            if path.closed && path.pts.len() >= 3 && path.feature == Feature::Bridge {
+            if path.closed && path.pts.len() >= 3 && path.feature.is_bridge() {
                 let n = path.pts.len();
                 for i in 0..n {
                     self.layer_bridges
@@ -2972,7 +2994,7 @@ impl Writer<'_> {
             // `;WIDTH:`/`;HEIGHT:` lines, not for a file whose line types are
             // unreadable. Both reference slicers emit `;TYPE:` regardless.
             let _ = writeln!(self.out, ";TYPE:{}", path.feature.label());
-            if path.feature == Feature::Bridge {
+            if path.feature.is_bridge() {
                 if self.fan_saved.is_none() {
                     self.fan_saved = Some(self.fan_pwm);
                     let pwm = (self.cfg.bridge_fan_speed * 2.55).round() as i64;
@@ -2991,7 +3013,7 @@ impl Writer<'_> {
             self.set_path_fan(path);
             self.last_feature = Some(path.feature);
         }
-        let (height, flow) = if path.feature == Feature::Bridge {
+        let (height, flow) = if path.feature.is_bridge() {
             (
                 bridge_height(self.cfg, height),
                 self.cfg.flow * bridge_flow_scale(self.cfg, path.span),
@@ -3666,7 +3688,7 @@ pub fn generate_with_extras(
             .iter()
             .map(|p| {
                 let widest = p.width.iter().cloned().fold(0.0, f64::max).max(1e-6);
-                if p.feature == Feature::Bridge {
+                if p.feature.is_bridge() {
                     let section = widest
                         * bridge_height(cfg, height)
                         * cfg.flow

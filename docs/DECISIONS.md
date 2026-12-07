@@ -924,3 +924,39 @@ lines wearing a bridge label. The layer above rests on that solid and is skin ag
 
 **How to reverse**: the call is one line in `plan_plate`; deleting it restores the old behaviour and
 the round-trip test fails again.
+
+## DECISION-21: an internal bridge is its own class, not a bridge wearing a label
+
+The re-plan in DECISION-20 builds a different stroke from the skin it replaces — one family at an
+angle chosen by how much of the sparse fill below it lands on — and then it called that stroke
+`Kind::Bridge`, which is the class for a stroke over *air*. Two consequences, both visible in the
+application: the preview's `Internal bridge` row read 0.0 % on every model while `Bridge` carried
+the whole 9.1 % on the Benchy, and the writer had to guess which fan a bridge wanted.
+
+**The class is now `Kind::InternalBridge`**, mapped to `Feature::InternalBridge`, written as
+`;TYPE:Internal bridge` — the label both references emit, so a viewer groups it the way its own
+slicer would. Everything the two classes share is shared by asking `Feature::is_bridge()`: the span
+rule, the bridge height and flow, the retraction threshold, the volumetric cap. What differs is what
+the references make differ: an external bridge takes `bridge_fan_speed` behind
+`enable_overhang_bridge_fan`, an internal one takes `internal_bridge_fan_speed` — a key that has been
+in the config since the bridge work landed and was, until now, read for the wrong class.
+
+**The role table grew to 14 entries** (`capi::preview::ROLES`). The new role is appended rather than
+slotted in beside `Bridge`, so indices 0–12 keep the meaning they had and a viewer that read 13
+roles still reads the same 13; the buffer's length and the JSON's `roles` array both follow the
+table, and `the_preview_buffer_carries_the_same_job_in_the_block_a_renderer_reads` pins the count.
+
+**Measured**: `hfw-cli fixtures/cube.stl --profile profiles/voron_klipper.cfg --gcode /tmp/cube-ib.gcode`
+now writes exactly one `;TYPE:Internal bridge` block and **zero** `;TYPE:Bridge`, where the cube has
+no overhang bridge at all. The infill tests that ask which way a resting layer runs were updated to
+the new kind, not loosened. The gate ran **712 tests, 711 passed, 1 failed** — the engraving test,
+which is still open.
+
+**Not done, and it is a real difference**: the reference also has `internal_bridge_speed` and
+`internal_bridge_acceleration` (both default to 150 %/100 %), which this engine does not have, so an
+internal bridge currently prints at the external bridge's speed and acceleration. Adding them is a
+config key each plus their lines in the writer; they are absent because inventing a speed this
+profile never asked for would be the guess this repository keeps paying for.
+
+**How to reverse**: one variant in `crates/walls`, one in `crates/gcode`, and the `is_bridge()` calls
+collapse back to `== Feature::Bridge`.

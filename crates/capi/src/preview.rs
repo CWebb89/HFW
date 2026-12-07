@@ -24,7 +24,7 @@ use hfw_gcode::{feature_of, path_speed, Feature};
 ///
 /// One list, so the JSON's `roles` array and the buffer's role table cannot disagree
 /// about what index 7 means.
-pub const ROLES: [Feature; 13] = [
+pub const ROLES: [Feature; 14] = [
     Feature::Skirt,
     Feature::Brim,
     Feature::Bridge,
@@ -38,6 +38,9 @@ pub const ROLES: [Feature; 13] = [
     Feature::Sparse,
     Feature::Ironing,
     Feature::Custom,
+    // Appended rather than slotted in beside `Bridge`, so the indices before it keep
+    // the meaning they had: a viewer that read 13 roles still reads the same 13.
+    Feature::InternalBridge,
 ];
 
 /// Magic number a buffer starts with: `HFWPRVW` and a NUL.

@@ -683,7 +683,7 @@ fn the_preview_buffer_carries_the_same_job_in_the_block_a_renderer_reads() {
     assert_eq!(word(8), 1, "the layout version");
     let moves = word(12) as usize;
     let layers = word(16) as usize;
-    assert_eq!(word(20) as usize, 13, "the role table lists every role");
+    assert_eq!(word(20) as usize, 14, "the role table lists every role");
     assert_eq!(word(24) as usize, 32, "the move stride");
     assert_eq!(word(28) as usize, 16, "the layer stride");
     assert_eq!(word(48) as usize, 4, "quad vertices per move");
@@ -693,7 +693,7 @@ fn the_preview_buffer_carries_the_same_job_in_the_block_a_renderer_reads() {
         len,
         "the header's length is the length reported"
     );
-    assert_eq!(len, 80 + moves * 32 + layers * 16 + 13 * 32);
+    assert_eq!(len, 80 + moves * 32 + layers * 16 + 14 * 32);
 
     let table = word(36) as usize;
     let mut covered = 0usize;

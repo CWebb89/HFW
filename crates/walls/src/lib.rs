@@ -50,6 +50,11 @@ pub enum Kind {
     Brim,
     /// Skin line printed over air, anchored at both ends.
     Bridge,
+    /// Skin line printed over sparse *infill* rather than air: the first solid layer
+    /// of a region whose support below is sparse. Its own class because the
+    /// reference gives it its own speed, acceleration and fan, and because a viewer
+    /// lists it as `Internal bridge` rather than `Bridge`.
+    InternalBridge,
     /// Slow, near-zero-flow pass that flattens an already printed top surface.
     Ironing,
     /// Crossing strand laid down before the bridge fill, so the fill spans

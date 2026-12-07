@@ -144,6 +144,7 @@ fn feature_key(kind: Kind) -> &'static str {
         Kind::TopSolid => "top_surface",
         Kind::Brim => "brim",
         Kind::Bridge => "bridge",
+        Kind::InternalBridge => "internal_bridge",
         Kind::BridgeAnchor => "bridge_anchor",
         Kind::Ironing => "ironing",
         Kind::Support => "support",
