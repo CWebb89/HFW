@@ -17,6 +17,38 @@ from the mean of the two references. Per-feature classes are printed but not
 gated: their split depends on infill-versus-perimeter overlap policy, which
 differs between slicers by design (see the note at the end).
 
+## `--layers`: localising a difference the total cannot show, 2026-12-06
+
+A total says *that* two slicers disagree. It cannot say where, and three instruments that looked
+like they could were tried on the torus in one evening and contradicted each other: feature classes
+are not comparable across slicers (the note below says so; on the torus they read −10.8 % on walls),
+path length ignores bead width (−7.0 %), and raw E sums catch the skirt and get the extrude mode
+wrong (+24 %). The oracle's own number was +3.4 %. **Only the last one was measuring the part.**
+
+`scripts/oracle.py --layers` reads every slice with one reader, `extrusions()`, so the total and
+the per-layer table cannot disagree: a move counts when it has an X or a Y, a positive E, and is
+not a skirt; M82 and M83 are both handled, and were not before. It then prints
+
+- the layers whose differences carry nine tenths of the absolute gap,
+- the median layer delta and how many layers are within 1 %,
+- and the class split **over those layers only**, which is a fairer use of classes than a
+  whole-model split: over six layers a class is a description of one region, not a policy.
+
+Two runs, both at the settings in "Settings held equal":
+
+**Torus, +3.4 %.** The median layer is **+0.02 mm³** — the middle of a torus is exact — and the
+excess sits in **six layers, z = 0.6 … 1.6**, at +10 to +18 mm³ each. Over the layers that carry
+it: wall **+6.8 %**, thin +20.8 mm³ (a class PrusaSlicer does not emit, so part of this is naming),
+skin +2.8 %, sparse +2.1 %. **The torus is a bottom-of-the-tube problem, not a torus problem.**
+
+**Cube, −1.2 %.** Walls are **−0.4 %** — right. One layer, **z = 19.20, is −27.01 mm³ (−25.1 %)**,
+with the layers either side of it compensating only partly; the net skin is −5.6 %. So the cube's
+gap is a **top-surface placement** question — where the last few solid layers start — and not a
+wall or flow one.
+
+Neither is fixed here. What changed is that both now point at a layer and a class instead of at a
+total, which is the difference between an investigation and a guess.
+
 ## Settings held equal
 
 0.2 mm layers, 0.4 mm lines, 3 perimeters, 5 top and 4 bottom solid layers,

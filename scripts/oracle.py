@@ -101,8 +101,21 @@ def read_profile(path):
     return values
 
 
-def parse_gcode(path):
-    per = {}
+def extrusions(path):
+    """Yield (layer, kind, filament_mm) for every deposited move.
+
+    The single reader behind both the totals and the per-layer table, so the two
+    cannot disagree about what counts. A move needs an X or a Y and a positive E,
+    which is what excludes travels and retractions; a skirt is dropped by
+    `bucket` because it is not the part. `kind` is None for a move that is not
+    scored.
+
+    Both extrude modes appear in these files — PrusaSlicer writes M82, this engine
+    writes M83 — and getting that wrong makes a total meaningless: an absolute
+    reading of a relative file undercounts by the belt, a relative reading of an
+    absolute file counts the running total on every move.
+    """
+    layer = 0.0
     current = "none"
     extruder = 0.0
     relative_e = False
@@ -110,6 +123,11 @@ def parse_gcode(path):
         if line.startswith(";"):
             if line.startswith(";TYPE:"):
                 current = line[6:].strip()
+            elif line.startswith(";Z:"):
+                try:
+                    layer = float(line[3:])
+                except ValueError:
+                    pass
             continue
         body = line.split(";")[0].strip()
         if not body:
@@ -132,7 +150,7 @@ def parse_gcode(path):
             continue
         if code not in ("G0", "G1"):
             continue
-        delta, moved = None, False
+        delta, moved, z = None, False, None
         for token in tokens[1:]:
             key = token[:1].upper()
             try:
@@ -145,15 +163,34 @@ def parse_gcode(path):
                     extruder = value
             elif key in ("X", "Y"):
                 moved = True
+            elif key == "Z":
+                z = value
+        if z is not None and not moved:
+            layer = z
         if delta is None or delta <= 1e-9 or not moved:
             continue
-        kind = bucket(current)
+        yield layer, bucket(current), delta
+
+
+def parse_gcode(path):
+    """Deposited volume in mm³, by feature class, with the skirt excluded."""
+    per = {}
+    for _, kind, delta in extrusions(path):
         if kind is None:
             continue
-        entry = per.setdefault(kind, [0.0, 0.0])
-        entry[0] += delta * FILAMENT_AREA
-        entry[1] += max(delta, 0.0)
-    return {k: v[0] for k, v in per.items()}
+        per[kind] = per.get(kind, 0.0) + delta * FILAMENT_AREA
+    return per
+
+
+def parse_layers(path):
+    """The same volume, keyed by layer height in mm."""
+    per = {}
+    for layer, kind, delta in extrusions(path):
+        if kind is None:
+            continue
+        entry = per.setdefault(round(layer, 2), {})
+        entry[kind] = entry.get(kind, 0.0) + delta * FILAMENT_AREA
+    return per
 
 
 def parse_seconds(text):
@@ -363,6 +400,82 @@ def compare(results, tolerance, model):
     return rows, total, delta * 100.0, abs(delta), status, references_agree
 
 
+def layer_rows(produced, order=("hfw", "orca", "prusa")):
+    """Per-layer volume for every slice, so a total can be localised.
+
+    A total tells you *that* two slicers disagree; it cannot tell you where. The
+    per-layer table is the instrument that ends the guessing: a rule that is
+    wrong shows as a band of adjacent layers with a constant offset, a stage that
+    dropped work shows as one layer, and a difference spread evenly across a
+    curved part is a bead-width or spacing question rather than a region one.
+    """
+    layers = {name: parse_layers(path) for name, path in produced.items()}
+    totals = {}
+    for name, per in layers.items():
+        for layer, kinds in per.items():
+            totals.setdefault(layer, {})[name] = sum(kinds.values())
+    return layers, totals
+
+
+def report_layers(produced, worst=6):
+    """Print the per-layer comparison a total cannot show."""
+    layers, totals = layer_rows(produced)
+    if "hfw" not in layers:
+        return
+    refs = [n for n in produced if n != "hfw"]
+    if not refs:
+        return
+    common = sorted(set(layers["hfw"]) & set.intersection(
+        *(set(layers[n]) for n in refs)))
+    if not common:
+        print("  per layer: no layer is present in every slice")
+        return
+    print(f"  per layer ({len(common)} layers, mm³ of plastic, hfw against the reference mean):")
+    deltas = []
+    for layer in common:
+        hfw = sum(layers["hfw"][layer].values())
+        ref = sum(totals[layer].get(n, 0.0) for n in refs) / len(refs)
+        deltas.append((hfw - ref, layer, hfw, ref))
+    spread = sorted(deltas, key=lambda t: -abs(t[0]))[:worst]
+    median = sorted(d[0] for d in deltas)
+    mid = median[len(median) // 2]
+    for delta, layer, hfw, ref in spread:
+        pct = delta / ref * 100.0 if ref else float("nan")
+        print(f"    z={layer:6.2f}  hfw {hfw:8.2f}  ref {ref:8.2f}  {delta:+8.2f} ({pct:+6.1f}%)")
+    near = sum(1 for d in deltas if abs(d[0]) <= 0.01 * (d[3] or 1.0))
+    print(f"    median layer delta {mid:+6.2f} mm³; {near} of {len(deltas)} layers within 1 % of the reference")
+    # Which layers carry the difference, and what it is made of. Sorted by size
+    # until the biggest ones account for nine tenths of the absolute difference:
+    # a spread of 1 % over every layer and a band of six layers at +20 % look
+    # nothing alike, and only one of them has a cause.
+    by_size = sorted(deltas, key=lambda t: -abs(t[0]))
+    total_abs = sum(abs(d[0]) for d in deltas)
+    outside, carried = [], 0.0
+    for entry in by_size:
+        outside.append(entry)
+        carried += abs(entry[0])
+        if total_abs and carried >= 0.9 * total_abs:
+            break
+    if not outside:
+        return
+    print(f"    the {len(outside)} largest layers carry {carried:.0f} of {total_abs:.0f} mm³ "
+          f"of absolute difference ({carried / total_abs * 100:.0f} % of it)")
+    by_kind = {}
+    for _, layer, _, _ in outside:
+        for kind in set(layers["hfw"][layer]) | {
+                k for n in refs for k in layers[n].get(layer, {})}:
+            hfw = layers["hfw"][layer].get(kind, 0.0)
+            ref = sum(layers[n].get(layer, {}).get(kind, 0.0) for n in refs) / len(refs)
+            entry = by_kind.setdefault(kind, [0.0, 0.0])
+            entry[0] += hfw
+            entry[1] += ref
+    print("    those layers, by class (hfw vs ref mean, mm³):")
+    for kind, (hfw, ref) in sorted(by_kind.items(), key=lambda kv: -abs(kv[1][0] - kv[1][1])):
+        delta = hfw - ref
+        pct = delta / ref * 100.0 if ref else float("nan")
+        print(f"      {kind:8s} hfw {hfw:8.2f}  ref {ref:8.2f}  {delta:+8.2f} ({pct:+6.1f}%)")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -381,6 +494,8 @@ def main():
     parser.add_argument("--tolerance", type=float, default=0.10,
                         help="fractional tolerance against the reference mean")
     parser.add_argument("--markdown", action="store_true")
+    parser.add_argument("--layers", action="store_true",
+                        help="print the per-layer comparison a total cannot show")
     parser.add_argument("--keep", action="store_true",
                         help="keep the work directory for inspection")
     parser.add_argument("--keep-flow", action="store_true",
@@ -446,6 +561,8 @@ def main():
                   f"(tolerance {tolerance * 100:.0f}%), reference spread {agreement * 100:.1f}%")
             if reason:
                 print(f"  expected divergence: {reason}")
+            if args.layers:
+                report_layers(produced)
         log.close()
         if status != "PASS":
             failures += 1
