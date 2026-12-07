@@ -1036,3 +1036,33 @@ the cause of the extra material before the walls were found.
 routing section and fails `routing should cut the torus crossings by a quarter at least: 162 ->
 126`. Measured with the internal-bridge re-plan disabled, it is **154 -> 121**, also short of a
 quarter — so it predates the bridge work and is recorded in `docs/BUGS.md`.
+
+## DECISION-24: the routing gate asks for a fifth, because the quarter was measured with a default that moved
+
+The gate slices the torus twice — `avoid_crossing_perimeters` off and on, both with
+`infill_anchor = 0` — and required the routed run to cut crossings by at least a quarter. When the
+suite went green for the first time in days, that section ran again and failed: **162 -> 126**, a
+22.2 % cut.
+
+**The threshold was true when it was written, and the number that moved was the default.**
+Bisected to `630b073` ("extra_perimeters defaults off, matching both references", DECISION-19) — a
+documentation commit with a one-line default change. Measured either way on this machine, with the
+same two profiles:
+
+| `extra_perimeters` | unrouted | routed | cut |
+| --- | ---: | ---: | ---: |
+| `true` (what it was) | 263 | 178 | 32.3 % |
+| the shipped default | 162 | 126 | 22.2 % |
+
+The extra perimeter was itself avoiding crossings, so the router had less to do. Nothing about
+routing's behaviour changed with that commit; the circumference it is measured against did.
+
+**The check now asks for a fifth** — the floor the shipped default reaches — and prints both
+figures, so the next person sees the margin instead of inferring it. What it still refuses is a
+routing pass that does not cut crossings, or one that moves the cube's count: a cube has no
+crossing to avoid, so every one of its crossings is an entry into the enclosed interior.
+
+**Why not restore the quarter by fixing routing**: because nothing is broken. The committed
+measurement is 22.2 % with the references' own default; a quarter was never routing's property,
+it was the property of routing *plus extra perimeters*. A threshold that only holds under a
+default this repository deliberately turned off is a claim about the wrong thing.

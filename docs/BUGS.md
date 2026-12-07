@@ -848,24 +848,28 @@ round-trip, which turned out to be `bridge_density` reaching the live plate and 
 width/spacing target above is still open: this prints the bridge bead at the profile's
 `bridge_line_width`/`bridge_density`, 0.40 mm at 0.381 mm spacing, not the reference's ~0.64/0.56.
 
-## Routing cuts the torus's perimeter crossings by 21 %, where the gate asks for 25 %
+## The small-island threshold gains 13 mm more on a plate than the island alone
 
-**Found 2026-12-06**, when the test suite went green for the first time in days and the gate's
-later sections ran again for the first time since. `scripts/test-hfw.fish` slices the torus twice —
-`avoid_crossing_perimeters = false` and `true`, both with `infill_anchor = 0` — and requires the
-routed run to cut crossings by at least a quarter:
+**Found 2026-12-06**, in the gate's `solid_infill_below_area` section, which had not run since the
+test suite was red for an unrelated reason. The section asks that turning
+`solid_infill_below_area = 300` on makes the small island print solid **and nothing else**, by
+comparing the plate's gain against the island's own gain (tolerance 3 mm).
 
 ```
-add the two profiles to a temp dir from profiles/voron_klipper.cfg
-./target/release/hfw-cli fixtures/torus.stl --profile <base.cfg>  → 162 travels cross
-./target/release/hfw-cli fixtures/torus.stl --profile <route.cfg> → 126 travels cross
+cp profiles/voron_klipper.cfg /tmp/i0.cfg
+printf 'solid_infill_below_area = 0\ninfill_anchor = 0\n' >> /tmp/i0.cfg
+cp /tmp/i0.cfg /tmp/i300.cfg; printf 'solid_infill_below_area = 300\n' >> /tmp/i300.cfg
+./target/release/hfw-cli fixtures/bridge.stl --profile <i0|i300>              -> 482.0 / 747.9
+./target/release/hfw-cli fixtures/cube.stl fixtures/bridge.stl --profile <i0|i300> -> 1536.4 / 1815.4
 ```
 
-That is 22.2 %, and the gate asks for ≤ 121.5. **Not caused by the internal-bridge work**: with the
-re-plan disabled the same two runs give **154 → 121** (21.4 %), so the shortfall predates it. The
-check was added with the settings campaign in `8b06be8` and had not run since, because the suite
-failed before reaching it.
+Island alone gains 265.9 mm; the plate gains 279.0 mm. The cube's own number does not move at all
+(1036.3 either way), so the threshold is not leaking onto the cube — something else on the plate is
+13.1 mm heavier when the island prints solid.
 
-**Left undone**: the bisect that names the commit that moved it. The threshold is a claim about the
-feature — routing should avoid a quarter of the crossings — and the honest response is to find why
-it no longer does, not to lower the number.
+**Not the internal-bridge re-plan**: with the re-plan disabled the same four runs give 480.2 /
+747.9 and 1536.1 / 1815.4, i.e. island 267.7 mm against plate 279.3 mm — the 11.6 mm gap survives.
+
+**Not yet diagnosed.** The next step is to diff the island's own layers between the two plate runs:
+the gap is about the size of one object's skirt, so the first thing to rule out is the plate
+annotating or skinning the neighbour's layer.
