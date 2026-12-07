@@ -853,6 +853,14 @@ width/spacing target above is still open: this prints the bridge bead at the pro
 **Started 2026-12-07.** The residual is now attributed to the layer and its shape is measured; the rule is
 bounded to two candidate constructions and neither is a constant.
 
+**Correction, same day.** Every figure below was measured against **PrusaSlicer alone**, because the
+Orca column was dead (`docs/ORACLE.md`, the section now titled "The Orca column was dead for a month").
+With Orca back the two references disagree by **2.2 %** on this fixture and the sphere is **-0.2 %**
+of their mean, not -1.3 %. The class split and the layer attribution here still hold and are worth
+less: the skin gap on those six layers is **-5.2 %**, not -9.9 %. And the one bead is not a policy
+difference - **Orca lays it too** (5.26-5.41 mm3 against Prusa's 5.45-6.11, both 0.00 at z = 9.8), so
+the missing bead and the cutoff question are real. What changes is how much they are worth.
+
 ### Where the -1.3 % actually is
 
 `scripts/oracle.py fixtures/sphere.stl --layers`, this machine, r = 15 sphere, 150 layers:

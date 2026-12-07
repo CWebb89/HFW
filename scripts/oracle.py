@@ -27,6 +27,11 @@ import tempfile
 
 FILAMENT_AREA = 3.141592653589793 * (1.75 / 2) ** 2
 
+# OrcaSlicer 2.5 ships its presets as `*.opc` — its own `ZCRO` binary format, not a
+# directory of JSON — so on this machine there is no vendor tree to read. The held-equal
+# settings are written out instead: a machine whose only job is the same bed and nozzle,
+# and a process built from the command-line arguments, which is where every setting that
+# must match is already stated. A readable tree, when one exists, still wins.
 ORCA_MACHINE_REL = "Voron/machine/Voron 2.4 350 0.4 nozzle.json"
 ORCA_PROCESS_REL = "Voron/process/0.20mm Standard @Voron.json"
 ORCA_ROOTS = (
@@ -42,6 +47,71 @@ ORCA_ROOT = next(
 )
 ORCA_MACHINE = os.path.join(ORCA_ROOT, ORCA_MACHINE_REL) if ORCA_ROOT else ""
 ORCA_PROCESS = os.path.join(ORCA_ROOT, ORCA_PROCESS_REL) if ORCA_ROOT else ""
+
+# The presets written when no vendor tree is readable. The machine's only job is the same
+# bed and nozzle; the process carries the values that must match this engine's and the
+# references' equally (widths, shells, density, pattern), and `slice_orca` overwrites the
+# ones that come from the command line so the two files cannot drift apart.
+ORCA_MACHINE_PRESET = {
+    "type": "machine",
+    "name": "Voron 2.4 350 0.4 nozzle",
+    "inherits": "",
+    "from": "system",
+    "printer_model": "Voron 2.4",
+    "printer_variant": "0.4",
+    "nozzle_diameter": ["0.4"],
+    "printable_area": ["0x0", "350x0", "350x350", "0x350"],
+    "printable_height": "330",
+    "bed_exclude_area": [],
+    "machine_max_acceleration_x": ["5000"],
+    "machine_max_acceleration_y": ["5000"],
+    "machine_max_acceleration_z": ["100"],
+    "machine_max_acceleration_e": ["5000"],
+    "machine_max_feedrate_x": ["500"],
+    "machine_max_feedrate_y": ["500"],
+    "machine_max_feedrate_z": ["15"],
+    "machine_max_feedrate_e": ["50"],
+    "machine_max_jerk_x": ["10"],
+    "machine_max_jerk_y": ["10"],
+    "machine_max_jerk_z": ["0.2"],
+    "machine_max_jerk_e": ["2.5"],
+    "gcode_flavor": "klipper",
+    "use_relative_e_distances": "0",
+    "layer_gcode": "G92 E0",
+    "machine_start_gcode": "G28",
+    "machine_end_gcode": "M104 S0",
+    "retraction_length": ["0.8"],
+    "retract_length": ["0.8"],
+    "z_hop": ["0.4"],
+    "nozzle_type": "hardened_steel",
+    "thumbnails": [],
+    "silent_mode": "1",
+    "single_extruder_multi_material": "0",
+    "printer_structure": "i3",
+    "auxiliary_fan": "1",
+    "default_print_profile": "0.20mm Standard @Voron",
+    "default_filament_profile": ["Generic ABS"],
+    "before_layer_change_gcode": "",
+}
+
+ORCA_PROCESS_PRESET = {
+    "type": "process",
+    "name": "0.20mm Standard @Voron",
+    "inherits": "",
+    "from": "system",
+    "compatible_printers": [ORCA_MACHINE_PRESET["name"]],
+    "compatible_printers_condition": "",
+    "wall_generator": "classic",
+    "spiral_mode": "0",
+    "enable_support": "0",
+    "brim_type": "no_brim",
+    "skirt_loops": "0",
+    "enable_prime_tower": "0",
+    "ironing_type": "no ironing",
+    "gcode_comments": "1",
+    "exclude_object": "0",
+    "seam_position": "nearest",
+}
 
 WALL = {"outer wall", "inner wall", "perimeter", "external perimeter",
         "internal perimeter", "overhang perimeter"}
@@ -317,19 +387,24 @@ def slice_orca(args, model, work, log):
     """
     out = os.path.join(work, "orca")
     os.makedirs(out, exist_ok=True)
-    if not ORCA_ROOT:
-        print("missing OrcaSlicer Voron presets; looked in: "
-              + ", ".join(r for r in ORCA_ROOTS if r), file=sys.stderr)
-        return None
     data = os.path.join(work, "orca-datadir")
     system = os.path.join(data, "system")
-    if not os.path.isdir(system):
-        shutil.copytree(ORCA_ROOT, system)
-    machine_path = os.path.join(system, os.path.relpath(ORCA_MACHINE, ORCA_ROOT))
-    process_path = os.path.join(system, os.path.relpath(ORCA_PROCESS, ORCA_ROOT))
-    machine = json.load(open(machine_path))
-    machine["layer_gcode"] = "G92 E0"
-    process = json.load(open(process_path))
+    if ORCA_ROOT:
+        if not os.path.isdir(system):
+            shutil.copytree(ORCA_ROOT, system)
+        machine_path = os.path.join(system, os.path.relpath(ORCA_MACHINE, ORCA_ROOT))
+        process_path = os.path.join(system, os.path.relpath(ORCA_PROCESS, ORCA_ROOT))
+        machine = json.load(open(machine_path))
+        machine["layer_gcode"] = "G92 E0"
+        process = json.load(open(process_path))
+    else:
+        # No vendor tree: write the two presets. Orca resolves --load-settings against the
+        # datadir's own tree, so they go inside it; a preset outside the bundle is refused.
+        os.makedirs(system, exist_ok=True)
+        machine_path = os.path.join(system, ORCA_MACHINE_REL.split("/")[-1])
+        process_path = os.path.join(system, ORCA_PROCESS_REL.split("/")[-1])
+        machine = dict(ORCA_MACHINE_PRESET)
+        process = dict(ORCA_PROCESS_PRESET)
     process.update({
         "compatible_printers": [machine["name"]],
         "compatible_printers_condition": "",
@@ -364,7 +439,14 @@ def slice_orca(args, model, work, log):
     if not run(cmd, log):
         return None
     produced = glob.glob(os.path.join(out, "*.gcode"))
-    return produced[0] if produced else None
+    if not produced:
+        return None
+    # Orca writes plate_1.gcode inside its own output directory. Copy it next to the other
+    # two, so --keep leaves a file that can be measured again instead of one that is deleted
+    # with the work directory.
+    kept = os.path.join(work, "orca.gcode")
+    shutil.copyfile(produced[0], kept)
+    return kept
 
 
 def slice_prusa(args, model, work, log):
@@ -415,8 +497,10 @@ def compare(results, tolerance, model):
     references_agree = 0.0
     if len(refs) == 2 and max(refs) > 0:
         references_agree = abs(refs[0] - refs[1]) / max(refs)
-    status = "PASS" if abs(delta) <= tolerance else "FAIL"
-    return rows, total, delta * 100.0, abs(delta), status, references_agree
+    status = "NONE" if not refs else ("PASS" if abs(delta) <= tolerance else "FAIL")
+    # The count travels with the spread: 0.0 % from a single reference is not agreement,
+    # it is one number compared with itself, and it used to be printed as if it were.
+    return rows, total, delta * 100.0, abs(delta), status, references_agree, len(refs)
 
 
 def layer_rows(produced, order=("hfw", "orca", "prusa")):
@@ -551,8 +635,19 @@ def main():
         times = {name: parse_time(path) for name, path in produced.items()}
         reason, tolerance = EXPECTED.get(
             os.path.basename(model), (None, args.tolerance))
-        rows, total, total_delta, worst, status, agreement = compare(
+        rows, total, total_delta, worst, status, agreement, reference_count = compare(
             results, tolerance, model)
+        spread_text = (
+            f"reference spread {agreement * 100:.1f}%"
+            if reference_count >= 2
+            else "one reference: no spread to report"
+        )
+        if reference_count < 2:
+            print(
+                "  warning: only one reference came back, so the deviation is against it"
+                " alone - this is not agreement, and the spread is not measured",
+                file=sys.stderr,
+            )
 
         if args.markdown:
             print("| feature | hfw mm3 | Orca mm3 | Prusa mm3 | hfw vs mean |")
@@ -565,7 +660,7 @@ def main():
             if time_row:
                 print(time_row.replace("  ", "| ", 1))
             print(f"\n`{status}` total deviation {total_delta:+.1f}% "
-                  f"(tolerance {tolerance * 100:.0f}%), reference spread {agreement * 100:.1f}%"
+                  f"(tolerance {tolerance * 100:.0f}%), " + spread_text
                   + (f" — expected divergence: {reason}" if reason else "") + "\n")
         else:
             print(f"  {'feature':8s} {'hfw':>10s} {'Orca':>10s} {'Prusa':>10s} {'vs mean':>9s}")
@@ -577,7 +672,7 @@ def main():
             if time_row:
                 print(time_row)
             print(f"  {status}: total deviation {total_delta:+.1f}% "
-                  f"(tolerance {tolerance * 100:.0f}%), reference spread {agreement * 100:.1f}%")
+                  f"(tolerance {tolerance * 100:.0f}%), " + spread_text)
             if reason:
                 print(f"  expected divergence: {reason}")
             if args.layers:

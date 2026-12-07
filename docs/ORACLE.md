@@ -103,18 +103,50 @@ filament. `flow` is forced to 1.0 in the hfw profile; the references run at
 their default 1.0. Machine is a Voron 2.4 350 in Orca, a Voron in PrusaSlicer,
 both sliced headless.
 
-## The Orca column cannot be re-measured on OrcaSlicer 2.5.1, 2026-11-19
+## The Orca column was dead for a month, and the note saying it could not be fixed was wrong, 2026-12-07
 
-The installed OrcaSlicer is 2.5.1, and it no longer loads the standalone preset files
-this comparison hands it: `--load-settings path;path` fails with `Preset was not found
-in the loaded bundle`. Three ways round it were tried and all fail the same way —
-`--datadir` with the two files in `user/default/machine` and `user/default/process`,
-the same with them loaded by name, and the unpacked presets at
-`~/.config/OrcaSlicer/system`. A fresh run therefore leaves the Orca column empty and
-prints `reference spread 0.0%`, which is the tell that the mean is PrusaSlicer alone;
-the script does not fail on it. Every table below was measured while 2.4.2 still
-loaded them, and stands as the last two-reference measurement. Restoring the column
-means writing the presets into 2.5.1's `.opc` bundle format, not changing this script.
+From 2.5.x, OrcaSlicer stores its presets as `*.opc` - its own `ZCRO` binary format, not
+a directory of JSON - so the lookup this script did found nothing, the column printed 0.0, and the
+report said `reference spread 0.0%`. That number was not agreement: it was one reference compared
+with itself, and every "hfw vs mean" figure measured in the meantime (including the sphere's -1.3 %)
+was a comparison against PrusaSlicer alone.
+
+The earlier note in this file concluded that restoring the column "means writing the presets into
+2.5's .opc bundle format, not changing this script". **That was wrong.** Orca still accepts plain
+JSON presets through `--load-settings` provided they sit inside the datadir's own tree; what it
+refuses is a preset written *outside* the bundle. The script now writes the two presets it needs
+into `<datadir>/system/` when no vendor tree is readable (`ORCA_MACHINE_PRESET` and
+`ORCA_PROCESS_PRESET`, with every held-equal setting overwritten from the command line so the
+two cannot drift), and Orca 2.5.3 slices with them. A vendor tree, where one exists, still wins.
+
+Two further holes were closed with it, both of which had been hiding this:
+
+- the spread is now printed only when **two** references came back, and a single reference prints
+  `one reference: no spread to report` plus a warning naming the consequence;
+- Orca's `plate_1.gcode` is copied to `<work>/orca.gcode`, so `--keep` leaves a file that can be
+  measured again. Before, a kept directory held only hfw and Prusa, and the Orca column could not be
+  re-derived from a run that had produced it.
+
+### The panel with the column restored
+
+`scripts/oracle.py fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl --markdown`, mm of
+filament, this machine, 2026-12-07:
+
+| fixture | hfw | Orca | Prusa | hfw vs mean | reference spread |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| cube | 3248.3 | 3274.7 | 3307.6 | -1.3 % | 1.0 % |
+| sphere | 4923.2 | 4878.0 | 4990.3 | **-0.2 %** | **2.2 %** |
+| torus | 2320.7 | 2244.1 | 2328.1 | +1.5 % | **3.6 %** |
+
+The two libslic3r builds disagree by 1.0-3.6 % of themselves. That is the band this engine has to
+be inside, and it is: the sphere sits at -0.2 % of the mean, the cube at -1.3 %, the torus at
++1.5 %. The sphere's -1.3 % that was being chased was PrusaSlicer's high side of a 2.2 % spread.
+
+What survives from the measurement that was made against one reference: **both** slicers lay the one
+bead of skin this engine omits on the sphere's z = 9.0-9.6 and 19.4-20.0 layers - Orca 5.26-5.41
+mm3, Prusa 5.45-6.11, and both 0.00 at z = 9.8. So the missing bead is real and the cutoff question
+is open; it is worth -5.2 % of the skin class on those layers rather than -9.9 %, and the sphere as
+a whole is at parity.
 
 ## At 100% infill: all four shapes agree, 2026-11-19
 
