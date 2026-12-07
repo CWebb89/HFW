@@ -468,7 +468,7 @@ pub const ROWS: &[Row] = &[
         location: "Print",
         kind: "EnumWrapper",
         unit: "",
-        status: "partial",
+        status: "applied",
     },
     Row {
         name: "exclude_object",

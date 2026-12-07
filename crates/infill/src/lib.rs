@@ -155,6 +155,13 @@ pub struct InfillParams {
     pub bottom_layers: usize,
     /// How far the solid shell reaches between the skin and the sparse fill.
     pub vertical_shell: VerticalShell,
+    /// Nominal layer height, in millimetres.
+    ///
+    /// Only the vertical-shell band reads it: the skin the reference keeps is a
+    /// number of layers thick, so turning that into a horizontal width needs the
+    /// height of one. It is a property of the print, not of the infill, which is
+    /// why it is easy to leave at a default and get a plausible wrong answer.
+    pub layer_height: f64,
     /// Extrusion width.
     pub width: f64,
     /// Extrusion width for solid (skin) fill; zero means `width`.
@@ -231,6 +238,7 @@ impl InfillParams {
             top_layers: 5,
             bottom_layers: 4,
             vertical_shell: VerticalShell::Enabled,
+            layer_height: 0.2,
             width: w,
             solid_width: 0.0,
             top_width: 0.0,
@@ -633,6 +641,108 @@ impl<'a> MaskCache<'a> {
         }
         let own = self.bits(k).to_vec();
         own.iter().zip(&cov).map(|(o, c)| o & !c).collect()
+    }
+
+    /// Bits marking the part of layer `k` that is neither top nor bottom skin.
+    ///
+    /// Horizontal width, in millimetres, of the solid band the reference's
+    /// `ensure_vertical_shell_thickness = enabled` lays inside the boundary.
+    ///
+    /// PrusaSlicer keeps a skin `n` layers thick *measured perpendicular to the
+    /// surface*. On a layer whose boundary recedes `s` millimetres sideways per
+    /// millimetre of height that is a horizontal band `n * lh * s` wide, laid as
+    /// whole beads and dropped entirely when it would be less than one bead
+    /// (`docs/BUGS.md`, "measured, rule recovered": on a sphere the reference
+    /// lays 2 beads at z=4, 1 at z=8, none from z=10 to 19, 5 at z=28.8).
+    ///
+    /// The recession is read off the areas of the layers in the window — an area
+    /// difference over a perimeter is a mean sideways step, exact for a boundary
+    /// that is a single closed curve and close for anything that moves as a whole.
+    fn shell_band(&self, k: usize, top: usize, bottom: usize, lh: f64, w: f64) -> f64 {
+        let sane = |v: f64| v.is_finite() && v > 0.0;
+        if !sane(lh) || !sane(w) {
+            return 0.0;
+        }
+        let here = &self.regions[k];
+        let perimeter = here.perimeter();
+        if !sane(perimeter) {
+            return 0.0;
+        }
+        let mut band: f64 = 0.0;
+        // Each side keeps its own window: the reference fills one layer shallower
+        // on the top side of a sphere than on the bottom, which is 5 against 4.
+        for (up, n) in [(true, top), (false, bottom)] {
+            let room = if up { self.regions.len() - 1 - k } else { k };
+            let j = n.min(room);
+            if j == 0 {
+                continue;
+            }
+            let there = if up {
+                &self.regions[k + j]
+            } else {
+                &self.regions[k - j]
+            };
+            let recession = (there.area() - here.area()).abs() / perimeter;
+            let slope = recession / (j as f64 * lh);
+            band = band.max((n as f64 * lh * slope / w).floor().max(0.0) * w);
+        }
+        band
+    }
+
+    /// Solid mask with the vertical-shell band added on both sides.
+    ///
+    /// The band is the layer minus its own inward offset, so it is a ring just
+    /// inside the boundary — which is what the reference emits, and is why the
+    /// column test alone never finds it: that band is only `recession` wide, and
+    /// the perimeters have already covered it.
+    /// `start` is how far the ring sits inside the part's boundary — the inner
+    /// edge of the perimeter shell, because a band measured from the boundary
+    /// itself lies entirely under the walls and is culled a few lines later. The
+    /// reference puts its first ring 1.0 mm inside a 13.0 mm boundary, which is
+    /// its three 0.4 mm perimeters.
+    pub fn solid_bits_shell(
+        &self,
+        k: usize,
+        top: usize,
+        bottom: usize,
+        lh: f64,
+        w: f64,
+        start: f64,
+    ) -> Vec<u64> {
+        let mut solid = self.solid_bits(k, top, bottom);
+        let band = self.shell_band(k, top, bottom, lh, w);
+        if band <= 0.0 {
+            return solid;
+        }
+        let region = &self.regions[k];
+        let start = start.max(0.0);
+        let tol = |d: f64| (0.25 * d).max(0.05);
+        let outer = if start > 0.0 {
+            self.grid
+                .packed(&hfw_walls::offset_region(region, -start, tol(start)))
+        } else {
+            self.bits(k).to_vec()
+        };
+        let inner = self.grid.packed(&hfw_walls::offset_region(
+            region,
+            -(start + band),
+            tol(start + band + 1e-9),
+        ));
+        for (i, c) in inner.iter().enumerate() {
+            solid[i] |= outer[i] & !*c;
+        }
+        solid
+    }
+
+    /// Solid mask for a layer under the params' vertical-shell setting.
+    pub fn solid_bits_for(&self, k: usize, ip: &InfillParams, start: f64) -> Vec<u64> {
+        let (top, bottom) = ip.window();
+        match ip.vertical_shell {
+            VerticalShell::Enabled => {
+                self.solid_bits_shell(k, top, bottom, ip.layer_height, ip.width, start)
+            }
+            VerticalShell::Partial | VerticalShell::Disabled => self.solid_bits(k, top, bottom),
+        }
     }
 
     /// Bits marking the part of layer `k` that is neither top nor bottom skin.
@@ -1303,14 +1413,13 @@ pub fn infill_layer(
     if region.rings.is_empty() || !ip.validate() {
         return Vec::new();
     }
-    let (win_top, win_bottom) = ip.window();
-    let solid = cache.solid_bits(k, win_top, win_bottom);
+    let thr_solid = ip.skin_offset(p);
+    let solid = cache.solid_bits_for(k, ip, thr_solid);
     let top_skin = cache.top_skin_bits(k, ip.top_layers);
     let air = cache.air_below_bits(k);
     let below = cache.below_bits(k);
     let grid = *cache.grid();
     let thr = ip.inner_offset(p);
-    let thr_solid = ip.skin_offset(p);
     let rb = region.bounds();
     let index = SegIndex::new(
         region.segments(),
@@ -2108,8 +2217,7 @@ pub fn ironing_layer(
         return Vec::new();
     }
     let mask = if target == IroningTarget::AllSolid {
-        let (win_top, win_bottom) = ip.window();
-        cache.solid_bits(k, win_top, win_bottom)
+        cache.solid_bits_for(k, ip, 0.0)
     } else {
         cache.top_bits(k)
     };
@@ -2268,6 +2376,90 @@ mod tests {
 
     fn stack(n: usize) -> Vec<Region> {
         (0..n).map(|_| square(0.0, 0.0, 20.0, 20.0)).collect()
+    }
+
+    /// Discs of radius \`10.0 - 0.3 k\` on a 20 mm pitch: a cone whose boundary
+    /// recedes 0.3 mm per layer, which at 0.2 mm layers is a slope of 1.5.
+    fn cone(n: usize) -> Vec<Region> {
+        (0..n)
+            .map(|k| {
+                let r = 10.0 - 0.3 * k as f64;
+                let ring = (0..180)
+                    .map(|i| {
+                        let a = std::f64::consts::TAU * i as f64 / 180.0;
+                        V2::new(20.0 + r * a.cos(), 20.0 + r * a.sin())
+                    })
+                    .collect();
+                Region::new(vec![ring])
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_vertical_shell_band_is_whole_beads_of_a_perpendicular_skin() {
+        let regions = cone(20);
+        let cache = MaskCache::new(&regions, 0.1, 20);
+        let top = cache.shell_band(5, 5, 0, 0.2, 0.4);
+        let bottom = cache.shell_band(5, 0, 4, 0.2, 0.4);
+        // Whole beads, both sides, and five layers reach further than four.
+        for band in [top, bottom] {
+            let beads = band / 0.4;
+            assert!(
+                (beads - beads.round()).abs() < 1e-9,
+                "the band is laid as whole beads, got {band} mm"
+            );
+        }
+        assert!(top > 0.0, "a cone of slope 1.5 needs skin");
+        assert!(top >= bottom, "5 layers of skin reach at least as far as 4");
+    }
+
+    #[test]
+    fn the_vertical_shell_band_vanishes_on_a_vertical_wall() {
+        let regions: Vec<Region> = (0..20)
+            .map(|_| {
+                let ring = (0..180)
+                    .map(|i| {
+                        let a = std::f64::consts::TAU * i as f64 / 180.0;
+                        V2::new(20.0 + 10.0 * a.cos(), 20.0 + 10.0 * a.sin())
+                    })
+                    .collect();
+                Region::new(vec![ring])
+            })
+            .collect();
+        let cache = MaskCache::new(&regions, 0.1, 20);
+        assert_eq!(
+            cache.shell_band(10, 5, 4, 0.2, 0.4),
+            0.0,
+            "a wall that does not recede needs no skin, which is the equator of a sphere"
+        );
+    }
+
+    #[test]
+    fn enabled_marks_the_ring_that_partial_leaves_sparse() {
+        let regions = cone(20);
+        let cache = MaskCache::new(&regions, 0.1, 20);
+        let k = 5;
+        let r = 10.0 - 0.3 * k as f64;
+        // 2.0 mm inside the boundary: deeper than the column test reaches (it
+        // stops 1.5 mm in, where the fifth layer above runs out) and inside the
+        // 1.2 mm band that starts behind the shell.
+        let probe = V2::new(20.0 + r - 2.0, 20.0);
+        let mut ip = InfillParams::new(0.4);
+        ip.top_layers = 5;
+        ip.bottom_layers = 4;
+        ip.layer_height = 0.2;
+        ip.vertical_shell = VerticalShell::Partial;
+        let partial = cache.solid_bits_for(k, &ip, 1.2);
+        ip.vertical_shell = VerticalShell::Enabled;
+        let enabled = cache.solid_bits_for(k, &ip, 1.2);
+        assert!(
+            cache.grid().is_set(&enabled, probe),
+            "the enabled shell lays a bead inside the perimeters"
+        );
+        assert!(
+            !cache.grid().is_set(&partial, probe),
+            "partial leaves it sparse, which is why the sphere was 11 % light"
+        );
     }
 
     #[test]
@@ -2487,9 +2679,13 @@ mod tests {
         let p = WallParams::new(0.4, 2);
         let k = 5;
         let span = |anchor: f64| -> f64 {
+            // The shell is pinned: this measures the anchor, and `Enabled` now lays
+            // a band that takes cells off the sparse fill, which would make the
+            // four anchors indistinguishable instead of comparable.
             let ip = InfillParams {
                 density: 0.5,
                 anchor,
+                vertical_shell: VerticalShell::Partial,
                 ..InfillParams::new(0.4)
             };
             let lines = infill_layer(&regions[k], &cache, k, 0.0, &p, &ip, None);

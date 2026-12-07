@@ -439,7 +439,7 @@ and two would need the gap pass to lay two lanes. libslic3r's Arachne re-spaces 
 measured thickness, which needs the width-driven bead count the skeleton crate is being built for
 (`docs/WALLS-SKELETON.md`, phase 4).
 
-## `ensure_vertical_shell_thickness = enabled` — measured, rule recovered, not implemented
+## `ensure_vertical_shell_thickness = enabled` — measured, rule recovered, fixed
 
 **Measured 2026-12-06. The last known gap on the panel, and the rule behind it is now known.**
 `fixtures/sphere.stl`, the oracle's settings, the same profile with only this key changed:
@@ -498,7 +498,7 @@ worth noting because it is a free check on the formula.
    inside the 1.2 mm of perimeters, which is why HFW's extra solid is invisible. `partial` is
    −0.7 % *because* of that test; changing it breaks a fixture that is level.
 
-### The implementation, when it is done
+### The implementation
 
 The band width is a **distance from the layer boundary**, so it wants an inward offset, not a
 column test, and `hfw_walls::offset_region` already does the geometry (`inset_region` uses it).
@@ -516,6 +516,34 @@ and add `own − offset(own, −w_band)` to the solid mask, on the `Enabled` pat
 4. The settings surface's row flips `partial` → `applied` in the same commit — a row that says
    `partial` while behaving as `partial` is honest; one that says `applied` while behaving as
    `partial` is not.
+
+
+### Result, same session
+
+`MaskCache::solid_bits_shell` (with `shell_band`) lays the band as an **inward offset of the
+layer from the inner wall edge** — `offset_region` twice, and the ring between the two — and
+`solid_bits_for` selects it on the `Enabled` path only. `InfillParams` gained `layer_height`
+(0.2 by default, set from `cfg.layer_height` by the engine), because the band is a number of
+*layers* and turning that into millimetres needs the height of one.
+
+| sphere | before | after | PrusaSlicer | |
+| --- | --- | --- | --- | --- |
+| `disabled` | 1803.1 | 1803.1 | — | unchanged |
+| `partial` | 1842.0 | **1842.0** | 1854.62 | −0.7 %, unchanged |
+| `enabled` | 1842.0 | **2065.9** | 2074.72 | **−0.43 %** |
+
+Cube 1359.3 and torus 877.3 are unchanged, because they are measured on the `partial` path.
+The gate ran: 708 tests, 707 passed, 1 failed (the engraving test, pre-existing).
+
+**What still differs, stated so it is not mistaken for equal:** on a per-layer check against the
+reference's own `Solid infill`, HFW is empty on **ten layers the reference fills** — z = 9.0–9.8
+and 19.2–20.0, five either side of the equator. That is where `floor(n·lh·slope/w)` gives 0 and
+the reference still lays one bead, i.e. its cutoff sits slightly below one bead rather than at it.
+The trade was made deliberately: moving the threshold down to capture those ten layers also fills
+the equator band (z = 10.0–10.6), which the reference leaves empty, and no constant was fitted to
+one sphere to do it. The remaining −0.43 % is that trade. The top six layers of the reference are
+also labelled `Solid infill` where HFW writes `Top surface`, which is the classifier artefact
+`docs/ORACLE.md` warns about and not a difference in plastic.
 
 Reproduce the whole analysis (30 s each): the two reference slices are
 

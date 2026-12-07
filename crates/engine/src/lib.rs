@@ -317,6 +317,7 @@ impl Settings {
                 "partial" => VerticalShell::Partial,
                 _ => VerticalShell::Enabled,
             };
+            ip.layer_height = cfg.layer_height;
             ip.overlap = if cfg.infill_overlap >= 0.0 {
                 cfg.infill_overlap * ip.width
             } else {

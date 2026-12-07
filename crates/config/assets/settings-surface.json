@@ -5,8 +5,8 @@
  "counts": {
   "settings": 383,
   "applicable": 372,
-  "applied": 309,
-  "partial": 6,
+  "applied": 310,
+  "partial": 5,
   "missing": 57,
   "not_applicable": 11
  },
@@ -854,16 +854,16 @@
   },
   {
    "name": "ensure_vertical_shell_thickness",
-   "hfw": "ensure_vertical_shell_thickness \u2014 disabled narrows the solid window to the immediate neighbours; partial and enabled coincide, because the difference upstream is a void region a coverage grid cannot express",
+   "hfw": "ensure_vertical_shell_thickness \u2014 disabled narrows the solid window to the immediate neighbours; partial is the column test, solid wherever a layer in the window is missing; enabled adds the skin the reference keeps, whole beads of top/bottom layers measured perpendicular to the surface, laid from the inner wall inward",
    "tier": "2",
-   "status": "partial",
+   "status": "applied",
    "type": "EnumWrapper",
    "default": "EnsureVerticalShellThickness::Enabled",
    "unit": "",
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": true
   },
   {
    "name": "exclude_object",

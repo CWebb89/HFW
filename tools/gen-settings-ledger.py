@@ -757,10 +757,11 @@ HFW_CAVEATS = {
         "draws a bed; the engine has no viewport and no surface a texture could change",
     ),
     "ensure_vertical_shell_thickness": (
-        "partial",
-        "disabled narrows the solid window to the immediate neighbours; partial and "
-        "enabled coincide, because the difference upstream is a void region a coverage "
-        "grid cannot express",
+        "applied",
+        "disabled narrows the solid window to the immediate neighbours; partial is the "
+        "column test, solid wherever a layer in the window is missing; enabled adds the "
+        "skin the reference keeps, whole beads of top/bottom layers measured "
+        "perpendicular to the surface, laid from the inner wall inward",
     ),
     "binary_gcode": (
         "applied",

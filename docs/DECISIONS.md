@@ -827,3 +827,36 @@ corner by design — so the strip must be measured **on the edges** (an offset r
 its corners) and out to `2 (w + w_min)`, or every measurement returns "no strip".
 **How to reverse**: `poly::bead_widths` is the only place a width is decided; returning `width`
 for every vertex restores the constant-bead ladder exactly.
+
+## DECISION-18: the vertical shell is a band of whole beads, measured from the inner wall
+
+**Options**: (a) keep `Partial` and `Enabled` the same, as they were, and declare `enabled`
+unsupported; (b) tighten `SkinGrid::solid_bits`, whose column test already claims to express
+"solid wherever a layer in the window is missing"; (c) add the band the reference actually prints:
+whole beads of skin, counted from the slope, laid inward from the inner wall edge.
+**Choice**: (c). `MaskCache::shell_band` turns the slope of the layer boundary into
+`floor(n · layer_height · slope / width)` beads, and `solid_bits_shell` lays that band as the
+ring between two inward offsets of the layer — `start` (the inner wall edge) and
+`start + band`. `InfillParams` gained `layer_height` for it and the engine sets it from
+`cfg.layer_height`.
+**Reason**: the reference's own G-code says what the rule is. On a sphere its `Solid infill` is
+never a filled dome: it is concentric rings just inside the perimeters, two at z=4, one at z=8,
+one at z=9.6, **none at all from z=10.0 to 19.0** — the equator, where `n·lh·slope` falls below
+one bead — and five by z=28.8. That empty band across the middle is the check: any rule that fills
+"under the dome" produces solid there, and the reference does not. Option (b) is what the engine
+already had: its band at z=8 is 0.41 mm, entirely inside the 1.2 mm of perimeters, which is why
+`enabled` measured identically to `partial` for a year of sessions.
+**Measured after**: sphere `enabled` 1842.0 → **2065.9 mm** against the reference's 2074.72
+(**−0.43 %**); sphere `partial` unchanged at 1842.0; cube 1359.3 and torus 877.3 unchanged; the
+settings surface's row flips `partial` → `applied` in the same commit. The gate ran: 708 tests,
+707 passed, 1 failed (the pre-existing engraving test).
+**Known residue, not fitted away**: HFW is empty on ten layers the reference fills (z = 9.0–9.8 and
+19.2–20.0), where the floor gives 0 beads and the reference lays 1. Lowering the threshold to catch
+them also fills the equator (z = 10.0–10.6), which the reference leaves empty; no constant was
+fitted to one sphere to move three layers. `docs/BUGS.md` records the per-layer table.
+**Trap found on the way**: a band measured from the part boundary is invisible — it lies entirely
+under the perimeters and is culled by the skin inset a few lines later. The first measurement of
+this change moved the total by 1.7 mm and looked like a working feature. It has to start at the
+inner wall edge (`ip.skin_offset(&p)`), which is why `solid_bits_for` takes a `start`.
+**How to reverse**: `solid_bits_for` dispatches on the setting; returning `solid_bits` for
+`Enabled` restores the old behaviour exactly.

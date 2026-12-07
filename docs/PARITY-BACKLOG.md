@@ -42,18 +42,17 @@ is the work a setting cannot express.
 ## Settings: libslic3r has them, this engine does not
 
 383 settings are defined by the reference dialect; 372 of them
-are applicable to this machine and 309 of those are applied. The
+are applicable to this machine and 310 of those are applied. The
 11 rows this ledger does not score are colour mixing, purge
 and wipe volumes, which mean nothing to a single-extruder engine.
 
-63 applicable settings are not applied. 57 of them need hardware
+62 applicable settings are not applied. 57 of them need hardware
 this machine does not have: a second extruder, or the filament loading path a
 single-extruder run never uses. The rest, by name:
 
 | setting | state | this engine's key |
 | --- | --- | --- |
 | `avoid_crossing_perimeters` | partial | avoid_crossing_perimeters — on by default, and it does two things: the emitter orders a layer's paths by nearest entry, and it routes the travel itself around the loops — each loop offset both ways by a bead of clearance, a visibility graph over those offset rings, and the route emitted as one retracted chain of moves. A closed loop keeps the seam the profile chose unless the seam is `nearest`, so routing costs distance and never the seam. Measured on `fixtures/stress_gear.stl`: 777 travels cross a printed perimeter with the switch off, 757 with it on, so 2.6% of the crossings this part produces are what routing and ordering can remove. What is left is not a bug in the router: a travel that begins inside a closed loop cannot leave it without crossing the loop, and two islands printed one after the other need a route between them that does not exist at that layer. Upstream reduces those by planning the layer as a whole, which this engine does not do yet |
-| `ensure_vertical_shell_thickness` | partial | ensure_vertical_shell_thickness — disabled narrows the solid window to the immediate neighbours; partial and enabled coincide, because the difference upstream is a void region a coverage grid cannot express |
 | `fill_pattern` | partial | infill_pattern — rectilinear, grid, line, triangle, cubic, gyroid, 3d_honeycomb, concentric, zig-zag, cross-hatch, honeycomb (a flat hexagonal lattice, distinct from the three-dimensional cell) and monotonic are all drawn; lightning is reported rather than printed, because it is a spanning tree grown down from the top surface rather than a fill of the layer's area |
 | `max_volumetric_extrusion_rate_slope_negative` | partial | max_volumetric_extrusion_rate_slope_negative — the same solve and the same gap for the falling direction |
 | `max_volumetric_extrusion_rate_slope_positive` | partial | max_volumetric_extrusion_rate_slope_positive — solved per bead path against the widest section on it, so a widening bead cannot push its own rate past the cap and a narrowing one pays its wide end's price. What is not done is what upstream does: splitting the move, so that two beads of different width meeting at a path boundary cannot step the rate between them. Measured on taper_wall, that boundary step reaches 6.2 mm3/s2 against a 4 mm3/s2 cap |

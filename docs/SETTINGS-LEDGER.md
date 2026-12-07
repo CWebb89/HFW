@@ -54,8 +54,8 @@ Tier n/a — not applicable to a Klipper FDM target (SLA, colour mixing, Bambu f
 
 - settings in the engine's FDM table: **383**
 - applicable to a Klipper FDM target: **372**
-- `applied` in HFW today: **309** (83%)
-- `partial`: **6**
+- `applied` in HFW today: **310** (83%)
+- `partial`: **5**
 - `missing`: **57**
 - `n/a` (excluded with reason): **11**
 - legacy-table names not in the modern table: **214**
@@ -504,7 +504,7 @@ falls to zero.
 | `seam_gap_distance` | 1 | applied | seam_gap | FloatOrPercentage | FloatOrPercentage(Percentage{15.}) | mm | Print |
 | `seam_position` | 1 | applied | seam — all four; random scatters deterministically from the loop, and aligned keeps each loop's seam where the loop below put it | EnumWrapper | SeamPosition::spAligned |  | Print |
 | `staggered_inner_seams` | 1 | applied |  | bool | false |  | Print |
-| `ensure_vertical_shell_thickness` | 2 | partial | ensure_vertical_shell_thickness — disabled narrows the solid window to the immediate neighbours; partial and enabled coincide, because the difference upstream is a void region a coverage grid cannot express | EnumWrapper | EnsureVerticalShellThickness::Enabled |  | Print |
+| `ensure_vertical_shell_thickness` | 2 | applied | ensure_vertical_shell_thickness — disabled narrows the solid window to the immediate neighbours; partial is the column test, solid wherever a layer in the window is missing; enabled adds the skin the reference keeps, whole beads of top/bottom layers measured perpendicular to the surface, laid from the inner wall inward | EnumWrapper | EnsureVerticalShellThickness::Enabled |  | Print |
 | `extra_perimeters` | 2 | applied |  | bool | true |  | Print |
 | `extra_perimeters_on_overhangs` | 2 | applied |  | bool | false |  | Print |
 | `gap_fill_enabled` | 2 | applied |  | bool | true |  | Print |
