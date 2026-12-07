@@ -18,7 +18,12 @@
 /// dialect name), `hfw` (the key this engine uses when it differs), `tier`,
 /// `status`, `type`, `default`, `unit`, `location`, `category`, `source` and
 /// `per_object`: whether a panel may set it on one object as well as on the
-/// job. Each capability is a feature libslic3r has and this engine does not yet,
+/// job; and `label` / `full_label`: the reference's own two titles for the row
+/// (HR-1), read from its definition table rather than derived from the key.
+/// `label` is what a panel draws under a heading that carries the context — "Max"
+/// beneath "Layer height" — and `full_label` the unambiguous name where the
+/// reference states one; 384 of the 385 rows are in the definition table and 313
+/// carry a label, the rest being options this engine defines itself. Each capability is a feature libslic3r has and this engine does not yet,
 /// carrying `id`, `title`, `state` (`unbuilt`, `blocked` or `excluded`), `panel`,
 /// `note`, `cost` and, when blocked, `blocked_on`, so a panel can show the control as
 /// unavailable and say what closing it takes.
@@ -30,7 +35,7 @@ pub fn json() -> &'static str {
 ///
 /// It changes when a field is removed or renamed, so a panel built against an
 /// older document refuses rather than guessing at what a field means.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 #[cfg(test)]
 mod tests {

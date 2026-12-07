@@ -823,7 +823,7 @@ def surface_document(rows, applicable, applied, partial, missing, alias_index) -
 
     return {
         "surface": "hfw-settings",
-        "version": 3,
+        "version": 4,
         "generated_by": "tools/gen-settings-ledger.py",
         "counts": {
             "settings": len(rows),
@@ -849,6 +849,12 @@ def surface_document(rows, applicable, applied, partial, missing, alias_index) -
                 "category": row["category"],
                 "source": row["source"],
                 "per_object": settable(row),
+                # HR-1: the reference's own two titles per setting. `label` is drawn
+                # when the section heading carries the context, `full_label` when it
+                # does not; empty means the reference states none and a panel falls
+                # back to the key. Sourced from the definition block, never typed.
+                "label": row["label"],
+                "full_label": row["full_label"],
             }
             for row in sorted(rows, key=lambda item: item["name"])
         ],
@@ -1078,6 +1084,8 @@ def main() -> int:
             "category": entry["category"] or "Uncategorised",
             "note": via if via != name else "",
             "source": entry["source"],
+            "label": entry.get("label", ""),
+            "full_label": entry.get("full_label", ""),
         })
 
     ledger_names = {row["name"] for row in rows}
@@ -1093,6 +1101,8 @@ def main() -> int:
             "category": "Engine only",
             "note": "accepted by this engine, absent from the upstream definition table",
             "source": "crates/config/src/parse.rs",
+            "label": "",
+            "full_label": "",
         })
     legacy_extra = sorted(
         name for name in legacy_names

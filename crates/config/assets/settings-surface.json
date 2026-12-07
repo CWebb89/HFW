@@ -1,6 +1,6 @@
 {
  "surface": "hfw-settings",
- "version": 3,
+ "version": 4,
  "generated_by": "tools/gen-settings-ledger.py",
  "counts": {
   "settings": 385,
@@ -148,7 +148,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Arc fitting",
+   "full_label": ""
   },
   {
    "name": "autoemit_temperature_commands",
@@ -161,7 +163,9 @@
    "location": "Printer",
    "category": "Printer_CustomGCode",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Emit temperature commands automatically",
+   "full_label": ""
   },
   {
    "name": "automatic_extrusion_widths",
@@ -174,7 +178,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Automatic extrusion widths calculation",
+   "full_label": ""
   },
   {
    "name": "automatic_infill_combination",
@@ -187,7 +193,9 @@
    "location": "Print",
    "category": "Print_Infill",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Automatic infill combination",
+   "full_label": ""
   },
   {
    "name": "automatic_infill_combination_max_layer_height",
@@ -200,7 +208,9 @@
    "location": "Print",
    "category": "Print_Infill",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Automatic infill combination - Max layer height",
+   "full_label": ""
   },
   {
    "name": "avoid_crossing_curled_overhangs",
@@ -213,7 +223,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Avoid crossing curled overhangs (Experimental)",
+   "full_label": ""
   },
   {
    "name": "avoid_crossing_perimeters",
@@ -226,7 +238,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Avoid crossing perimeters",
+   "full_label": ""
   },
   {
    "name": "avoid_crossing_perimeters_max_detour",
@@ -239,7 +253,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Avoid crossing perimeters - Max detour length",
+   "full_label": ""
   },
   {
    "name": "bed_custom_model",
@@ -252,7 +268,9 @@
    "location": "Printer",
    "category": "Printer_Bed",
    "source": "ConfigCommon.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Bed custom model",
+   "full_label": ""
   },
   {
    "name": "bed_custom_texture",
@@ -265,7 +283,9 @@
    "location": "Printer",
    "category": "Printer_Bed",
    "source": "ConfigCommon.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Bed custom texture",
+   "full_label": ""
   },
   {
    "name": "bed_shape",
@@ -278,7 +298,9 @@
    "location": "Printer",
    "category": "Printer_Bed",
    "source": "ConfigCommon.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Bed shape",
+   "full_label": ""
   },
   {
    "name": "bed_temperature",
@@ -291,7 +313,9 @@
    "location": "Filament",
    "category": "Filament_MaterialTemperatures",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Bed other layers",
+   "full_label": "Bed temperature"
   },
   {
    "name": "bed_temperature_extruder",
@@ -304,7 +328,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Bed temperature by extruder",
+   "full_label": ""
   },
   {
    "name": "before_layer_gcode",
@@ -317,7 +343,9 @@
    "location": "Printer",
    "category": "Printer_CustomGCode",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Before layer change G-code",
+   "full_label": ""
   },
   {
    "name": "between_objects_gcode",
@@ -330,7 +358,9 @@
    "location": "Printer",
    "category": "Printer_CustomGCode",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Between objects G-code",
+   "full_label": ""
   },
   {
    "name": "binary_gcode",
@@ -343,7 +373,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Supports binary G-code",
+   "full_label": ""
   },
   {
    "name": "bottom_fill_pattern",
@@ -356,7 +388,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Bottom fill pattern",
+   "full_label": ""
   },
   {
    "name": "bottom_solid_layers",
@@ -369,7 +403,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Bottom solid layers",
+   "full_label": ""
   },
   {
    "name": "bottom_solid_min_thickness",
@@ -382,7 +418,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Minimum bottom shell thickness",
+   "full_label": ""
   },
   {
    "name": "bridge_acceleration",
@@ -395,7 +433,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Bridge",
+   "full_label": ""
   },
   {
    "name": "bridge_angle",
@@ -408,7 +448,9 @@
    "location": "Print",
    "category": "Print_Infill",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Bridging angle",
+   "full_label": ""
   },
   {
    "name": "bridge_fan_speed",
@@ -421,7 +463,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Bridges fan speed",
+   "full_label": ""
   },
   {
    "name": "bridge_flow",
@@ -434,7 +478,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "bridge_flow_ratio",
@@ -447,7 +493,9 @@
    "location": "Print",
    "category": "Print_Infill",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Bridge flow ratio",
+   "full_label": ""
   },
   {
    "name": "bridge_speed",
@@ -460,7 +508,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Bridges",
+   "full_label": ""
   },
   {
    "name": "brim_separation",
@@ -473,7 +523,9 @@
    "location": "Print",
    "category": "Print_BedAdhesion",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Brim separation gap",
+   "full_label": ""
   },
   {
    "name": "brim_type",
@@ -486,7 +538,9 @@
    "location": "Print",
    "category": "Print_BedAdhesion",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Brim type",
+   "full_label": ""
   },
   {
    "name": "brim_width",
@@ -499,7 +553,9 @@
    "location": "Print",
    "category": "Print_BedAdhesion",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Brim width",
+   "full_label": ""
   },
   {
    "name": "chamber_minimal_temperature",
@@ -512,7 +568,9 @@
    "location": "Filament",
    "category": "Filament_MaterialTemperatures",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Chamber Minimal temperature",
+   "full_label": "Chamber minimal temperature"
   },
   {
    "name": "chamber_temperature",
@@ -525,7 +583,9 @@
    "location": "Filament",
    "category": "Filament_MaterialTemperatures",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Chamber Nominal temperature",
+   "full_label": "Chamber temperature"
   },
   {
    "name": "color_change_gcode",
@@ -538,7 +598,9 @@
    "location": "Printer",
    "category": "Printer_CustomGCode",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Color change G-code",
+   "full_label": ""
   },
   {
    "name": "complete_objects",
@@ -551,7 +613,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Complete individual objects",
+   "full_label": ""
   },
   {
    "name": "cooling",
@@ -564,7 +628,9 @@
    "location": "Engine",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "cooling_perimeter_transition_distance",
@@ -577,7 +643,9 @@
    "location": "Engine",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "cooling_slowdown_logic",
@@ -590,7 +658,9 @@
    "location": "Engine",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "cooling_tube_length",
@@ -603,7 +673,9 @@
    "location": "Printer",
    "category": "Printer_SingleExtruderMMSetup",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Cooling tube length",
+   "full_label": ""
   },
   {
    "name": "cooling_tube_retraction",
@@ -616,7 +688,9 @@
    "location": "Printer",
    "category": "Printer_SingleExtruderMMSetup",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Cooling tube position",
+   "full_label": ""
   },
   {
    "name": "custom_parameters_filament",
@@ -629,7 +703,9 @@
    "location": "Filament",
    "category": "Filament_CustomGCode",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Custom filament parameters",
+   "full_label": ""
   },
   {
    "name": "custom_parameters_print",
@@ -642,7 +718,9 @@
    "location": "Print",
    "category": "Print_CustomGCode",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Custom print parameters",
+   "full_label": ""
   },
   {
    "name": "custom_parameters_printer",
@@ -655,7 +733,9 @@
    "location": "Printer",
    "category": "Printer_CustomGCode",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Custom printer parameters",
+   "full_label": ""
   },
   {
    "name": "default_acceleration",
@@ -668,7 +748,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Default",
+   "full_label": ""
   },
   {
    "name": "default_material",
@@ -681,7 +763,9 @@
    "location": "Print",
    "category": "Hidden",
    "source": "ConfigCommon.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Default Material Preset",
+   "full_label": ""
   },
   {
    "name": "default_print",
@@ -694,7 +778,9 @@
    "location": "Printer",
    "category": "Hidden",
    "source": "ConfigCommon.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Default Print Preset",
+   "full_label": ""
   },
   {
    "name": "default_tool_print",
@@ -707,7 +793,9 @@
    "location": "Print",
    "category": "Hidden",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Default Tool Print Preset",
+   "full_label": ""
   },
   {
    "name": "deretract_speed",
@@ -720,7 +808,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Deretraction Speed",
+   "full_label": "Deretraction Speed"
   },
   {
    "name": "disable_fan_first_layers",
@@ -733,7 +823,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Disable fan for the first",
+   "full_label": ""
   },
   {
    "name": "dont_support_bridges",
@@ -746,7 +838,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Don't support bridges",
+   "full_label": ""
   },
   {
    "name": "draft_shield",
@@ -759,7 +853,9 @@
    "location": "Print",
    "category": "Print_BedAdhesion",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Draft shield",
+   "full_label": ""
   },
   {
    "name": "elefant_foot_compensation",
@@ -772,7 +868,9 @@
    "location": "Printer",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigCommon.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Elephant foot compensation",
+   "full_label": ""
   },
   {
    "name": "enable_dynamic_fan_speeds",
@@ -785,7 +883,9 @@
    "location": "Filament",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "enable_dynamic_overhang_speeds",
@@ -798,7 +898,9 @@
    "location": "Print",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "enable_overhang_bridge_fan",
@@ -811,7 +913,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "enable_pressure_advance_during_ramming",
@@ -824,7 +928,9 @@
    "location": "Printer",
    "category": "Printer_SingleExtruderMMSetup",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Enable pressure advance during ramming",
+   "full_label": ""
   },
   {
    "name": "end_filament_gcode",
@@ -837,7 +943,9 @@
    "location": "Filament",
    "category": "Filament_CustomGCode",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "End G-code",
+   "full_label": ""
   },
   {
    "name": "end_gcode",
@@ -850,7 +958,9 @@
    "location": "Printer",
    "category": "Printer_CustomGCode",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "End G-code",
+   "full_label": ""
   },
   {
    "name": "ensure_vertical_shell_thickness",
@@ -863,7 +973,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Ensure vertical shell thickness",
+   "full_label": ""
   },
   {
    "name": "exclude_object",
@@ -876,7 +988,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "external_perimeter_acceleration",
@@ -889,7 +1003,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "External perimeters",
+   "full_label": ""
   },
   {
    "name": "external_perimeter_extrusion_width",
@@ -902,7 +1018,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "External perimeters",
+   "full_label": ""
   },
   {
    "name": "external_perimeter_speed",
@@ -915,7 +1033,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "External perimeters",
+   "full_label": ""
   },
   {
    "name": "external_perimeters_first",
@@ -928,7 +1048,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "External perimeters first",
+   "full_label": ""
   },
   {
    "name": "extra_loading_move",
@@ -941,7 +1063,9 @@
    "location": "Printer",
    "category": "Printer_SingleExtruderMMSetup",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Extra loading distance",
+   "full_label": ""
   },
   {
    "name": "extra_perimeters",
@@ -954,7 +1078,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Extra perimeters if needed",
+   "full_label": ""
   },
   {
    "name": "extra_perimeters_on_overhangs",
@@ -967,7 +1093,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Extra perimeters on overhangs (Experimental)",
+   "full_label": ""
   },
   {
    "name": "extruder",
@@ -980,7 +1108,9 @@
    "location": "Object",
    "category": "Object_Extruders",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Extruder",
+   "full_label": ""
   },
   {
    "name": "extruder_clearance_height",
@@ -993,7 +1123,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Height",
+   "full_label": ""
   },
   {
    "name": "extruder_clearance_radius",
@@ -1006,7 +1138,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Radius",
+   "full_label": ""
   },
   {
    "name": "extruder_colour",
@@ -1019,7 +1153,9 @@
    "location": "Project",
    "category": "Hidden",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "extruder_offset",
@@ -1032,7 +1168,9 @@
    "location": "Printer",
    "category": "Printer_MultipleExtruders",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Extruder offset",
+   "full_label": ""
   },
   {
    "name": "extrusion_multiplier",
@@ -1045,7 +1183,9 @@
    "location": "Filament",
    "category": "Filament_ExtrusionCalibration",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Extrusion multiplier",
+   "full_label": ""
   },
   {
    "name": "extrusion_width",
@@ -1058,7 +1198,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Default extrusion width",
+   "full_label": ""
   },
   {
    "name": "fan_always_on",
@@ -1071,7 +1213,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Keep fan always on",
+   "full_label": ""
   },
   {
    "name": "fan_below_layer_time",
@@ -1084,7 +1228,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Enable fan if layer print time is below",
+   "full_label": ""
   },
   {
    "name": "filament_abrasive",
@@ -1097,7 +1243,9 @@
    "location": "Filament",
    "category": "Filament_MaterialTemperatures",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Abrasive material",
+   "full_label": ""
   },
   {
    "name": "filament_change_time",
@@ -1110,7 +1258,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Filament change time",
+   "full_label": ""
   },
   {
    "name": "filament_colour",
@@ -1123,7 +1273,9 @@
    "location": "Filament",
    "category": "Hidden",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Color",
+   "full_label": ""
   },
   {
    "name": "filament_cooling_final_speed",
@@ -1136,7 +1288,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Speed of the last cooling move",
+   "full_label": ""
   },
   {
    "name": "filament_cooling_initial_speed",
@@ -1149,7 +1303,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Speed of the first cooling move",
+   "full_label": ""
   },
   {
    "name": "filament_cooling_moves",
@@ -1162,7 +1318,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Number of cooling moves",
+   "full_label": ""
   },
   {
    "name": "filament_cost",
@@ -1175,7 +1333,9 @@
    "location": "Filament",
    "category": "Filament_MaterialTemperatures",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Cost",
+   "full_label": ""
   },
   {
    "name": "filament_density",
@@ -1188,7 +1348,9 @@
    "location": "Filament",
    "category": "Filament_MaterialTemperatures",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Density",
+   "full_label": ""
   },
   {
    "name": "filament_diameter",
@@ -1201,7 +1363,9 @@
    "location": "Filament",
    "category": "Filament_ExtrusionCalibration",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Diameter",
+   "full_label": ""
   },
   {
    "name": "filament_flush_speed",
@@ -1214,7 +1378,9 @@
    "location": "Engine",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "filament_flush_volume",
@@ -1227,7 +1393,9 @@
    "location": "Engine",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "filament_infill_max_crossing_speed",
@@ -1240,7 +1408,9 @@
    "location": "Filament",
    "category": "Filament_Overrides",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Max crossing infill speed",
+   "full_label": ""
   },
   {
    "name": "filament_infill_max_speed",
@@ -1253,7 +1423,9 @@
    "location": "Filament",
    "category": "Filament_Overrides",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Max non-crossing infill speed",
+   "full_label": ""
   },
   {
    "name": "filament_loading_speed",
@@ -1266,7 +1438,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Loading speed",
+   "full_label": ""
   },
   {
    "name": "filament_loading_speed_start",
@@ -1279,7 +1453,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Loading speed at the start",
+   "full_label": ""
   },
   {
    "name": "filament_max_volumetric_speed",
@@ -1292,7 +1468,9 @@
    "location": "Filament",
    "category": "Filament_Overrides",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Max volumetric speed",
+   "full_label": ""
   },
   {
    "name": "filament_minimal_purge_on_wipe_tower",
@@ -1305,7 +1483,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Minimal purge on wipe tower",
+   "full_label": ""
   },
   {
    "name": "filament_multitool_ramming",
@@ -1318,7 +1498,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Enable ramming for multitool setups",
+   "full_label": ""
   },
   {
    "name": "filament_multitool_ramming_flow",
@@ -1331,7 +1513,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Multitool ramming flow",
+   "full_label": ""
   },
   {
    "name": "filament_multitool_ramming_volume",
@@ -1344,7 +1528,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Multitool ramming volume",
+   "full_label": ""
   },
   {
    "name": "filament_notes",
@@ -1357,7 +1543,9 @@
    "location": "Filament",
    "category": "Filament_Notes",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Filament notes",
+   "full_label": ""
   },
   {
    "name": "filament_purge_multiplier",
@@ -1370,7 +1558,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Purge volume multiplier",
+   "full_label": ""
   },
   {
    "name": "filament_ramming_initial_delay",
@@ -1383,7 +1573,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Pause before ramming",
+   "full_label": ""
   },
   {
    "name": "filament_ramming_parameters",
@@ -1396,7 +1588,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Ramming parameters",
+   "full_label": ""
   },
   {
    "name": "filament_ramming_temperature_delta",
@@ -1409,7 +1603,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Ramming temperature variation",
+   "full_label": ""
   },
   {
    "name": "filament_shrinkage_compensation_xy",
@@ -1422,7 +1618,9 @@
    "location": "Filament",
    "category": "Filament_ExtrusionCalibration",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Shrinkage compensation XY",
+   "full_label": ""
   },
   {
    "name": "filament_shrinkage_compensation_z",
@@ -1435,7 +1633,9 @@
    "location": "Filament",
    "category": "Filament_ExtrusionCalibration",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Shrinkage compensation Z",
+   "full_label": ""
   },
   {
    "name": "filament_soluble",
@@ -1448,7 +1648,9 @@
    "location": "Filament",
    "category": "Filament_MaterialTemperatures",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Soluble material",
+   "full_label": ""
   },
   {
    "name": "filament_spool_weight",
@@ -1461,7 +1663,9 @@
    "location": "Filament",
    "category": "Filament_MaterialTemperatures",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Spool weight",
+   "full_label": ""
   },
   {
    "name": "filament_stamping_distance",
@@ -1474,7 +1678,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Stamping distance measured from the center of the cooling tube",
+   "full_label": ""
   },
   {
    "name": "filament_stamping_loading_speed",
@@ -1487,7 +1693,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Stamping loading speed",
+   "full_label": ""
   },
   {
    "name": "filament_toolchange_delay",
@@ -1500,7 +1708,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Delay after unloading",
+   "full_label": ""
   },
   {
    "name": "filament_type",
@@ -1513,7 +1723,9 @@
    "location": "Filament",
    "category": "Filament_MaterialTemperatures",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Filament type",
+   "full_label": ""
   },
   {
    "name": "filament_unloading_speed",
@@ -1526,7 +1738,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Unloading speed",
+   "full_label": ""
   },
   {
    "name": "filament_unloading_speed_start",
@@ -1539,7 +1753,9 @@
    "location": "Filament",
    "category": "Filament_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Unloading speed at the start",
+   "full_label": ""
   },
   {
    "name": "filament_vendor",
@@ -1552,7 +1768,9 @@
    "location": "Filament",
    "category": "Hidden",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "fill_angle",
@@ -1565,7 +1783,9 @@
    "location": "Print",
    "category": "Print_Infill",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Fill angle",
+   "full_label": ""
   },
   {
    "name": "fill_density",
@@ -1578,7 +1798,9 @@
    "location": "Print",
    "category": "Print_Infill",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Fill density",
+   "full_label": ""
   },
   {
    "name": "fill_pattern",
@@ -1591,7 +1813,9 @@
    "location": "Print",
    "category": "Print_Infill",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Fill pattern",
+   "full_label": ""
   },
   {
    "name": "first_layer_acceleration",
@@ -1604,7 +1828,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "First layer",
+   "full_label": ""
   },
   {
    "name": "first_layer_acceleration_over_raft",
@@ -1617,7 +1843,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "First object layer over raft interface",
+   "full_label": ""
   },
   {
    "name": "first_layer_bed_temperature",
@@ -1630,7 +1858,9 @@
    "location": "Filament",
    "category": "Filament_MaterialTemperatures",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Bed First layer",
+   "full_label": "First layer bed temperature"
   },
   {
    "name": "first_layer_external_perimeter_speed",
@@ -1643,7 +1873,9 @@
    "location": "Print",
    "category": "Hidden",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "First layer perimeter speed",
+   "full_label": ""
   },
   {
    "name": "first_layer_extrusion_width",
@@ -1656,7 +1888,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "First layer",
+   "full_label": ""
   },
   {
    "name": "first_layer_gap_fill_speed",
@@ -1669,7 +1903,9 @@
    "location": "Print",
    "category": "Hidden",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "First layer gap fill speed",
+   "full_label": ""
   },
   {
    "name": "first_layer_height",
@@ -1682,7 +1918,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "First layer height",
+   "full_label": ""
   },
   {
    "name": "first_layer_infill_speed",
@@ -1695,7 +1933,9 @@
    "location": "Print",
    "category": "Hidden",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "First layer infill speed",
+   "full_label": ""
   },
   {
    "name": "first_layer_perimeter_speed",
@@ -1708,7 +1948,9 @@
    "location": "Print",
    "category": "Hidden",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "First layer perimeter speed",
+   "full_label": ""
   },
   {
    "name": "first_layer_solid_infill_speed",
@@ -1721,7 +1963,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "First layer solid infill speed",
+   "full_label": ""
   },
   {
    "name": "first_layer_speed",
@@ -1734,7 +1978,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "First layer speed",
+   "full_label": ""
   },
   {
    "name": "first_layer_speed_over_raft",
@@ -1747,7 +1993,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Speed of object first layer over raft interface",
+   "full_label": ""
   },
   {
    "name": "first_layer_support_material_speed",
@@ -1760,7 +2008,9 @@
    "location": "Print",
    "category": "Hidden",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "First layer support material speed",
+   "full_label": ""
   },
   {
    "name": "first_layer_temperature",
@@ -1773,7 +2023,9 @@
    "location": "Filament",
    "category": "Filament_MaterialTemperatures",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Nozzle First layer",
+   "full_label": "First layer nozzle temperature"
   },
   {
    "name": "first_layer_top_solid_infill_speed",
@@ -1786,7 +2038,9 @@
    "location": "Print",
    "category": "Hidden",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "First layer top solid infill speed",
+   "full_label": ""
   },
   {
    "name": "full_fan_speed_layer",
@@ -1799,7 +2053,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Full fan speed at layer",
+   "full_label": ""
   },
   {
    "name": "fuzzy_skin",
@@ -1812,7 +2068,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Fuzzy Skin",
+   "full_label": ""
   },
   {
    "name": "fuzzy_skin_point_dist",
@@ -1825,7 +2083,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Fuzzy skin point distance",
+   "full_label": ""
   },
   {
    "name": "fuzzy_skin_thickness",
@@ -1838,7 +2098,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Fuzzy skin thickness",
+   "full_label": ""
   },
   {
    "name": "gantry_height",
@@ -1851,7 +2113,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "gap_fill_enabled",
@@ -1864,7 +2128,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Fill gaps",
+   "full_label": ""
   },
   {
    "name": "gap_fill_speed",
@@ -1877,7 +2143,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Gap fill",
+   "full_label": ""
   },
   {
    "name": "gcode_comments",
@@ -1890,7 +2158,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Verbose G-code",
+   "full_label": ""
   },
   {
    "name": "gcode_flavor",
@@ -1903,7 +2173,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "G-code flavor",
+   "full_label": ""
   },
   {
    "name": "gcode_label_objects",
@@ -1916,7 +2188,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Label objects",
+   "full_label": ""
   },
   {
    "name": "gcode_resolution",
@@ -1929,7 +2203,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "G-code resolution",
+   "full_label": ""
   },
   {
    "name": "gcode_substitutions",
@@ -1942,7 +2218,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "G-code substitutions",
+   "full_label": ""
   },
   {
    "name": "high_current_on_filament_swap",
@@ -1955,7 +2233,9 @@
    "location": "Printer",
    "category": "Printer_SingleExtruderMMSetup",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "High extruder current on filament swap",
+   "full_label": ""
   },
   {
    "name": "idle_temperature",
@@ -1968,7 +2248,9 @@
    "location": "Filament",
    "category": "Filament_MaterialTemperatures",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Idle temperature",
+   "full_label": ""
   },
   {
    "name": "infill_acceleration",
@@ -1981,7 +2263,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Infill",
+   "full_label": ""
   },
   {
    "name": "infill_anchor",
@@ -1994,7 +2278,9 @@
    "location": "Print",
    "category": "Print_Infill",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Length of the infill anchor",
+   "full_label": ""
   },
   {
    "name": "infill_anchor_max",
@@ -2007,7 +2293,9 @@
    "location": "Print",
    "category": "Print_Infill",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Maximum length of the infill anchor",
+   "full_label": ""
   },
   {
    "name": "infill_combination_max_layer_height",
@@ -2020,7 +2308,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": true
+   "per_object": true,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "infill_every_layers",
@@ -2033,7 +2323,9 @@
    "location": "Print",
    "category": "Print_Infill",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Combine infill every",
+   "full_label": "Combine infill every n layers"
   },
   {
    "name": "infill_extruder",
@@ -2046,7 +2338,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Infill extruder",
+   "full_label": ""
   },
   {
    "name": "infill_extrusion_width",
@@ -2059,7 +2353,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Infill",
+   "full_label": ""
   },
   {
    "name": "infill_first",
@@ -2072,7 +2368,9 @@
    "location": "Print",
    "category": "Print_Infill",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Infill before perimeters",
+   "full_label": ""
   },
   {
    "name": "infill_overlap",
@@ -2085,7 +2383,9 @@
    "location": "Print",
    "category": "Print_Infill",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Infill/perimeters overlap",
+   "full_label": ""
   },
   {
    "name": "infill_speed",
@@ -2098,7 +2398,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Infill",
+   "full_label": ""
   },
   {
    "name": "initial_layer_fan_speed",
@@ -2111,7 +2413,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "inner_wall_speed",
@@ -2124,7 +2428,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "interface_shells",
@@ -2137,7 +2443,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Interface shells",
+   "full_label": ""
   },
   {
    "name": "interlocking_beam",
@@ -2150,7 +2458,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "interlocking_beam_layer_count",
@@ -2163,7 +2473,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "interlocking_beam_width",
@@ -2176,7 +2488,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "interlocking_boundary_avoidance",
@@ -2189,7 +2503,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "interlocking_depth",
@@ -2202,7 +2518,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "interlocking_orientation",
@@ -2215,7 +2533,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "internal_bridge_acceleration",
@@ -2228,7 +2548,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "internal_bridge_fan_speed",
@@ -2241,7 +2563,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "internal_bridge_speed",
@@ -2254,7 +2578,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "ironing",
@@ -2267,7 +2593,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Enable ironing",
+   "full_label": ""
   },
   {
    "name": "ironing_fan_speed",
@@ -2280,7 +2608,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "ironing_flow",
@@ -2293,7 +2623,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "ironing_flowrate",
@@ -2306,7 +2638,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Flow rate",
+   "full_label": ""
   },
   {
    "name": "ironing_spacing",
@@ -2319,7 +2653,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Spacing between ironing passes",
+   "full_label": ""
   },
   {
    "name": "ironing_speed",
@@ -2332,7 +2668,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Ironing speed",
+   "full_label": ""
   },
   {
    "name": "ironing_type",
@@ -2345,7 +2683,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Ironing Type",
+   "full_label": ""
   },
   {
    "name": "layer_gcode",
@@ -2358,7 +2698,9 @@
    "location": "Printer",
    "category": "Printer_CustomGCode",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "After layer change G-code",
+   "full_label": ""
   },
   {
    "name": "layer_height",
@@ -2371,7 +2713,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigCommon.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Layer height",
+   "full_label": ""
   },
   {
    "name": "line_width",
@@ -2384,7 +2728,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": true
+   "per_object": true,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "machine_limits_usage",
@@ -2397,7 +2743,9 @@
    "location": "Printer",
    "category": "Printer_MachineLimits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "How to apply limits",
+   "full_label": "Purpose of Machine Limits"
   },
   {
    "name": "machine_max_acceleration_e",
@@ -2410,7 +2758,9 @@
    "location": "Printer",
    "category": "Machine Limits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "machine_max_acceleration_extruding",
@@ -2423,7 +2773,9 @@
    "location": "Printer",
    "category": "Printer_MachineLimits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Maximum acceleration when extruding",
+   "full_label": ""
   },
   {
    "name": "machine_max_acceleration_retracting",
@@ -2436,7 +2788,9 @@
    "location": "Printer",
    "category": "Printer_MachineLimits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Maximum acceleration when retracting",
+   "full_label": ""
   },
   {
    "name": "machine_max_acceleration_travel",
@@ -2449,7 +2803,9 @@
    "location": "Printer",
    "category": "Printer_MachineLimits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Maximum acceleration for travel moves",
+   "full_label": ""
   },
   {
    "name": "machine_max_acceleration_x",
@@ -2462,7 +2818,9 @@
    "location": "Printer",
    "category": "Machine Limits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "machine_max_acceleration_y",
@@ -2475,7 +2833,9 @@
    "location": "Printer",
    "category": "Machine Limits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "machine_max_acceleration_z",
@@ -2488,7 +2848,9 @@
    "location": "Printer",
    "category": "Machine Limits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "machine_max_feedrate_e",
@@ -2501,7 +2863,9 @@
    "location": "Printer",
    "category": "Machine Limits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "machine_max_feedrate_x",
@@ -2514,7 +2878,9 @@
    "location": "Printer",
    "category": "Machine Limits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "machine_max_feedrate_y",
@@ -2527,7 +2893,9 @@
    "location": "Printer",
    "category": "Machine Limits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "machine_max_feedrate_z",
@@ -2540,7 +2908,9 @@
    "location": "Printer",
    "category": "Machine Limits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "machine_max_jerk_e",
@@ -2553,7 +2923,9 @@
    "location": "Printer",
    "category": "Machine Limits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "machine_max_jerk_x",
@@ -2566,7 +2938,9 @@
    "location": "Printer",
    "category": "Machine Limits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "machine_max_jerk_y",
@@ -2579,7 +2953,9 @@
    "location": "Printer",
    "category": "Machine Limits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "machine_max_jerk_z",
@@ -2592,7 +2968,9 @@
    "location": "Printer",
    "category": "Machine Limits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "machine_max_junction_deviation",
@@ -2605,7 +2983,9 @@
    "location": "Printer",
    "category": "Printer_MachineLimits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Maximum junction deviation",
+   "full_label": ""
   },
   {
    "name": "machine_min_extruding_rate",
@@ -2618,7 +2998,9 @@
    "location": "Printer",
    "category": "Printer_MachineLimits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Minimum feedrate when extruding",
+   "full_label": ""
   },
   {
    "name": "machine_min_travel_rate",
@@ -2631,7 +3013,9 @@
    "location": "Printer",
    "category": "Printer_MachineLimits",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Minimum travel feedrate",
+   "full_label": ""
   },
   {
    "name": "max_fan_speed",
@@ -2644,7 +3028,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Max Fan speed",
+   "full_label": "Max fan speed"
   },
   {
    "name": "max_layer_height",
@@ -2657,7 +3043,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Max",
+   "full_label": ""
   },
   {
    "name": "max_print_height",
@@ -2670,7 +3058,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigCommon.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Max print height",
+   "full_label": ""
   },
   {
    "name": "max_print_speed",
@@ -2683,7 +3073,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Max print speed",
+   "full_label": ""
   },
   {
    "name": "max_volumetric_extrusion_rate_slope_negative",
@@ -2696,7 +3088,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Max volumetric slope negative",
+   "full_label": ""
   },
   {
    "name": "max_volumetric_extrusion_rate_slope_positive",
@@ -2709,7 +3103,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Max volumetric slope positive",
+   "full_label": ""
   },
   {
    "name": "max_volumetric_speed",
@@ -2722,7 +3118,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Max volumetric speed",
+   "full_label": ""
   },
   {
    "name": "min_bead_width",
@@ -2735,7 +3133,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Minimum perimeter width",
+   "full_label": ""
   },
   {
    "name": "min_fan_speed",
@@ -2748,7 +3148,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Min fan speed",
+   "full_label": "Min fan speed"
   },
   {
    "name": "min_feature_size",
@@ -2761,7 +3163,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Minimum feature size",
+   "full_label": ""
   },
   {
    "name": "min_layer_height",
@@ -2774,7 +3178,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Min",
+   "full_label": ""
   },
   {
    "name": "min_print_speed",
@@ -2787,7 +3193,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Min print speed",
+   "full_label": ""
   },
   {
    "name": "min_skirt_length",
@@ -2800,7 +3208,9 @@
    "location": "Print",
    "category": "Print_BedAdhesion",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Minimal filament extrusion length",
+   "full_label": ""
   },
   {
    "name": "mmu_segmented_region_interlocking_depth",
@@ -2813,7 +3223,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Interlocking depth of a segmented region",
+   "full_label": ""
   },
   {
    "name": "mmu_segmented_region_max_width",
@@ -2826,7 +3238,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Maximum width of a segmented region",
+   "full_label": ""
   },
   {
    "name": "multimaterial_purging",
@@ -2839,7 +3253,9 @@
    "location": "Printer",
    "category": "Printer_SingleExtruderMMSetup",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Purging volume",
+   "full_label": ""
   },
   {
    "name": "notes",
@@ -2852,7 +3268,9 @@
    "location": "Print",
    "category": "Print_Notes",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Configuration notes",
+   "full_label": ""
   },
   {
    "name": "nozzle_diameter",
@@ -2865,7 +3283,9 @@
    "location": "Tool",
    "category": "Extruder",
    "source": "ConfigBoxesFDM",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "only_one_perimeter_first_layer",
@@ -2878,7 +3298,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Only one perimeter on first layer",
+   "full_label": ""
   },
   {
    "name": "only_retract_when_crossing_perimeters",
@@ -2891,7 +3313,9 @@
    "location": "Print",
    "category": "Print_Infill",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Only retract when crossing perimeters",
+   "full_label": ""
   },
   {
    "name": "ooze_prevention",
@@ -2904,7 +3328,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Enable",
+   "full_label": ""
   },
   {
    "name": "outer_wall_speed",
@@ -2917,7 +3343,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "output_filename_format",
@@ -2930,7 +3358,9 @@
    "location": "Print",
    "category": "Print_OutputOptions",
    "source": "ConfigCommon.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Output filename format",
+   "full_label": ""
   },
   {
    "name": "over_bridge_speed",
@@ -2943,7 +3373,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Over bridges",
+   "full_label": ""
   },
   {
    "name": "overhang_fan_speed_0",
@@ -2956,7 +3388,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "overhang_fan_speed_1",
@@ -2969,7 +3403,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "overhang_fan_speed_2",
@@ -2982,7 +3418,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "overhang_fan_speed_3",
@@ -2995,7 +3433,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "overhang_speed_0",
@@ -3008,7 +3448,9 @@
    "location": "Print",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "overhang_speed_1",
@@ -3021,7 +3463,9 @@
    "location": "Print",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "overhang_speed_2",
@@ -3034,7 +3478,9 @@
    "location": "Print",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "overhang_speed_3",
@@ -3047,7 +3493,9 @@
    "location": "Print",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "overhangs",
@@ -3060,7 +3508,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Detect bridging perimeters",
+   "full_label": ""
   },
   {
    "name": "parking_pos_retraction",
@@ -3073,7 +3523,9 @@
    "location": "Printer",
    "category": "Printer_SingleExtruderMMSetup",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Filament parking position",
+   "full_label": ""
   },
   {
    "name": "pause_print_gcode",
@@ -3086,7 +3538,9 @@
    "location": "Printer",
    "category": "Printer_CustomGCode",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Pause Print G-code",
+   "full_label": ""
   },
   {
    "name": "perimeter_acceleration",
@@ -3099,7 +3553,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Perimeters",
+   "full_label": ""
   },
   {
    "name": "perimeter_extruder",
@@ -3112,7 +3568,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Perimeter extruder",
+   "full_label": ""
   },
   {
    "name": "perimeter_extrusion_width",
@@ -3125,7 +3583,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Perimeters",
+   "full_label": ""
   },
   {
    "name": "perimeter_generator",
@@ -3138,7 +3598,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Perimeter generator",
+   "full_label": ""
   },
   {
    "name": "perimeter_speed",
@@ -3151,7 +3613,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Perimeters",
+   "full_label": ""
   },
   {
    "name": "perimeters",
@@ -3164,7 +3628,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Perimeters",
+   "full_label": ""
   },
   {
    "name": "post_process",
@@ -3177,7 +3643,9 @@
    "location": "Print",
    "category": "Hidden",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Post-processing scripts",
+   "full_label": ""
   },
   {
    "name": "prefer_clockwise_movements",
@@ -3190,7 +3658,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Prefer clockwise movements",
+   "full_label": ""
   },
   {
    "name": "pressure_advance",
@@ -3203,7 +3673,9 @@
    "location": "Engine",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "pressure_advance_value",
@@ -3216,7 +3688,9 @@
    "location": "Engine",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "print_sequence",
@@ -3229,7 +3703,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "printer_model",
@@ -3242,7 +3718,9 @@
    "location": "Printer",
    "category": "Hidden",
    "source": "ConfigCommon.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Printer type",
+   "full_label": ""
   },
   {
    "name": "printer_notes",
@@ -3255,7 +3733,9 @@
    "location": "Printer",
    "category": "Printer_Notes",
    "source": "ConfigCommon.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Printer notes",
+   "full_label": ""
   },
   {
    "name": "printer_technology",
@@ -3268,7 +3748,9 @@
    "location": "Printer",
    "category": "Hidden",
    "source": "ConfigCommon.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Printer technology",
+   "full_label": ""
   },
   {
    "name": "printer_variant",
@@ -3281,7 +3763,9 @@
    "location": "Printer",
    "category": "Hidden",
    "source": "ConfigCommon.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Printer variant",
+   "full_label": ""
   },
   {
    "name": "printer_vendor",
@@ -3294,7 +3778,9 @@
    "location": "Printer",
    "category": "Hidden",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Printer vendor",
+   "full_label": ""
   },
   {
    "name": "raft_contact_distance",
@@ -3307,7 +3793,9 @@
    "location": "Print",
    "category": "Print_BedAdhesion",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Raft contact Z distance",
+   "full_label": ""
   },
   {
    "name": "raft_expansion",
@@ -3320,7 +3808,9 @@
    "location": "Print",
    "category": "Print_BedAdhesion",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Raft expansion",
+   "full_label": ""
   },
   {
    "name": "raft_first_layer_density",
@@ -3333,7 +3823,9 @@
    "location": "Engine",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "raft_first_layer_expansion",
@@ -3346,7 +3838,9 @@
    "location": "Engine",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "raft_layers",
@@ -3359,7 +3853,9 @@
    "location": "Print",
    "category": "Print_BedAdhesion",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Raft layers",
+   "full_label": ""
   },
   {
    "name": "remaining_times",
@@ -3372,7 +3868,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Supports remaining times",
+   "full_label": ""
   },
   {
    "name": "resolution",
@@ -3385,7 +3883,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Slice resolution",
+   "full_label": ""
   },
   {
    "name": "retract_before_travel",
@@ -3398,7 +3898,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Minimum travel after retraction",
+   "full_label": ""
   },
   {
    "name": "retract_before_wipe",
@@ -3411,7 +3913,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Retract amount before wipe",
+   "full_label": ""
   },
   {
    "name": "retract_layer_change",
@@ -3424,7 +3928,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Retract on layer change",
+   "full_label": ""
   },
   {
    "name": "retract_length",
@@ -3437,7 +3943,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Retraction length",
+   "full_label": "Retraction Length"
   },
   {
    "name": "retract_length_toolchange",
@@ -3450,7 +3958,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Length",
+   "full_label": "Retraction Length (Toolchange)"
   },
   {
    "name": "retract_lift",
@@ -3463,7 +3973,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Lift height",
+   "full_label": ""
   },
   {
    "name": "retract_lift_above",
@@ -3476,7 +3988,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Only lift Above Z",
+   "full_label": "Only lift Z above"
   },
   {
    "name": "retract_lift_below",
@@ -3489,7 +4003,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Only lift Below Z",
+   "full_label": "Only lift Z below"
   },
   {
    "name": "retract_restart_extra",
@@ -3502,7 +4018,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Deretraction extra length",
+   "full_label": ""
   },
   {
    "name": "retract_restart_extra_toolchange",
@@ -3515,7 +4033,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Extra length on restart",
+   "full_label": ""
   },
   {
    "name": "retract_speed",
@@ -3528,7 +4048,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Retraction Speed",
+   "full_label": "Retraction Speed"
   },
   {
    "name": "scarf_seam_entire_loop",
@@ -3541,7 +4063,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Scarf joint around entire perimeter",
+   "full_label": ""
   },
   {
    "name": "scarf_seam_length",
@@ -3554,7 +4078,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Scarf joint length",
+   "full_label": ""
   },
   {
    "name": "scarf_seam_max_segment_length",
@@ -3567,7 +4093,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Max scarf joint segment length",
+   "full_label": ""
   },
   {
    "name": "scarf_seam_on_inner_perimeters",
@@ -3580,7 +4108,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Scarf joint on inner perimeters",
+   "full_label": ""
   },
   {
    "name": "scarf_seam_only_on_smooth",
@@ -3593,7 +4123,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Scarf joint only on smooth perimeters",
+   "full_label": ""
   },
   {
    "name": "scarf_seam_placement",
@@ -3606,7 +4138,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Scarf joint placement",
+   "full_label": ""
   },
   {
    "name": "scarf_seam_start_height",
@@ -3619,7 +4153,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Scarf start height",
+   "full_label": ""
   },
   {
    "name": "seam_gap_distance",
@@ -3632,7 +4168,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Seam gap distance",
+   "full_label": ""
   },
   {
    "name": "seam_position",
@@ -3645,7 +4183,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Seam position",
+   "full_label": ""
   },
   {
    "name": "silent_mode",
@@ -3658,7 +4198,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Supports stealth mode",
+   "full_label": ""
   },
   {
    "name": "single_extruder_multi_material",
@@ -3671,7 +4213,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Single Extruder Multi Material",
+   "full_label": ""
   },
   {
    "name": "single_extruder_multi_material_priming",
@@ -3684,7 +4228,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Prime all printing extruders",
+   "full_label": ""
   },
   {
    "name": "skirt_distance",
@@ -3697,7 +4243,9 @@
    "location": "Print",
    "category": "Print_BedAdhesion",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Distance from brim/object",
+   "full_label": ""
   },
   {
    "name": "skirt_height",
@@ -3710,7 +4258,9 @@
    "location": "Print",
    "category": "Print_BedAdhesion",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Skirt height",
+   "full_label": ""
   },
   {
    "name": "skirt_loops",
@@ -3723,7 +4273,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "skirts",
@@ -3736,7 +4288,9 @@
    "location": "Print",
    "category": "Print_BedAdhesion",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Loops (minimum)",
+   "full_label": "Skirt Loops"
   },
   {
    "name": "slice_closing_radius",
@@ -3749,7 +4303,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigCommon.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Slice gap closing radius",
+   "full_label": ""
   },
   {
    "name": "slicing_mode",
@@ -3762,7 +4318,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigCommon.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Slicing Mode",
+   "full_label": ""
   },
   {
    "name": "slow_down_layer_time",
@@ -3775,7 +4333,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "slow_down_min_speed",
@@ -3788,7 +4348,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "slowdown_below_layer_time",
@@ -3801,7 +4363,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Slow down if layer print time is below",
+   "full_label": ""
   },
   {
    "name": "small_perimeter_speed",
@@ -3814,7 +4378,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Small perimeters",
+   "full_label": ""
   },
   {
    "name": "solid_infill_acceleration",
@@ -3827,7 +4393,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Solid infill",
+   "full_label": ""
   },
   {
    "name": "solid_infill_below_area",
@@ -3840,7 +4408,9 @@
    "location": "Print",
    "category": "Print_Infill",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Solid infill threshold area",
+   "full_label": ""
   },
   {
    "name": "solid_infill_every_layers",
@@ -3853,7 +4423,9 @@
    "location": "Print",
    "category": "Print_Infill",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Solid infill every",
+   "full_label": ""
   },
   {
    "name": "solid_infill_extruder",
@@ -3866,7 +4438,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Solid infill extruder",
+   "full_label": ""
   },
   {
    "name": "solid_infill_extrusion_width",
@@ -3879,7 +4453,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Solid infill",
+   "full_label": ""
   },
   {
    "name": "solid_infill_speed",
@@ -3892,7 +4468,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Solid infill",
+   "full_label": ""
   },
   {
    "name": "spiral_vase",
@@ -3905,7 +4483,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Spiral vase",
+   "full_label": ""
   },
   {
    "name": "staggered_inner_seams",
@@ -3918,7 +4498,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Staggered inner seams",
+   "full_label": ""
   },
   {
    "name": "standby_temperature_delta",
@@ -3931,7 +4513,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Temperature variation",
+   "full_label": ""
   },
   {
    "name": "start_filament_gcode",
@@ -3944,7 +4528,9 @@
    "location": "Filament",
    "category": "Filament_CustomGCode",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Start G-code",
+   "full_label": ""
   },
   {
    "name": "start_gcode",
@@ -3957,7 +4543,9 @@
    "location": "Printer",
    "category": "Printer_CustomGCode",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Start G-code",
+   "full_label": ""
   },
   {
    "name": "stuck_filament_detection",
@@ -3970,7 +4558,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Supports stuck filament monitoring configuration",
+   "full_label": ""
   },
   {
    "name": "support_interface_speed",
@@ -3983,7 +4573,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "support_material",
@@ -3996,7 +4588,9 @@
    "location": "Engine",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "support_material_angle",
@@ -4009,7 +4603,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Pattern angle",
+   "full_label": ""
   },
   {
    "name": "support_material_bottom_contact_distance",
@@ -4022,7 +4618,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Bottom contact Z distance",
+   "full_label": ""
   },
   {
    "name": "support_material_bottom_interface_layers",
@@ -4035,7 +4633,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Bottom interface layers",
+   "full_label": ""
   },
   {
    "name": "support_material_buildplate_only",
@@ -4048,7 +4648,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Support on build plate only",
+   "full_label": ""
   },
   {
    "name": "support_material_closing_radius",
@@ -4061,7 +4663,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Closing radius",
+   "full_label": ""
   },
   {
    "name": "support_material_contact_distance",
@@ -4074,7 +4678,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Top contact Z distance",
+   "full_label": ""
   },
   {
    "name": "support_material_enforce_layers",
@@ -4087,7 +4693,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Enforce support for the first",
+   "full_label": "Enforce support for the first n layers"
   },
   {
    "name": "support_material_extruder",
@@ -4100,7 +4708,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Support material/raft/skirt extruder",
+   "full_label": ""
   },
   {
    "name": "support_material_extrusion_width",
@@ -4113,7 +4723,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Support material",
+   "full_label": ""
   },
   {
    "name": "support_material_first_layer_density",
@@ -4126,7 +4738,9 @@
    "location": "Print",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "support_material_first_layer_expansion",
@@ -4139,7 +4753,9 @@
    "location": "Print",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "support_material_interface_contact_loops",
@@ -4152,7 +4768,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Interface loops",
+   "full_label": ""
   },
   {
    "name": "support_material_interface_extruder",
@@ -4165,7 +4783,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Support material/raft interface extruder",
+   "full_label": ""
   },
   {
    "name": "support_material_interface_fan_speed",
@@ -4178,7 +4798,9 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "support_material_interface_layers",
@@ -4191,7 +4813,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Top interface layers",
+   "full_label": ""
   },
   {
    "name": "support_material_interface_pattern",
@@ -4204,7 +4828,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Interface pattern",
+   "full_label": ""
   },
   {
    "name": "support_material_interface_spacing",
@@ -4217,7 +4843,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Interface pattern spacing",
+   "full_label": ""
   },
   {
    "name": "support_material_interface_speed",
@@ -4230,7 +4858,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Support material interface",
+   "full_label": ""
   },
   {
    "name": "support_material_pattern",
@@ -4243,7 +4873,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Pattern",
+   "full_label": ""
   },
   {
    "name": "support_material_spacing",
@@ -4256,7 +4888,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Pattern spacing",
+   "full_label": ""
   },
   {
    "name": "support_material_speed",
@@ -4269,7 +4903,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Support material",
+   "full_label": ""
   },
   {
    "name": "support_material_style",
@@ -4282,7 +4918,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Style",
+   "full_label": ""
   },
   {
    "name": "support_material_synchronize_layers",
@@ -4295,7 +4933,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Synchronize with object layers",
+   "full_label": ""
   },
   {
    "name": "support_material_threshold",
@@ -4308,7 +4948,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Overhang threshold",
+   "full_label": ""
   },
   {
    "name": "support_material_with_sheath",
@@ -4321,7 +4963,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "With sheath around the support",
+   "full_label": ""
   },
   {
    "name": "support_material_xy_spacing",
@@ -4334,7 +4978,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "XY separation between an object and its support",
+   "full_label": ""
   },
   {
    "name": "support_on_build_plate_only",
@@ -4347,7 +4993,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "support_speed",
@@ -4360,7 +5008,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "support_style",
@@ -4373,7 +5023,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "support_threshold_angle",
@@ -4386,7 +5038,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": true
+   "per_object": true,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "support_tree_angle",
@@ -4399,7 +5053,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Maximum Branch Angle",
+   "full_label": ""
   },
   {
    "name": "support_tree_angle_slow",
@@ -4412,7 +5068,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Preferred Branch Angle",
+   "full_label": ""
   },
   {
    "name": "support_tree_branch_diameter",
@@ -4425,7 +5083,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Branch Diameter",
+   "full_label": ""
   },
   {
    "name": "support_tree_branch_diameter_angle",
@@ -4438,7 +5098,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Branch Diameter Angle",
+   "full_label": ""
   },
   {
    "name": "support_tree_branch_diameter_double_wall",
@@ -4451,7 +5113,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Branch Diameter with double walls",
+   "full_label": ""
   },
   {
    "name": "support_tree_branch_distance",
@@ -4464,7 +5128,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Branch Distance",
+   "full_label": ""
   },
   {
    "name": "support_tree_tip_diameter",
@@ -4477,7 +5143,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Tip Diameter",
+   "full_label": ""
   },
   {
    "name": "support_tree_top_rate",
@@ -4490,7 +5158,9 @@
    "location": "Print",
    "category": "Print_Supports",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Branch Density",
+   "full_label": ""
   },
   {
    "name": "temperature",
@@ -4503,7 +5173,9 @@
    "location": "Filament",
    "category": "Filament_MaterialTemperatures",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Nozzle other layers",
+   "full_label": "Nozzle temperature"
   },
   {
    "name": "template_custom_gcode",
@@ -4516,7 +5188,9 @@
    "location": "Printer",
    "category": "Printer_CustomGCode",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Custom G-code",
+   "full_label": ""
   },
   {
    "name": "thick_bridges",
@@ -4529,7 +5203,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Thick bridges",
+   "full_label": ""
   },
   {
    "name": "thin_walls",
@@ -4542,7 +5218,9 @@
    "location": "Print",
    "category": "Print_WallsPerimeters",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Detect thin walls",
+   "full_label": ""
   },
   {
    "name": "thumbnails",
@@ -4555,7 +5233,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigCommon.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "G-code thumbnails",
+   "full_label": ""
   },
   {
    "name": "thumbnails_format",
@@ -4568,7 +5248,9 @@
    "location": "Printer",
    "category": "Hidden",
    "source": "ConfigCommon.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Format of G-code thumbnails",
+   "full_label": ""
   },
   {
    "name": "toolchange_gcode",
@@ -4581,7 +5263,9 @@
    "location": "Printer",
    "category": "Printer_CustomGCode",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Tool change G-code",
+   "full_label": ""
   },
   {
    "name": "toolchange_ordering",
@@ -4594,7 +5278,9 @@
    "location": "Engine",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "top_fill_pattern",
@@ -4607,7 +5293,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Top fill pattern",
+   "full_label": ""
   },
   {
    "name": "top_infill_extrusion_width",
@@ -4620,7 +5308,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Top solid infill",
+   "full_label": ""
   },
   {
    "name": "top_one_perimeter_type",
@@ -4633,7 +5323,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Single perimeter on top surfaces",
+   "full_label": ""
   },
   {
    "name": "top_solid_infill_acceleration",
@@ -4646,7 +5338,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Top solid infill",
+   "full_label": ""
   },
   {
    "name": "top_solid_infill_speed",
@@ -4659,7 +5353,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Top solid infill",
+   "full_label": ""
   },
   {
    "name": "top_solid_layers",
@@ -4672,7 +5368,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Top solid layers",
+   "full_label": ""
   },
   {
    "name": "top_solid_min_thickness",
@@ -4685,7 +5383,9 @@
    "location": "Print",
    "category": "Print_LayersSurfaces",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Minimum top shell thickness",
+   "full_label": ""
   },
   {
    "name": "travel_acceleration",
@@ -4698,7 +5398,9 @@
    "location": "Print",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Travel",
+   "full_label": ""
   },
   {
    "name": "travel_lift_before_obstacle",
@@ -4711,7 +5413,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Steeper ramp before obstacles",
+   "full_label": ""
   },
   {
    "name": "travel_max_lift",
@@ -4724,7 +5428,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Maximum ramping lift",
+   "full_label": ""
   },
   {
    "name": "travel_ramping_lift",
@@ -4737,7 +5443,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Use ramping lift",
+   "full_label": ""
   },
   {
    "name": "travel_short_distance_acceleration",
@@ -4750,7 +5458,9 @@
    "location": "Engine",
    "category": "Uncategorised",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "travel_slope",
@@ -4763,7 +5473,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Ramping slope angle",
+   "full_label": ""
   },
   {
    "name": "travel_speed",
@@ -4776,7 +5488,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Travel",
+   "full_label": ""
   },
   {
    "name": "travel_speed_z",
@@ -4789,7 +5503,9 @@
    "location": "Print",
    "category": "Print_Speed",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Z travel",
+   "full_label": ""
   },
   {
    "name": "use_firmware_retraction",
@@ -4802,7 +5518,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Use firmware retraction",
+   "full_label": ""
   },
   {
    "name": "use_relative_e_distances",
@@ -4815,7 +5533,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Use relative E distances",
+   "full_label": ""
   },
   {
    "name": "use_volumetric_e",
@@ -4828,7 +5548,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Use volumetric E",
+   "full_label": ""
   },
   {
    "name": "variable_layer_height",
@@ -4841,7 +5563,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Enable variable layer height feature",
+   "full_label": ""
   },
   {
    "name": "wall_distribution_count",
@@ -4854,7 +5578,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Perimeter distribution count",
+   "full_label": ""
   },
   {
    "name": "wall_transition_angle",
@@ -4867,7 +5593,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "Perimeter transitioning threshold angle",
+   "full_label": ""
   },
   {
    "name": "wall_transition_filter_deviation",
@@ -4880,7 +5608,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Perimeter transitioning filter margin",
+   "full_label": ""
   },
   {
    "name": "wall_transition_length",
@@ -4893,7 +5623,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Perimeter transition length",
+   "full_label": ""
   },
   {
    "name": "wipe",
@@ -4906,7 +5638,9 @@
    "location": "Print",
    "category": "Print_ExtrusionRetraction",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Wipe while retracting",
+   "full_label": ""
   },
   {
    "name": "wipe_distance",
@@ -4919,7 +5653,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "wipe_into_infill",
@@ -4932,7 +5668,9 @@
    "location": "Volume",
    "category": "Volume_WipeOptions",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Wipe into this object's infill",
+   "full_label": ""
   },
   {
    "name": "wipe_into_objects",
@@ -4945,7 +5683,9 @@
    "location": "Object",
    "category": "Volume_WipeOptions",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Wipe into this object",
+   "full_label": ""
   },
   {
    "name": "wipe_tower",
@@ -4958,7 +5698,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Enable",
+   "full_label": ""
   },
   {
    "name": "wipe_tower_acceleration",
@@ -4971,7 +5713,9 @@
    "location": "Print",
    "category": "Print_MotionDynamics",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Wipe tower",
+   "full_label": ""
   },
   {
    "name": "wipe_tower_bridging",
@@ -4984,7 +5728,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Maximal bridging distance",
+   "full_label": ""
   },
   {
    "name": "wipe_tower_brim_width",
@@ -4997,7 +5743,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Wipe tower brim width",
+   "full_label": ""
   },
   {
    "name": "wipe_tower_cone_angle",
@@ -5010,7 +5758,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Stabilization cone apex angle",
+   "full_label": ""
   },
   {
    "name": "wipe_tower_extra_flow",
@@ -5023,7 +5773,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Extra flow for purging",
+   "full_label": ""
   },
   {
    "name": "wipe_tower_extra_spacing",
@@ -5036,7 +5788,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Wipe tower purge lines spacing",
+   "full_label": ""
   },
   {
    "name": "wipe_tower_extruder",
@@ -5049,7 +5803,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Wipe tower extruder",
+   "full_label": ""
   },
   {
    "name": "wipe_tower_no_sparse_layers",
@@ -5062,7 +5818,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "No sparse layers (EXPERIMENTAL)",
+   "full_label": ""
   },
   {
    "name": "wipe_tower_width",
@@ -5075,7 +5833,9 @@
    "location": "Print",
    "category": "Print_MultiMaterial",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Width",
+   "full_label": ""
   },
   {
    "name": "wiping_volumes_matrix",
@@ -5088,7 +5848,9 @@
    "location": "Project",
    "category": "Hidden",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Purging volumes - matrix",
+   "full_label": ""
   },
   {
    "name": "wiping_volumes_use_custom_matrix",
@@ -5101,7 +5863,9 @@
    "location": "Project",
    "category": "Hidden",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "xy_size_compensation",
@@ -5114,7 +5878,9 @@
    "location": "Print",
    "category": "Print_PrecisionSlicing",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": true
+   "per_object": true,
+   "label": "XY Size Compensation",
+   "full_label": ""
   },
   {
    "name": "z_hop",
@@ -5127,7 +5893,9 @@
    "location": "Engine",
    "category": "Engine only",
    "source": "crates/config/src/parse.rs",
-   "per_object": false
+   "per_object": false,
+   "label": "",
+   "full_label": ""
   },
   {
    "name": "z_offset",
@@ -5140,7 +5908,9 @@
    "location": "Printer",
    "category": "Printer_General",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false
+   "per_object": false,
+   "label": "Z offset",
+   "full_label": ""
   }
  ]
 }

@@ -213,6 +213,12 @@ def modern_definitions(text: str, source: str) -> OrderedDict:
         default = first_arg(block, "init_with") or first_arg(block, "SET_DEFAULT")
         enums = re.findall(r'int\([A-Za-z_:\w]+\)\s*,\s*"([a-z0-9_]+)"', block)
         unit = re.search(r'def->sidetext = L\("([^"]+)"\)', block)
+        # The reference publishes two titles per setting: `label` is what a panel draws
+        # when the section heading carries the context (`Max` under `Layer height`),
+        # `full_label` is the unambiguous one. They are the reference's own strings, read
+        # from the same definition block as everything else here (docs/HFW-REQUESTS.md HR-1).
+        label = re.search(r'def->label = L\("([^"]*)"\)', block)
+        full_label = re.search(r'def->full_label = L\("([^"]*)"\)', block)
         if not unit:
             unit = re.search(r'def->units = \{L\("([^"]+)"\)', block)
         entries[name] = {
@@ -222,6 +228,8 @@ def modern_definitions(text: str, source: str) -> OrderedDict:
             "default": clean_default(default) if default else "",
             "enums": enums,
             "unit": unit.group(1) if unit else "",
+            "label": label.group(1) if label else "",
+            "full_label": full_label.group(1) if full_label else "",
             "source": source,
         }
     return entries
