@@ -439,6 +439,55 @@ and two would need the gap pass to lay two lanes. libslic3r's Arachne re-spaces 
 measured thickness, which needs the width-driven bead count the skeleton crate is being built for
 (`docs/WALLS-SKELETON.md`, phase 4).
 
+## Internal bridges: the rule, and why the obvious implementation is wrong
+
+**Started 2026-12-06, reverted the same hour, and the reasons are worth more than the code would
+have been.** The cube's −1.7 % against the reference is mostly one layer, and `docs/PARITY-BACKLOG.md`
+already names it: *"detect a bridge whose support is infill rather than air, and give it the bridging
+flow and direction; the external bridge path exists"*. The measured gap, from the layer table in
+`docs/ORACLE.md`:
+
+| z = 19.20 of a 20 mm cube | this engine | reference |
+| --- | --- | --- |
+| class | `Top surface` | **`Bridge infill`** |
+| path | 842.0 mm | 711.9 mm |
+| plastic | 64.49 mm³ | **91.43 mm³** |
+
+so the reference prints that layer **wider apart and 41 % heavier**, not merely with a different
+label.
+
+**What was tried.** `MaskCache::sparse_below_bits` plus a post-pass that re-tagged `Kind::Solid`
+lines whose midpoint lies over sparse fill as `Kind::Bridge`, mirroring `mark_top_skin`. Two
+versions of the mask, both wrong, and both caught by the crate's own tests within a minute:
+
+1. `bits(k-1) & !solid_bits(k-1)` — six tests failed. `solid_bits` is the *window* classification
+   and knows nothing about the layers this engine prints solid for their own reasons: under the
+   area threshold, or on a `solid_every` band. A forced-solid layer read as sparse and the layer
+   above it was turned into a bridge for no reason (`a_layer_below_the_area_threshold_is_filled_solid`
+   is the test that says so).
+2. `sparse_own_bits(k-1, …)` — still six. It is the classification the *fill* uses, but it is
+   still not the question being asked.
+
+**Why it needs a design, not a helper.** A solid cell can be solid for three unrelated reasons, and
+only one of them is a bridge:
+
+- it is **bottom skin**, resting on the layer under the part — not a bridge;
+- it is an **interior top-skin layer**, resting on solid skin below — not a bridge;
+- it is the **first solid layer of a solid region whose support below is sparse** — that one is.
+
+The mask has no way to tell the third from the others, and both failed attempts are exactly that
+confusion. The rule needs the solid *region* to be classified as a region — its first layer against
+its support — which belongs where the solid region is planned, not in a per-cell mask after the
+fact. That is a change in the planning loop with the bridge geometry attached to it, and doing it at
+the end of a long session would have been the fifth guess of the day.
+
+**The target for whoever takes it**, in the reference's own numbers: 711.9 mm of path at ~0.64 mm
+width and ~0.56 mm spacing over the 400 mm² layer, 91.43 mm³, against this engine's 842 mm at 0.4
+and 64.49 mm³. HFW's bridge machinery (`BridgeParams`, `Kind::Bridge`, the external-bridge path at
+`crates/infill/src/lib.rs`) already prints wider, sparser beads; it needs to be pointed at this case
+and the width/spacing checked against the reference rather than invented.
+
+Closing it is worth the cube's −1.7 % → about −0.5 %.
 ## The torus's +3.4 % is one extra wall loop per side in six bottom layers
 
 **Found 2026-12-06** with `scripts/oracle.py --layers`, which is the tool this needed: the total
@@ -846,38 +895,5 @@ measured, reverted; the engine is byte-identical.
 | PrusaSlicer, its own default | 42.76 mm (unchanged) |
 
 So with anchoring equalised this engine is **−2.7 %**, and the earlier +7.6 % "excess" on the bar
-was its anchor against a reference that was not anchoring. Note the reference's own flag changed
-nothing: with `--perimeters 0` there is no wall to anchor into, so PrusaSlicer's 42.76 is already
-an un-anchored number.
 
-**What this means for the oracle.** `scripts/oracle.py`'s held-equal settings do not name
-`infill_anchor`, `infill_anchor_max` or the skin inset, and the two slicers' defaults for them are
-not comparable — this engine anchors every infill line into the perimeter, the reference anchors
-into the print that is already there. **Three of this session's comparisons were invalid for the
-same class of reason** (a profile skirt against `--skirts 0`, an anchor against no anchor, and the
-Benchy against PrusaSlicer's own defaults), and each time the apparent defect shrank or vanished
-once the settings were actually equal.
-
-**And it is the whole of the torus — but as a behavioural difference, not a settings mismatch.**
-A follow-up measurement corrected the first reading. `fixtures/torus.stl`, 3 walls, 15 %, the shell
-rule held at `partial` on both sides (the semantics this engine implements):
-
-| | filament |
-| --- | --- |
-| HFW, `infill_anchor` at the default | 939.5 mm |
-| HFW, `infill_anchor = 0` | **789.7 mm** |
-| PrusaSlicer, `--infill-anchor 0` | **858.95 mm** |
-| PrusaSlicer, its own default | 858.95 mm (unchanged) |
-
-The reference's header for the first row says `infill_anchor = 600%`, `infill_anchor_max = 50`
-— **the same defaults this engine carries**. So the *settings are equal*, and the behaviour is not:
-
-| torus, `ensure_vertical_shell_thickness = partial` on both | filament | anchor costs |
-| --- | --- | --- |
-| HFW, anchor at 600 % / 50 mm | 939.5 mm | |
-| HFW, anchor 0 | 789.7 mm | **149.8 mm** |
-| PrusaSlicer, anchor at 600 % / 50 mm | 858.95 mm | |
-| PrusaSlicer, anchor 0 | 858.95 mm | **0 mm** |
-
-
-[Showing lines 1-849 of 883 (50.0KB limit). Use offset=850 to continue.]
+[Showing lines 1-848 of 883 (50.0KB limit). Use offset=849 to continue.]
