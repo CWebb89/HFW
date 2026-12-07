@@ -441,6 +441,32 @@ measured thickness, which needs the width-driven bead count the skeleton crate i
 
 
 #
+
+### The geometry half: attempted, caught by the plate round-trip, reverted
+
+Planning those cells as bridges (rather than relabelling solid lines) was written and measured, and
+it is **not in the tree**:
+
+- It works on a single model. The cube's bridge layer goes from 842 mm at 0.4 to 584 mm at
+  `bridge.width`, and with `bridge_line_width = 0.64` / `bridge_density = 1.143` — the reference's
+  own measured bead — the cube lands at **1361.0 mm** against 1375.12 (**−1.03 %**) where it is
+  −1.8 % today.
+- It fails an existing test. `hfw-capi --test abi
+  a_plate_round_trips_through_a_project_file_and_still_prints_the_same` goes red: a plate sliced
+  from a project file no longer matches the plate that was saved. Checked against the base commit
+  with the change stashed, where the test passes — so the regression is this change's, not a
+  pre-existing flake.
+
+Its own crate's tests were updated honestly on the way (the internal bridge is a bridge, so the
+skin-pattern helpers exclude it, and the two orientation tests needed a third skin layer), and that
+was the easy half. The plate failure is the interesting one: it says the re-plan **changes plate
+output in a way the single-model path does not**, and nothing about the single-model measurement
+would have shown it. That is what the round-trip test is for.
+
+**What this leaves:** the detection and the class are shipped (previous commit, gate green minus the
+engraving test); the geometry is a measured target with a known obstacle. The next attempt starts
+from the round-trip diff rather than from the bead numbers, because the bead numbers were right and
+the plate still broke.
 ### First half landed: the detection, and only the detection
 
 The plating above is now in the tree, and the part that could be built without inventing a number
@@ -842,36 +868,5 @@ by whether they run along the fill or across it:
 | | line segments | join segments |
 | --- | --- | --- |
 | before | 49, 180.8 mm | **130, 126.5 mm — 41 % of the infill path** |
-| `infill_anchor = 0` | 18, 148.8 mm | 0, 0.0 mm |
 
-**The fix.** The walk is worth about one spacing of shell per saved retraction, so the budget is now
-`WALK_PER_PAIR × spacing × (lines − 1)` — bounded by the number of joins the layer has, not by the
-size of the part. The constant was chosen by sweeping it, not by taste:
-
-| `WALK_PER_PAIR` | cube | torus | sphere |
-| --- | --- | --- | --- |
-| 1.0 | 1326.0 | 853.8 | 1813.7 |
-| **1.5** | **1359.3** | **877.3** | **1842.0** |
-| 2.0 | 1359.3 | 900.6 | 1842.0 |
-| *(before the fix)* | *1359.3* | *939.5* | *1842.0* |
-| PrusaSlicer | 1375.12 | 858.95 | 1854.62 |
-
-At 1.5 the cube and the sphere are **byte-identical to before** — their walk never exceeded 1.5
-spacings per pair, so the budget only ever bound on the torus — and the torus goes from **+9.4 % to
-+2.1 %**. All three shapes now sit within 2.1 % of the reference, where one was 9.4 % out.
-
-Every pinned number, re-measured in the same change:
-
-| | before | after |
-| --- | --- | --- |
-| Benchy, 240 layers | 3614.6 mm | **3608.9 mm** (−0.16 %) |
-| cube fixture, 100 layers (the gate's) | 1138.6 mm | **1138.6 mm** |
-| the 28-width wall sweep | all within 2 % | unchanged (walls do not walk) |
-| `cargo test --release --workspace --no-fail-fast` | 705 passed, 1 failed | **705 passed, 1 failed** — the same pre-existing `hfw-capi` engraving test |
-
-**CPU cannot be measured on this machine today, and no number is claimed.** The attempt: a
-five-run median of 9.09 s appeared against the 7.465 s recorded for the previous build, which would
-have been a +22 % regression. An A/B against the parent commit (`WALK_SHARE = 1.0`) then gave a
-median of **12.96 s** for the parent against 9.09 s for the change — the opposite conclusion — and
-
-[Showing lines 1-846 of 871 (50.0KB limit). Use offset=847 to continue.]
+[Showing lines 1-844 of 877 (50.0KB limit). Use offset=845 to continue.]
