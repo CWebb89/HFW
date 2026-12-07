@@ -345,6 +345,13 @@ impl Options {
         }
         if let Some(n) = self.walls {
             self.settings.wall.walls = n;
+            // The G-code header prints the config's value, and the config was read from the
+            // profile before this ran: without the write-through a run with `--walls 3` laid
+            // three loops and announced two, which is how a whole Benchy comparison was nearly
+            // read as "the oracle is using the wrong wall count".
+            if let Some(config) = self.profile_config.as_mut() {
+                config.walls = n;
+            }
         }
         if let Some(n) = self.brim {
             self.settings.brim_loops = n;

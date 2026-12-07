@@ -127,6 +127,38 @@ Two further holes were closed with it, both of which had been hiding this:
   measured again. Before, a kept directory held only hfw and Prusa, and the Orca column could not be
   re-derived from a run that had produced it.
 
+### The integration row: a real part, 2026-12-07
+
+Every other fixture is a primitive chosen to isolate one rule, and a panel of primitives can be tidy
+while a real part is not. The Benchy is the check on that, and it is optional in the gate because the
+model is the owner's rather than this repository's (the gate prints `skipped the Benchy` when it is
+absent, never silence):
+
+`python3 scripts/oracle.py ~/downloads/3DBenchy.stl --markdown`, mm3, 3 walls, 15 %:
+
+| feature | hfw | Orca | Prusa | hfw vs mean |
+| --- | ---: | ---: | ---: | ---: |
+| wall | 5535.2 | 5651.5 | 6434.3 | -8.4 % |
+| skin | 2823.4 | 2331.5 | 2978.5 | +6.3 % |
+| sparse | 1105.8 | 1224.3 | 1173.1 | -7.8 % |
+| thin | 499.9 | 565.0 | 0.0 | +76.9 % |
+| **total** | 10028.7 | 9913.7 | 10585.9 | **-2.2 %** |
+
+`PASS` at -2.2 % against a **6.3 % reference spread**, and the shape of it is the useful part:
+
+- **The walls carry a 13.8 % disagreement between the two references** (Prusa 6434.3 against Orca
+  5651.5). This engine is 2.1 % below Orca and 14 % below Prusa. On the primitives the walls agreed
+  to 0.5 % on every shape, which is exactly the difference a real part makes visible - stepped-over
+  layers and a cabin, not a cube.
+- **`extra_perimeters` is not the cause.** PrusaSlicer 2.9 states `extra_perimeters = 1` in its own
+  G-code while HELD_EQUAL forces this engine to 0, so the key is now written into an ini and passed
+  to PrusaSlicer with `--load` as well - and its wall volume does not move a millimetre on this
+  model with the key off (6434.3 either way, confirmed by re-reading `; extra_perimeters = 0` in
+  the file). That asymmetry is worth holding equal anyway; it simply is not the explanation.
+- **`thin` reads +76.9 %** because PrusaSlicer reports none of it: its gap fill is classed as
+  perimeter, which is why its wall figure is high and its thin figure is zero. A class comparison
+  across implementations is a policy comparison, which is why only the total is gated.
+
 ### Scenarios a per-fixture total cannot reach: a plate, supports, a seam
 
 **2026-12-07.** Three scenarios that one STL at a time cannot express are now measured, and two of

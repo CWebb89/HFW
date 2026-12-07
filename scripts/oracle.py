@@ -464,8 +464,17 @@ def slice_prusa(args, models, work, log):
     with this engine slicing the same plate, it is an additivity test as well.
     """
 
+    # HELD_EQUAL applied to this engine only is not held equal: PrusaSlicer 2.9 ships
+    # extra_perimeters = 1 and the oracle forces the engine to 0, so on a model with
+    # stepped-over layers the reference prints an extra loop and the comparison reads as a
+    # wall deficit. --load with an ini is how a key with no boolean switch is set.
+    held = os.path.join(work, "prusa-held.ini")
+    with open(held, "w") as ini:
+        for key, value in HELD_EQUAL.items():
+            ini.write(f"{key} = {value}\n")
+
     def one(part, out):
-        cmd = [args.prusa, "--export-gcode", "--output", out,
+        cmd = [args.prusa, "--export-gcode", "--output", out, "--load", held,
                "--layer-height", str(args.layer_height),
                "--first-layer-height", str(args.layer_height),
                "--fill-density", f"{args.density * 100:g}%",

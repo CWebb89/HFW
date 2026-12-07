@@ -2141,6 +2141,20 @@ if command -q prusa-slicer; and command -q orca-slicer
     # so the number of two-way shapes in the gate is visible in its output.
     set -l one_ref (printf '%s\n' $report | grep -c 'one reference')
     printf '  %d of 11 fixtures are one-way (a reference refused the shape)\n' $one_ref
+    # The integration number: a real part with overhangs, holes, a cabin and a deck. Every
+    # other row is a primitive chosen to isolate one rule, and a panel of primitives can be
+    # tidy while a real part is not. Optional, because the model is the owner's and not in
+    # this repository; the gate says so rather than skipping silently.
+    set -l benchy ~/downloads/3DBenchy.stl
+    if test -f $benchy
+        set benchy_report (python3 scripts/oracle.py $benchy)
+        printf '%s\n' $benchy_report | grep -E '===|PASS|FAIL'
+        if printf '%s\n' $benchy_report | grep -q 'FAIL:'
+            fail 'the Benchy falls outside the oracle tolerance'
+        end
+    else
+        printf '  skipped the Benchy: %s is not on this machine.\n' $benchy
+    end
     # Two scenarios a per-fixture total cannot reach: several objects on one bed, and the
     # same shape with supports on. The plate also tests additivity - an engine whose objects
     # change when they share a bed is the bug fixed in DECISION-25 - and a support volume
