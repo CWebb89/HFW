@@ -847,3 +847,79 @@ round-trip, which turned out to be `bridge_density` reaching the live plate and 
 (DECISION-20); with that fixed the round-trip passes and the layer prints as one bridge. The
 width/spacing target above is still open: this prints the bridge bead at the profile's
 `bridge_line_width`/`bridge_density`, 0.40 mm at 0.381 mm spacing, not the reference's ~0.64/0.56.
+
+## The sphere's skin is one bead the reference lays and this engine does not, and no constant decides it
+
+**Started 2026-12-07.** The residual is now attributed to the layer and its shape is measured; the rule is
+bounded to two candidate constructions and neither is a constant.
+
+### Where the -1.3 % actually is
+
+`scripts/oracle.py fixtures/sphere.stl --layers`, this machine, r = 15 sphere, 150 layers:
+
+| feature | hfw mm3 | reference mm3 | delta |
+| --- | ---: | ---: | ---: |
+| wall | 2249.8 | 2277.5 | -1.2 % |
+| **skin** | 788.2 | 855.0 | **-7.8 %** |
+| sparse | 1884.8 | 1857.8 | +1.5 % |
+| total | 4923.2 | 4990.3 | -1.3 % |
+
+Skin is the whole deficit; wall and sparse cancel to within half a millimetre of it. Six layers carry 35
+of the 67 mm3: **z = 9.0, 9.2, 9.6 and 19.4, 19.8, 20.0**, each 5.5-6.7 mm3 short, and on every one of them
+this engine lays **0.00 mm3 of skin** while the reference lays one ring.
+
+### What the reference's ring is
+
+Read from its own G-code (`;TYPE:Solid infill` segments, distances to the `External perimeter`):
+
+| z | skin inside the wall | sparse fill starts at |
+| --- | --- | --- |
+| 9.60 | one bead ring, 0.22-1.03 mm, median 0.97 | 1.35 mm |
+| 10.40, no skin | - | 0.99 mm |
+
+So the ring sits at the **innermost perimeter's inner edge**, is **one bead wide** and is 5.45 mm3 of
+plastic - 27.2 mm2 over an 88.6 mm circumference, not a multiple of beads and not a full skin layer. Over
+the whole equator band the reference never lays more than one bead of it.
+
+### Why no constant can decide it
+
+`HFW_BAND_PROBE` reported this engine's own quantity `x = n*lh*slope/w` per body per side (removed after
+the measurement; these are the numbers it printed), joined against the reference's decision by nearest z:
+
+| z | x up (n=5) | x down (n=4) | reference skin | this engine |
+| --- | ---: | ---: | ---: | ---: |
+| 8.90 | 0.990 | 0.894 | 5.77 | 6.79 |
+| 9.10 | 0.971 | 0.917 | 5.62 | **0.00** |
+| 9.50 | 0.880 | 0.818 | 5.41 | **0.00** |
+| 9.70 | 0.863 | 0.823 | 5.45 | **0.00** |
+| 9.90 | 0.807 | 0.785 | **0.00** | 0.00 |
+| 10.50 | 0.696 | 0.688 | 0.00 | 0.00 |
+| 18.90 | 0.760 | 0.485 | **0.00** | 0.00 |
+| 19.10 | 0.778 | 0.508 | 5.65 | **0.00** |
+| 19.90 | 0.926 | 0.618 | 5.96 | **0.00** |
+| 20.10 | 1.011 | 0.666 | 6.35 | 7.03 |
+
+- **On `max(up, down)` there is no threshold at all**: the reference fills at **0.778** (z = 19.1) and
+  leaves it empty at **0.807** (z = 9.9). A fill set and an empty set that overlap cannot be separated by
+  any constant.
+- **On the narrowing side only** (the side whose neighbour is smaller, the side the shell has to be carried
+  down from) the two windows are `(0.785, 0.823]` for n = 4 and `(0.760, 0.778]` for n = 5: **disjoint, by
+  0.7 %.** That is small enough to be the approximation error of a global `|dA| / perimeter` slope against
+  the reference's local construction, and too large to fit with a constant.
+
+Per-layer agreement is otherwise good: median layer -0.02 mm3, 39 of 150 layers within 1 %.
+
+### What it would take, stated so it is not re-litigated
+
+The reference is not thresholding an average. It compares the **contours after the perimeters**: the
+question it answers is whether this layer's innermost perimeter is backed by the same loop one layer up or
+down - which is exactly where its ring lands, 0.97 mm into a 1.2 mm wall. That comparison is local, it
+honours the mesh's facets, and it produces a band whose width is whatever the gap is, capped at a bead.
+
+**So the next attempt is the construction, not the cutoff**: per body and per side, compare
+`inset(body, start)` against `offset(neighbour, -start)` rather than their areas, and mark the shell that is
+unbacked. That is a different function and needs its own run; fitting 0.78 where 0.80 would also fit is the
+thing this project has twice refused to do.
+
+**Measured with**: `scripts/oracle.py fixtures/sphere.stl --layers --keep`, then the engine's
+`HFW_BAND_PROBE` against the kept `prusa.gcode`. Only this entry changed, so the gate is unaffected.
