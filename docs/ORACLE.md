@@ -51,6 +51,37 @@ wall or flow one.
 Neither is fixed here. What changed is that both now point at a layer and a class instead of at a
 total, which is the difference between an investigation and a guess.
 
+### The cube's −1.2 % is the internal-bridges gap, not a top surface, 2026-12-06
+
+Following the layer table above, the cube's top, both slicers, mm³ of plastic per layer:
+
+| z | HFW wall | HFW skin | Prusa wall | Prusa skin | what Prusa calls it |
+| --- | --- | --- | --- | --- | --- |
+| 18.80 | 16.11 | 0 | 16.17 | 0 | sparse |
+| **19.00** | 16.11 | **0** | 16.17 | **5.02** | a small `Solid infill` patch |
+| **19.20** | 16.11 | **64.49** | 16.17 | **91.43** | **`Bridge infill`, 711.9 mm** |
+| 19.40 | 16.11 | 64.49 | 16.17 | 64.77 | `Solid infill` |
+| 19.60 | 16.11 | 64.49 | 16.17 | 64.82 | `Solid infill` |
+| 19.80 | 16.11 | 64.49 | 16.17 | 64.77 | `Solid infill` |
+| 20.00 | 16.11 | 64.49 | 16.17 | 64.72 | `Top solid infill` |
+
+**HFW's top-surface placement is right.** It prints five solid layers, 19.2–20.0, and on the four
+ordinary ones it lays 64.49 mm³ against the reference's 64.72–64.82 — **within 0.5 %**. Walls are
+−0.4 % over the whole cube. Nothing about the top surface is misplaced.
+
+The whole deficit is one layer behaving differently. At z = 19.20 the first solid layer sits over
+15 % sparse infill, and PrusaSlicer prints it as a **bridge**: `;TYPE:Bridge infill`, 711.9 mm of
+path, 91.43 mm³ — **41 % more plastic than its own solid layers** over the same area, because
+bridging flow is heavier. HFW prints the same layer as an ordinary `Top surface`, 842.0 mm,
+64.49 mm³.
+
+That is `internal_bridges`, and `docs/PARITY-BACKLOG.md` already lists it in these words: *"detect a
+bridge whose support is infill rather than air, and give it the bridging flow and direction; the
+external bridge path exists"*. The two layers account for **32 of the cube's 38 mm³** (19.20: 26.94,
+19.00: 5.02). So the cube's −1.2 % is a named, ledgered feature gap and not a defect: it closes when
+internal bridges are implemented, and it should not be chased with a top-surface change.
+
+
 ## Settings held equal
 
 0.2 mm layers, 0.4 mm lines, 3 perimeters, 5 top and 4 bottom solid layers,
