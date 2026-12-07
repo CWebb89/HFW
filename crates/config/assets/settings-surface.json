@@ -50,22 +50,6 @@
    "note": "STL, 3MF and OBJ are read; AMF is not."
   },
   {
-   "id": "internal_bridges",
-   "title": "Internal bridges",
-   "state": "unbuilt",
-   "panel": "unavailable",
-   "cost": "detect a bridge whose support is infill rather than air, and give it the bridging flow and direction; the external bridge path exists",
-   "note": "OrcaSlicer's `internal_bridge_*` settings assume it."
-  },
-  {
-   "id": "tiled_distance_field",
-   "title": "Tiled distance field",
-   "state": "unbuilt",
-   "panel": "unavailable",
-   "cost": "tile the per-layer mask so a 200 mm plate at 0.05 mm stops being refused for memory (~450 MB today)",
-   "note": "A large thin plate at a fine layer height is refused rather than slowed."
-  },
-  {
    "id": "machine_placeholders",
    "title": "Vendor G-code placeholders",
    "state": "unbuilt",

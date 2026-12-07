@@ -556,9 +556,21 @@ fn the_settings_surface_arrives_as_one_json_document() {
     assert!(text.contains("\"counts\": {"));
     let named = text.matches("\"name\":").count();
     assert!(named > 300, "only {named} settings in the surface");
+    // The panel has to be able to tell a feature it cannot use from one it can. That used to
+    // be asserted as "at least eight unbuilt capabilities", which is a count of work left
+    // rather than a property of the document: building two of them turned this red for being
+    // *better*. What matters is that the capability section exists and that every state it
+    // uses is one a panel has words for.
+    let states = ["unbuilt", "blocked", "excluded"];
+    for state in states {
+        assert!(
+            text.contains(&format!("\"state\": \"{state}\"")),
+            "the panel cannot tell which features are unavailable: no '{state}' capability"
+        );
+    }
     assert!(
-        text.matches("\"state\": \"unbuilt\"").count() >= 8,
-        "the panel cannot tell which features are unavailable"
+        text.matches("\"state\": \"").count() >= states.len(),
+        "the capability section is missing or empty"
     );
     assert_eq!(
         text.matches("\"status\": \"applied\"").count()

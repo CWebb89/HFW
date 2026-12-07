@@ -119,25 +119,13 @@ BACKLOG = (
                 "the 3MF reader already here",
         "note": "STL, 3MF and OBJ are read; AMF is not.",
     },
-    {
-        "id": "internal_bridges",
-        "title": "Internal bridges",
-        "state": "unbuilt",
-        "panel": "unavailable",
-        "cost": "detect a bridge whose support is infill rather than air, and give it "
-                "the bridging flow and direction; the external bridge path exists",
-        "note": "OrcaSlicer's `internal_bridge_*` settings assume it.",
-    },
-    {
-        "id": "tiled_distance_field",
-        "title": "Tiled distance field",
-        "state": "unbuilt",
-        "panel": "unavailable",
-        "cost": "tile the per-layer mask so a 200 mm plate at 0.05 mm stops being "
-                "refused for memory (~450 MB today)",
-        "note": "A large thin plate at a fine layer height is refused rather than "
-                "slowed.",
-    },
+    # "internal_bridges" and "tiled_distance_field" were rows here until 2026-12-07,
+    # when both were measured rather than remembered. The internal bridge is a class this
+    # engine emits (Feature::InternalBridge, with a span rule that keeps a one-bead ring
+    # out of it), and a 340 mm plate at 0.05 mm plans at 150 ms a layer instead of being
+    # refused for memory - the only refusal at that size is the 2 mm bed margin, which is
+    # the placement check doing its job. A backlog that lists work already done is worse
+    # than no backlog: it is the list a session decides what to build next from.
     {
         "id": "machine_placeholders",
         "title": "Vendor G-code placeholders",
