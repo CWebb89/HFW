@@ -479,6 +479,37 @@ rule with a number attached instead of at "the torus is heavy".
 
 Closing it is worth **+3.4 % → ~0 %** on the torus, which would put every attributable shape in the
 panel inside 1 % of the reference.
+
+### Correction, same session: "one extra loop" is not what the data says
+
+The entry above says HFW prints a fourth loop per side. Checking it against the planner's own
+report and against the per-`;TYPE:` radii split does not support that, and the check found something
+unreconciled instead:
+
+- `hfw-cli fixtures/torus.stl --z 1.2 --svg` reports **"2 contours … 6 walls, 0 middle, … Wall loops
+  3"** — three loops per boundary, which is what the reference prints too.
+- The G-code at the same layer splits by `;TYPE:` and radius as: `Outer wall` 162.0 mm at radii
+  **9.4 and 14.5** (the two boundaries), `Inner wall` 474.5 mm at radii **9.8, 10.0, 10.2, 10.4,
+  10.6, 10.8** and **13.3, 13.7, 14.1**. The reference at the same layer: `External perimeter`
+  160.4 mm at 9.4 and 14.5, `Perimeter` 302.7 mm at **9.8, 10.2** and **13.8, 14.2**.
+
+So the spacing is the finding, and the count is not: on the hole side HFW's wall band is built from
+radii **0.2 mm apart**, the reference's from **0.4 mm apart**. Six thin loops and three thick ones
+cover the same 1.2 mm of wall, which is why the path is 1.36× but the *plastic* should be the same —
+and it is not, it is 1.33×, so each thin loop is depositing about as much per millimetre as a full
+bead would. That is the defect to chase, and it is a **flow-per-bead** question, not a loop-count
+one.
+
+**What is still unexplained, and is the next probe:** the planner says six loops and the G-code's
+radii say nine positions of wall material on a surface that is rotationally symmetric. Either loops
+are being **chained** into one path without a travel (the run lengths support this — 177.4 mm and
+141.5 mm are two-loop runs, and 177.4 + 141.5 + 92.5 + 83.6 + 67.1 + 63.4 = 625.6 mm over 6 runs),
+or the wall band is being laid twice. The measurement that settles it is the SVG of the layer, which
+the CLI already writes: 762 path elements, and the loop chaining is visible in it.
+
+**The numbers that are settled**, and they are enough to work from: the six layers, the +33 % plastic,
+the +36 % path, the 0.2 against 0.4 radial spacing, and that the reference is unchanged through the
+band while HFW doubles its excess there.
 ## `ensure_vertical_shell_thickness = enabled` — measured, rule recovered, fixed
 
 **Measured 2026-12-06. The last known gap on the panel, and the rule behind it is now known.**
@@ -844,50 +875,5 @@ Giving `Feature::Sparse` the corner treatment too was tried, built and measured:
 | torus | 939.5 | 911.3 | 858.95 |
 | sphere | 1842.0 | 1754.7 | 1854.62 |
 
-It improves the torus (+9.4 % → +6.1 %) and **breaks the cube and the sphere**, which were −1.2 %
-and −0.7 %. So the 12 % flow difference is real but it is *cancelled* on the shapes that were
-right, and the thing that varies is the **path length**:
 
-| sparse infill, in filament | HFW | PrusaSlicer | |
-| --- | --- | --- | --- |
-| cube (wide region) | 440.5 mm | 485.2 mm | **−9.2 %** |
-| torus (narrow region) | 275.3 | 213.0 | **+29.2 %** |
-
-With this engine laying the same class 12 % heavier per millimetre, those two numbers mean the
-**length** is −19 % on a wide region and **+15 %** on a narrow one. So the defect is the infill
-**spacing or anchoring rule**, in `crates/infill` — too few lines where the region is wide, too many
-where it is narrow — and the flow constant is a coincidence that hides on a cube. The experiment was
-reverted; the engine is unchanged.
-
-## A narrow curved region is infilled ~29 % heavier than 15 % asks
-
-**Measured 2026-12-06.** This is the torus's +9.4 % against libslic3r, and it is **not** walls.
-Same settings as the oracle, PrusaSlicer at `ensure_vertical_shell_thickness = partial` (the
-semantics this engine implements), filament by class over the whole model:
-
-| class | HFW | PrusaSlicer | |
-| --- | --- | --- | --- |
-| walls | 556.7 mm | 537.4 mm | +3.6 % |
-| solid | 98.4 | 108.5 | −9.3 % |
-| **sparse infill** | **275.3** | **213.0** | **+29.2 %** |
-| total | 939.5 | 859.0 | +9.4 % |
-
-The control is the cube, a **wide** region: sparse infill 440.5 against 485.2 (−9.2 %) and total
-−1.2 %. So the infill rule is right on a large region and wrong on one only a few spacings wide —
-the torus's infill band at z = 4 is 8.94 mm minus two 1.2 mm wall bands, **6.5 mm**, against a
-15 % rectilinear spacing of `0.4 / 0.15` = **2.67 mm**. That is 2.4 spacings, and this engine lays
-about 1.3× the lines it should there.
-
-Ruled out on the way, so they are not re-measured:
-
-- **Not the region.** `hfw-cli fixtures/torus.stl --z 4` reports `2 contours` and `Wall loops 3,
-  gap strands 0` — the hole is there and the walls are right.
-- **Not the wall clipping.** `--walls 0` gives sparse infill 14.65 mm on that layer against
-  10.22 with three walls, so the infill region *is* clipped by the walls.
-- **Not the density setting.** Both slicers read `--density 0.15` / `--fill-density 15%`.
-- **Not the pattern direction.** Both fill at 135° on that layer.
-
-**Next step, and it is a small one**: a synthetic fixture — a bar `6.5 × 40 mm`, no walls, 15 %
-rectilinear — sliced by both, one layer, and **count the infill lines**. HFW should lay
-
-[Showing lines 1-851 of 1057 (50.0KB limit). Use offset=852 to continue.]
+[Showing lines 1-846 of 893 (50.0KB limit). Use offset=847 to continue.]
