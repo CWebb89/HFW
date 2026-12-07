@@ -440,7 +440,36 @@ measured thickness, which needs the width-driven bead count the skeleton crate i
 (`docs/WALLS-SKELETON.md`, phase 4).
 
 
-### The sphere's remaining −1.4 % is the ten-layer residue, confirmed layer by layer
+#
+### First half landed: the detection, and only the detection
+
+The plating above is now in the tree, and the part that could be built without inventing a number
+is built:
+
+- `MaskCache::sparse_below_bits(k, ip, p)` answers *"was layer k−1 actually printed sparse here"*
+  with the same three rules the fill itself uses, including the two that are not in
+  `solid_bits` — a `solid_every` layer is solid from edge to edge, and an island under
+  `solid_below_area` is solid too. Both were found by this crate's tests within a minute of the
+  first, wrong version.
+- `mark_internal_bridge` re-tags the skin lines whose midpoint lands on that mask, and a layer that
+  is itself forced solid is skipped: it bridges nothing.
+- Two tests pin it: one that a plain stack produces a bridge layer *and* a plain skin layer above
+  it, one that a `solid_every` band is not read as sparse support.
+
+**Measured on the cube:** exactly **one** `;TYPE:Bridge` in the G-code, on the layer the reference
+bridges, and the plastic unchanged — 1358.0 mm of filament against 1358.0–1359.3 before. That is the
+expected result and the reason this half is worth having: the class carries the bridge **speed and
+fan**, which is what stops the first solid layer over 15 % fill sagging, and it makes the file
+structurally match the reference.
+
+**What is still missing is the plastic**, and it is a separate change: the reference lays that layer
+at ~0.64 mm wide and ~0.56 mm apart (711.9 mm of path for 91.43 mm³) where this engine lays 842 mm
+at 0.4 (64.49 mm³). Closing that means planning those cells with `BridgeParams` instead of
+re-tagging lines already planned as solid — a geometry change, with the reference's own numbers as
+the target rather than a constant of ours.
+
+Gate: 710 tests, 709 passed, 1 failed (the pre-existing engraving test).
+## The sphere's remaining −1.4 % is the ten-layer residue, confirmed layer by layer
 
 `scripts/oracle.py --layers fixtures/sphere.stl`, 2026-12-06, at held-equal settings:
 
@@ -844,28 +873,5 @@ Every pinned number, re-measured in the same change:
 five-run median of 9.09 s appeared against the 7.465 s recorded for the previous build, which would
 have been a +22 % regression. An A/B against the parent commit (`WALK_SHARE = 1.0`) then gave a
 median of **12.96 s** for the parent against 9.09 s for the change — the opposite conclusion — and
-three minutes later the *same* current binary measured **16.07–16.41 s**. Identical binaries, an 80 %
-spread, because the load average moved between 1.2 and 6.25 with a stray `orcaslicer_main` (13 %)
-and a WebKit process (25 %) running. Every absolute figure in this entry's history is therefore
-unverifiable across sessions, and only same-minute A/B means anything. **Re-measure on an idle
-machine, two binaries back to back, and take the minimum of five.** Until then the honest statement
-is: the change computes a smaller budget and stops walking sooner, which should be cheaper, and that
-has not been shown.
 
-## The infill anchor silently turns on zigzag linking: 41 % of the infill path
-
-> **Name corrected, same day.** The mechanism below is `join_shell_ends`, not `link_zigzag` —
-> `link_zigzag` is called only for the ZigZag pattern, and the torus was sliced `rectilinear`. The
-> numbers stand; the function named in the first commit did not. The entry above records the fix.
-
-**Measured 2026-12-06.** This is the torus's +9.4 % and it is not the anchor's length — it is a
-*different behaviour* that the anchor switches on. One layer (z = 4.0, fill at 135°) of
-`fixtures/torus.stl`, extruded segments split by whether they run along the fill or across it:
-
-| | line segments | join segments |
-| --- | --- | --- |
-| `infill_anchor = 600 %` / 50 mm (the default, and PrusaSlicer's) | 49, 180.8 mm | **130, 126.5 mm — 41 % of the infill path** |
-| `infill_anchor = 0` | 18, 148.8 mm | 0, 0.0 mm |
-
-
-[Showing lines 1-848 of 899 (50.0KB limit). Use offset=849 to continue.]
+[Showing lines 1-846 of 871 (50.0KB limit). Use offset=847 to continue.]

@@ -587,6 +587,44 @@ impl<'a> MaskCache<'a> {
         own.iter().zip(&below).map(|(o, b)| o & !b).collect()
     }
 
+    /// Bits of layer `k-1` that will actually be printed as **sparse fill**.
+    ///
+    /// This is the internal-bridge condition and it is not the same question as
+    /// "not solid": a layer can be solid for its own reasons — every
+    /// `solid_every`th one, or an island under the area threshold — and a solid
+    /// layer resting on *those* is not a bridge. Asking [`Self::solid_bits`] alone
+    /// got that wrong and turned the layer above a forced-solid one into bridging
+    /// clean across it, which six of this crate's tests caught within a minute.
+    pub fn sparse_below_bits(&self, k: usize, ip: &InfillParams, p: &WallParams) -> Vec<u64> {
+        if k == 0 {
+            return vec![0u64; self.grid.words];
+        }
+        let below = k - 1;
+        // A layer printed solid from edge to edge supports anything on top of it.
+        if ip.solid_every > 0 && below % ip.solid_every == 0 {
+            return vec![0u64; self.grid.words];
+        }
+        let (top, bottom) = ip.window();
+        let solid = self.solid_bits(below, top, bottom);
+        let mut out: Vec<u64> = self
+            .bits(below)
+            .iter()
+            .zip(&solid)
+            .map(|(own, s)| own & !s)
+            .collect();
+        // Islands under the area threshold are solid too, and they are solid on
+        // every layer they appear on.
+        if ip.solid_below_area > 0.0 && ip.density > 0.0 {
+            let inset = inset_region(&self.regions[below], ip.inner_offset(p));
+            if let Some(small) = small_island_bits(&inset, &self.grid, ip.solid_below_area) {
+                for (word, bits) in out.iter_mut().zip(&small) {
+                    *word &= !*bits;
+                }
+            }
+        }
+        out
+    }
+
     /// Bits of layer `k` whose fill is sparse: inside the outline, not solid
     /// skin, and not bridging over air.
     ///
@@ -1739,7 +1777,34 @@ pub fn infill_layer(
     }
     let top_skin = cache.top_skin_bits(k, ip.top_layers);
     mark_top_skin(&mut lines, &top_skin, &grid.grid);
+    // A solid line resting on sparse fill has nothing continuous under it: at 15 %
+    // the beads below are 2.7 mm apart, so the reference prints that layer as a
+    // bridge. The class is what carries the bridge speed and fan; the plastic is a
+    // separate change, because this engine's bridge bead is the same width as its
+    // solid one (docs/BUGS.md, "internal bridges").
+    // A layer printed solid for its own reasons is not bridging across anything: it
+    // is solid from edge to edge, and the reference does not treat it as a bridge
+    // either.
+    let over_sparse = cache.sparse_below_bits(k, ip, p);
+    if !all_solid && !forced_solid && over_sparse.iter().any(|w| *w != 0) {
+        mark_internal_bridge(&mut lines, &over_sparse, &grid.grid);
+    }
     lines
+}
+
+/// Marks skin lines that rest on sparse fill as internal bridges.
+fn mark_internal_bridge(lines: &mut [Line], over_sparse: &[u64], grid: &Grid) {
+    for line in lines.iter_mut() {
+        if !matches!(line.kind, Kind::Solid | Kind::TopSolid) || line.pts.is_empty() {
+            continue;
+        }
+        let mid = midpoint(line);
+        let ix = ((mid.x - grid.origin.x) / grid.h).floor() as i64;
+        let iy = ((mid.y - grid.origin.y) / grid.h).floor() as i64;
+        if cell_set(over_sparse, grid, ix, iy) {
+            line.kind = Kind::Bridge;
+        }
+    }
 }
 
 /// Cells that belong to an island too small to print sparse.
@@ -3038,12 +3103,64 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_solid_layer_resting_on_sparse_fill_is_an_internal_bridge() {
+        let regions = stack(8);
+        let cache = MaskCache::new(&regions, 0.4, 8);
+        let p = WallParams::new(0.4, 3);
+        let mut ip = InfillParams::new(0.4);
+        ip.top_layers = 2;
+        ip.bottom_layers = 1;
+        ip.density = 0.15;
+        let (mut bridged, mut plain) = (0usize, 0usize);
+        for (k, region) in regions.iter().enumerate() {
+            for line in infill_layer(region, &cache, k, 0.0, &p, &ip, None) {
+                match line.kind {
+                    Kind::Bridge => bridged += 1,
+                    Kind::Solid | Kind::TopSolid => plain += 1,
+                    _ => {}
+                }
+            }
+        }
+        assert!(
+            bridged > 0,
+            "the layer under a top skin rests on sparse fill"
+        );
+        assert!(plain > 0, "the layer above that one rests on solid skin");
+    }
+
+    #[test]
+    fn a_layer_forced_solid_is_not_treated_as_sparse_support() {
+        // `solid_every` prints a whole layer solid, and a solid layer supports what
+        // is above it: the layer after it must not become a bridge over nothing.
+        let regions = stack(8);
+        let cache = MaskCache::new(&regions, 0.4, 8);
+        let p = WallParams::new(0.4, 3);
+        let mut ip = InfillParams::new(0.4);
+        ip.top_layers = 1;
+        ip.bottom_layers = 1;
+        ip.density = 0.15;
+        ip.solid_every = 3;
+        // Layers 0, 3 and 6 are the solid ones, so it is 1, 4 and 7 that rest on
+        // them and must not be bridges.
+        for k in [1usize, 4, 7] {
+            assert!(
+                cache.sparse_below_bits(k, &ip, &p).iter().all(|w| *w == 0),
+                "layer {k} sits on layer {} which is forced solid",
+                k - 1
+            );
+        }
+    }
+
     fn skin_lines(ip: &InfillParams, regions: &[Region], k: usize) -> Vec<Line> {
         let cache = MaskCache::new(regions, 0.1, 12);
         let p = WallParams::new(0.4, 2);
         infill_layer(&regions[k], &cache, k, 0.0, &p, ip, None)
             .into_iter()
-            .filter(|l| matches!(l.kind, Kind::Solid | Kind::TopSolid))
+            // A skin line resting on sparse fill is an internal bridge, and it is
+            // still skin: this helper asks which way the skin runs, not what class
+            // it was given.
+            .filter(|l| matches!(l.kind, Kind::Solid | Kind::TopSolid | Kind::Bridge))
             .collect()
     }
 
