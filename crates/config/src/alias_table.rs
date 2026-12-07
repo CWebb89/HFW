@@ -86,7 +86,6 @@ pub fn native_for(name: &str) -> Option<&'static str> {
         "inner_wall_line_width" => Some("wall_width"),
         "internal_bridge_angle" => Some("bridge_angle"),
         "internal_bridge_flow" => Some("bridge_flow"),
-        "internal_bridge_speed" => Some("bridge_speed"),
         "internal_solid_infill_acceleration" => Some("solid_accel"),
         "internal_solid_infill_line_width" => Some("solid_infill_width"),
         "internal_solid_infill_speed" => Some("solid_speed"),

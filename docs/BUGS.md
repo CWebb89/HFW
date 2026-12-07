@@ -847,3 +847,25 @@ round-trip, which turned out to be `bridge_density` reaching the live plate and 
 (DECISION-20); with that fixed the round-trip passes and the layer prints as one bridge. The
 width/spacing target above is still open: this prints the bridge bead at the profile's
 `bridge_line_width`/`bridge_density`, 0.40 mm at 0.381 mm spacing, not the reference's ~0.64/0.56.
+
+## Routing cuts the torus's perimeter crossings by 21 %, where the gate asks for 25 %
+
+**Found 2026-12-06**, when the test suite went green for the first time in days and the gate's
+later sections ran again for the first time since. `scripts/test-hfw.fish` slices the torus twice —
+`avoid_crossing_perimeters = false` and `true`, both with `infill_anchor = 0` — and requires the
+routed run to cut crossings by at least a quarter:
+
+```
+add the two profiles to a temp dir from profiles/voron_klipper.cfg
+./target/release/hfw-cli fixtures/torus.stl --profile <base.cfg>  → 162 travels cross
+./target/release/hfw-cli fixtures/torus.stl --profile <route.cfg> → 126 travels cross
+```
+
+That is 22.2 %, and the gate asks for ≤ 121.5. **Not caused by the internal-bridge work**: with the
+re-plan disabled the same two runs give **154 → 121** (21.4 %), so the shortfall predates it. The
+check was added with the settings campaign in `8b06be8` and had not run since, because the suite
+failed before reaching it.
+
+**Left undone**: the bisect that names the commit that moved it. The threshold is a claim about the
+feature — routing should avoid a quarter of the crossings — and the honest response is to find why
+it no longer does, not to lower the number.

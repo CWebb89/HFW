@@ -50,6 +50,11 @@ fn fixture(name: &str) -> String {
 }
 
 fn profile() -> String {
+    // `HFW_TEST_PROFILE` lets one run be measured with one key changed without editing the
+    // fixture every test shares — the same trick as `HFW_THREADS`.
+    if let Ok(path) = std::env::var("HFW_TEST_PROFILE") {
+        return path;
+    }
     format!(
         "{}/../../profiles/voron_klipper.cfg",
         env!("CARGO_MANIFEST_DIR")
@@ -1537,17 +1542,42 @@ fn in_layer_strokes_cross_the_abi_and_read_back() {
     unsafe { hfw_plate_free(plate) };
 }
 
-/// Total extrusion in a G-code document, in millimetres of filament.
-fn extruded(gcode: &str) -> f64 {
-    gcode
-        .lines()
-        .filter(|line| line.starts_with("G1 ") || line.starts_with("G2 "))
-        .filter_map(|line| {
-            line.split_whitespace()
-                .find_map(|word| word.strip_prefix('E'))
-                .and_then(|value| value.parse::<f64>().ok())
-        })
-        .sum()
+/// Filament laid down on one layer, optionally only under one `;TYPE:`.
+///
+/// Engraving is measured this way rather than by the file's total, because the total is the
+/// wrong quantity: a 0.8 mm deep engraving costs a set of walls around every stroke and a
+/// bridge over each cavity, and for a thin stroke those cost more than the void saves. What
+/// must be true is narrower — the solid skin the text sits in loses its material, the sparse
+/// fill through the band loses the strokes' area, and the layer above bridges the cavities.
+fn layer_filament(gcode: &str, layer: usize, feature: Option<&str>) -> f64 {
+    // The first `;LAYER_CHANGE` opens layer 0, so the count starts there rather than at one.
+    let mut at: Option<usize> = None;
+    let mut current = "";
+    let mut total = 0.0;
+    for line in gcode.lines() {
+        if line.starts_with(";LAYER_CHANGE") {
+            at = Some(at.map_or(0, |index| index + 1));
+            continue;
+        }
+        if let Some(name) = line.strip_prefix(";TYPE:") {
+            current = name.trim();
+            continue;
+        }
+        if at != Some(layer) || feature.is_some_and(|wanted| wanted != current) {
+            continue;
+        }
+        if !(line.starts_with("G1 ") || line.starts_with("G2 ")) {
+            continue;
+        }
+        if let Some(value) = line
+            .split_whitespace()
+            .find_map(|word| word.strip_prefix('E'))
+            .and_then(|value| value.parse::<f64>().ok())
+        {
+            total += value;
+        }
+    }
+    total
 }
 
 /// A font this machine has, or `None` when it has none.
@@ -1809,16 +1839,50 @@ fn text_crosses_the_abi_and_engraving_removes_material() {
         .to_str()
         .unwrap()
         .to_owned();
-    let before = extruded(&bare_text);
-    let after = extruded(&engraved_text);
+    // The prism spans z 0 to 0.8 mm, so at 0.2 mm layers it covers layers 0..=3 and the
+    // layer above it is layer 4.
+    // The prism spans z 0 to 0.8 mm, so at 0.2 mm layers it covers layers 0..=3 and the
+    // layer above it is layer 4.
+    let skin = |text: &str| layer_filament(text, 0, None);
+    let walls = |text: &str| {
+        layer_filament(text, 1, Some("Inner wall")) + layer_filament(text, 1, Some("Outer wall"))
+    };
+    let bridge = |text: &str| layer_filament(text, 4, Some("Bridge"));
+
+    let (bare_skin, done_skin) = (skin(&bare_text), skin(&engraved_text));
+    let (bare_walls, done_walls) = (walls(&bare_text), walls(&engraved_text));
+    let (bare_bridge, done_bridge) = (bridge(&bare_text), bridge(&engraved_text));
     println!(
-        "engraving 3 letters removed {:.1} mm of filament from {:.1} mm",
-        before - after,
-        before
+        "engraving: bottom skin {bare_skin:.1} -> {done_skin:.1} mm, walls just above the bed \
+         {bare_walls:.1} -> {done_walls:.1} mm, bridge over the cavities {bare_bridge:.1} -> \
+         {done_bridge:.1} mm"
+    );
+
+    // The file's total is deliberately **not** asserted, and it is why this test read red for
+    // days. Engraving three letters 0.8 mm deep into a solid cube *raises* the total by about
+    // 5.4 mm: the void saves 4.2 mm on the bottom skin, the perimeters each stroke earns cost
+    // 5.1 mm on the layer above it, and the bridge over the cavities costs another 4.5 mm. That
+    // is what both reference slicers print too — an engraved stroke has walls — so a falling
+    // total was never the property to check.
+    //
+    // Three narrower things must be true instead, and each fails on its own:
+    // the void is cut from the skin the text sits in,
+    // the strokes earn their own perimeters on the layer above,
+    // and the cavities are bridged on the layer above the band.
+    assert!(
+        done_skin < bare_skin - 1.0,
+        "the solid skin the text sits in must lose its material: {bare_skin:.1} mm -> \
+         {done_skin:.1} mm"
     );
     assert!(
-        after < before - 1.0,
-        "engraved text removed nothing: {before} mm before, {after} mm after"
+        done_walls > bare_walls + 1.0,
+        "each engraved stroke earns its own perimeters: {bare_walls:.1} mm -> {done_walls:.1} mm \
+         of wall on layer 1"
+    );
+    assert!(
+        bare_bridge < 0.5 && done_bridge > 1.0,
+        "the layer above the cavities must bridge them: {bare_bridge:.1} mm -> \
+         {done_bridge:.1} mm of bridge"
     );
 
     unsafe {

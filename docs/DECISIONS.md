@@ -1000,3 +1000,39 @@ oracle comparison.**
 Panel unchanged, as it must be for a default that reproduces the old behaviour: cube −1.8 %,
 sphere −1.3 %, torus −0.3 %. Gate: **713 tests, 712 passed, 1 failed** (the engraving test,
 still open).
+
+## DECISION-23: engraving is checked by what it removes, not by the file's total
+
+`text_crosses_the_abi_and_engraving_removes_material` had been red since it was written, and it
+was the test that was wrong. It engraved three letters 0.8 mm deep into a cube and asserted the
+G-code's **total** filament fell. Measured per layer and per feature, the total **rises** by 5.4 mm,
+and correctly:
+
+| layer | what changes |
+| --- | --- |
+| 0 (bottom skin) | internal solid infill **27.8 → 18.4 mm**: the void is cut out of the skin |
+| 1–3 | sparse/infill loses the strokes, but each stroke earns perimeters: outer wall 2.2 → 5.1, inner 2.1 → 3.6, gap fill +0.85 |
+| 4 | **4.5 mm of bridge**, where the layer above spans the cavities |
+
+Both reference slicers print an engraved stroke with walls around it and bridge the layer above,
+so a falling total was never the property to check — a 0.8 mm deep engraving costs more wall than
+the void saves.
+
+**The instrument now measures three things, each of which fails on its own**: the bottom skin loses
+material, the strokes earn their perimeters on the layer above the bed, and the cavities are
+bridged on the layer above the band. Removing the volume (attaching it as a *part*) fails the first
+one with `39.9 mm -> 40.7 mm`, so the test can fail.
+
+The fixture made one assertion impossible and the reason is worth keeping: **the cube slices
+solid**, so there is no sparse fill through the band to lose — the per-layer helper shows
+`Internal solid infill` on every layer and no `Sparse infill` at all. An assertion about sparse
+fill would have been an assertion about a file this fixture never produces.
+
+`HFW_TEST_PROFILE` was added while measuring (the same trick as `HFW_THREADS`): it lets one run be
+measured with one key changed — `ensure_vertical_shell_thickness = disabled` ruled the shell out as
+the cause of the extra material before the walls were found.
+
+**The gate is still red, and not for this**: with the suite green at 713/713 the script reaches its
+routing section and fails `routing should cut the torus crossings by a quarter at least: 162 ->
+126`. Measured with the internal-bridge re-plan disabled, it is **154 -> 121**, also short of a
+quarter — so it predates the bridge work and is recorded in `docs/BUGS.md`.
