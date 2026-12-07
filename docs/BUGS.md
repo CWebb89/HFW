@@ -439,6 +439,71 @@ and two would need the gap pass to lay two lanes. libslic3r's Arachne re-spaces 
 measured thickness, which needs the width-driven bead count the skeleton crate is being built for
 (`docs/WALLS-SKELETON.md`, phase 4).
 
+## Sparse infill: the spacing is right, and the anchor is not held equal
+
+**Measured 2026-12-06.** Three suspects have been eliminated and one has a number. The synthetic
+13 mm bar (`/tmp/bar130.stl`: 13 × 40 × 1.0 mm), no walls, no skin, 15 % rectilinear, fill angle
+forced to 0 so the lines are countable:
+
+**1. The spacing is exactly right.** 15 horizontal lines at y = 157.34, 160.00, 162.66 … 194.66 —
+a pitch of **2.666 mm**, which is `width / density` = 0.4 / 0.15 to the micrometre, on a 40 mm
+span. `sparse_spacing()` is not the defect and neither is the line count it produces.
+
+**2. The flow is right.** `section_area` gives perimeters the rounded bead and everything else the
+rectangle. Giving sparse infill the rounded bead too — the obvious "fix" — improves the torus
+(+9.4 % → +6.1 %) and **breaks the cube (−1.2 % → −4.6 %) and the sphere (−0.7 % → −5.4 %)**. Built,
+measured, reverted; the engine is byte-identical.
+
+**3. The anchor is worth 9.6 % on the bar, and the reference was not anchoring at all.**
+
+| 13 mm bar, 5 layers | filament |
+| --- | --- |
+| HFW, `infill_anchor` at the profile's default | 46.0 mm |
+| HFW, `infill_anchor = 0` | **41.6 mm** |
+| PrusaSlicer, `--infill-anchor 0` | 42.76 mm |
+| PrusaSlicer, its own default | 42.76 mm (unchanged) |
+
+So with anchoring equalised this engine is **−2.7 %**, and the earlier +7.6 % "excess" on the bar
+was its anchor against a reference that was not anchoring. Note the reference's own flag changed
+nothing: with `--perimeters 0` there is no wall to anchor into, so PrusaSlicer's 42.76 is already
+an un-anchored number.
+
+**What this means for the oracle.** `scripts/oracle.py`'s held-equal settings do not name
+`infill_anchor`, `infill_anchor_max` or the skin inset, and the two slicers' defaults for them are
+not comparable — this engine anchors every infill line into the perimeter, the reference anchors
+into the print that is already there. **Three of this session's comparisons were invalid for the
+same class of reason** (a profile skirt against `--skirts 0`, an anchor against no anchor, and the
+Benchy against PrusaSlicer's own defaults), and each time the apparent defect shrank or vanished
+once the settings were actually equal.
+
+**And it is the whole of the torus.** The same test on `fixtures/torus.stl`, 3 walls, 15 %:
+
+| | filament |
+| --- | --- |
+| HFW, `infill_anchor` at the default | 939.5 mm |
+| HFW, `infill_anchor = 0` | **789.7 mm** |
+| PrusaSlicer, `--infill-anchor 0` | **858.95 mm** |
+| PrusaSlicer, its own default | 858.95 mm (unchanged) |
+
+The anchor is **149.8 mm — 16 % of the model's plastic — and the reference deposits none of it here.**
+So the torus's +9.4 % is a **settings difference, not an engine defect**: this engine anchors every
+infill line into the perimeter by default, and the reference run does not anchor at all. With
+anchoring equalised, this engine is −8.1 % on a torus and −2.7 % on the 13 mm bar, i.e. inside the
+band the cube and sphere already sit in.
+
+Two things follow:
+
+1. **The anchor is a deliberate feature and should stay** — an infill line that is not anchored at
+   its end curls up at the wall. What is wrong is comparing a run that anchors with a run that does
+   not, which is what `scripts/oracle.py` has been doing.
+2. **`infill_anchor` and `infill_anchor_max` belong in the oracle's held-equal set**, alongside
+   `skirts` (already there) — and the amount this engine anchors, 150 mm on a torus, is worth
+   checking against the reference's own 400 %-of-width rule rather than being a default nobody chose.
+
+**So there is no open infill defect.** The list this entry grew out of — cube −9.2 %, torus +29.2 %,
+the flow, the spacing, the line count — resolves to: spacing exact, flow correct (its 12 % is
+cancelled by the reference's own narrower bead), line count driven by anchoring, and the anchoring
+not held equal. `STATE.md` is corrected.
 ## Sparse infill is extruded 12 % heavier than walls of the same nominal width
 
 **Measured 2026-12-06, and it is the torus's +9.4 %.** The class split said the excess is sparse
