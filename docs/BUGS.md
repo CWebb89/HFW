@@ -892,3 +892,23 @@ So the threshold picks the same cells either way, and the difference has to be i
 layer plan does around them. Next step: diff the plate's `--json` paths against the two objects'
 paths at layer 76 path by path — the JSON carries a per-path `object` and `feature`, so the extra
 99 mm can be attributed to one object and one feature before anything is changed.
+
+**Attributed with `--json --json-paths`**, which carries `object` and `feature` per path:
+
+```
+cube alone, layers with internal bridge             : 95
+cube on a plate, layers with internal bridge         : 75,76,77,78,79,80,81,82,83,95  (92 paths each)
+layer 76, cube alone   : outer 78.4 + inner 75.2 + sparse 123.5
+layer 76, cube on plate: outer 78.4 + inner 75.2 + sparse 106.8 + internal bridge 143.4
+```
+
+The two wall figures are identical to the millimetre, so it is the same object at the same place
+printing the same perimeter — and its **fill is planned differently because something else is on the
+bed**. That is the mechanism behind the plate's +99 mm on those layers, and it is a defect: an
+object's infill must not depend on its neighbours.
+
+**Where to look next**: `infill_layer`'s bridge re-plan tests `solid` against `sparse_below_bits`, and
+on those layers the cube's own fill is sparse — the re-plan is converting fill it should leave alone.
+The same is true of the island on its own (it bridges on every layer from 4 upwards), so the two
+questions are worth separating: which mask `solid` actually holds at that point in the function, and
+why the cube alone reaches that branch only at layer 95.
