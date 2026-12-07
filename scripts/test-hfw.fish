@@ -2118,11 +2118,25 @@ end
 section 'Two-reference oracle'
 
 if command -q prusa-slicer; and command -q orca-slicer
-    set -l report (python3 scripts/oracle.py fixtures/cube.stl fixtures/taper_wall.stl fixtures/thin_wall.stl)
+    # Every shape the engine has a reference number for, not just the three that were
+    # convenient: the panel at -1.3 % to +2.8 % was measured on shapes with no bridging,
+    # no overhang and no holes, and the whole point of the oracle is to find what the
+    # unit tests cannot. Orca refuses thin_wall.stl (it calls an empty first layer) and
+    # taper_wall.stl's references disagree by 8.9 %, so those two still gate at 25 %.
+    set -l fixtures fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl \
+        fixtures/cone.stl fixtures/bridge30.stl fixtures/overhang.stl \
+        fixtures/overhang_span.stl fixtures/overhang_tall.stl \
+        fixtures/stress_gear.stl fixtures/taper_wall.stl fixtures/thin_wall.stl
+    set -l report (python3 scripts/oracle.py $fixtures)
     or fail 'the two-reference oracle could not run'
     printf '%s\n' $report | grep -E '===|PASS|FAIL'
-    printf '%s\n' $report | grep -q 'FAIL:'
-    and fail 'a fixture falls outside the oracle tolerance'
+    if printf '%s\n' $report | grep -q 'FAIL:'
+        fail 'a fixture falls outside the oracle tolerance'
+    end
+    # A fixture that lost a reference is not a pass, it is less evidence: say so once,
+    # so the number of two-way shapes in the gate is visible in its output.
+    set -l one_ref (printf '%s\n' $report | grep -c 'one reference')
+    printf '  %d of 11 fixtures are one-way (a reference refused the shape)\n' $one_ref
 else
     printf 'skipped: OrcaSlicer or PrusaSlicer is not installed.\n'
 end

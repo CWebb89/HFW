@@ -962,3 +962,64 @@ thing this project has twice refused to do.
 
 **Measured with**: `scripts/oracle.py fixtures/sphere.stl --layers --keep`, then the engine's
 `HFW_BAND_PROBE` against the kept `prusa.gcode`. Only this entry changed, so the gate is unaffected.
+
+## bridge30: one layer, a bridge, and both references agree this engine lays 36 % less there
+
+**Found 2026-12-07** by putting every scenario mesh under the two-reference oracle for the first time
+(`fixtures/bridge30.stl', `overhang`, `overhang_span`, `overhang_tall`, `stress_gear`, `cone`). All eight
+pass the 10 % tolerance; this one is the only layer where both references agree *with each other* and
+this engine is far from both.
+
+| fixture | hfw | Orca | Prusa | hfw vs mean | reference spread |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| bridge30 | 2201.0 | 2257.1 | 2391.7 | -5.3 % | 5.6 % |
+
+By class: **skin -13.1 %** (850.7 against 900.8 and 1057.7), wall -0.5 %, sparse -2.7 %. On the 74
+largest layers the skin gap is **-17.1 %**.
+
+### The layer
+
+`scripts/oracle.py fixtures/bridge30.stl --layers --keep`, mm3 of plastic, by layer:
+
+| z | hfw | Orca | Prusa | what it is |
+| --- | ---: | ---: | ---: | --- |
+| 18.9 | 30.51 | 30.47 | 30.72 | walls only, all three agree |
+| **19.1** | **69.61** | **97.95** | **100.03** | the deck's first layer, over air |
+| 19.3 | 76.76 | 75.65 | 77.16 | above it, all three agree again |
+| 19.5 onwards | 76.76 | 75.65 | 77.16 | agree |
+
+Walls on the disputed layer agree to 0.3 % (19.54 against 19.56 and 19.60). The whole gap is skin:
+**50.08 mm3 against 78.40 and 80.43**. Every layer above is within 2 %. So it is one layer, and it is
+the bridge.
+
+### What this engine actually emits there
+
+`--json --json-paths` on the same run: layer 95 is `internal_bridge` 802.6 mm, and the layer above is
+`top_surface` 805.0 mm - **the same length of line over the same footprint**, so the line count is not
+the problem. Its own G-code, measured per tag:
+
+| layer | tag | line | filament | effective width at h = 0.2 |
+| --- | --- | ---: | ---: | ---: |
+| 19.2 | `Internal bridge` | 714.5 mm | - | 0.35 mm |
+| 19.4 | `Top surface` | 716.5 mm | - | 0.39 mm |
+
+And the bridge's line spacing, measured from the G-code's own segment geometry: **0.454 mm** against
+the configured `width / bridge_density` = 0.4 / 1.05 = **0.381 mm**.
+
+### Two candidates, and the measurement that separates them
+
+0.381/0.454 = 0.84 of the shortfall is spacing, and the rest (~0.78 of nominal flow) is flow or bead
+width. Both would be a defect in the *bridge* path only, and both are testable next run:
+
+1. **spacing** - the configured 0.381 mm is not what the path lays. `ip.bridge.spacing()` is
+   `width / density` and `bridge_density` is 1.05, so something between the params and the family
+   call is not using it, or the lines are clipped to the anchored mask and the *offsets* shift.
+2. **flow** - the bead is 0.35 mm wide where its own top surface is 0.39, on the same `;WIDTH:0.4`,
+   so the flow for `Kind::Bridge` is below 1.0 where `bridge_flow = 1.0` asks for 1.0.
+
+The references' own bridge spacing could not be measured yet: their layers come from `G1 Z` moves and
+the layer-by-layer reader used here tracked comments, so their bridge segments were not collected.
+**That is the first thing the next run does** - `oracle.extrusions()` already tracks the Z moves, so
+the fix is to reuse it, and then the two candidate causes are separable on the same layer.
+
+Gate: now covers all eleven fixtures (this entry's finding came from that change).
