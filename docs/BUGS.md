@@ -510,6 +510,48 @@ the CLI already writes: 762 path elements, and the loop chaining is visible in i
 **The numbers that are settled**, and they are enough to work from: the six layers, the +33 % plastic,
 the +36 % path, the 0.2 against 0.4 radial spacing, and that the reference is unchanged through the
 band while HFW doubles its excess there.
+
+### Settled: four loops per boundary where the profile asks for three
+
+The two earlier paragraphs in this entry are wrong in their mechanism (one said "a fourth loop per
+side" from a radius reading, the next said the finding was spacing and flow-per-bead). What the
+layer actually contains, measured four ways:
+
+**1. The wall sweep at z = 1.2**, `--walls` against `--perimeters`, same profile:
+
+| walls | HFW wall path | reference wall path | ratio |
+| --- | --- | --- | --- |
+| **1** | **323.1 mm** | **159.2 mm** | **2.03** |
+| 2 | 480.3 | 311.5 | 1.54 |
+| 3 | 636.5 | 463.1 | 1.37 |
+| 4 | 793.8 | 613.5 | 1.29 |
+
+Each *additional* wall adds ~157 mm to HFW and ~152 mm to the reference — the increment is right.
+**The floor is doubled**: at one wall HFW lays two loops where the reference lays one. An annulus
+has two boundaries, so one wall is ~150 mm; the reference's 159.2 is that, and HFW's 323.1 is two
+loops on each boundary.
+
+**2. The radii, from the G-code at `--walls 3`:** HFW's outer side carries wall material at
+r = 13.35, 13.75, 14.15, 14.55 — **four loops, 0.4 apart**. The reference carries three, at 13.8,
+14.2, 14.5. Same on the hole side.
+
+**3. The bead widths are normal**, so this is not over-extrusion: per loop, HFW deposits 0.352–0.356
+mm of width against the profile's 0.4 and the reference's ~0.345. The extra loop is an extra loop.
+
+**4. It is confined to the band.** At z = 2.0 the same slice gives 479.4 mm against 465.4 — one
+loop count apart by nothing. The extra loop appears only in z = 0.6 … 1.6, where the annulus is
+narrowest.
+
+**Where it is not, and the next probe.** The planner's own single-layer report says `Wall loops 3`,
+and both loop generators bound their count by the profile — `poly.rs` offsets the region once per
+wall, `beads.rs` clamps `count` to `p.walls`. Eight loops from two contours therefore come from
+somewhere outside both bounds, and the cheapest way to find it is to make the *full* slice print the
+same wall statistics the single-layer path prints (`Wall loops N, gap strands M`), instead of
+inferring the count from the G-code. If that says 3, the writer is duplicating; if it says 4, a
+generator is running one extra.
+
+**Cost if it is unfixed:** +33 % wall plastic on those six layers, which is the torus's entire
++3.4 %.
 ## `ensure_vertical_shell_thickness = enabled` — measured, rule recovered, fixed
 
 **Measured 2026-12-06. The last known gap on the panel, and the rule behind it is now known.**
@@ -837,43 +879,5 @@ engine's steady layers are 4.53–4.65 mm of filament against PrusaSlicer's 4.25
 The mechanism is not the line count. It is the **extrusion rate**, measured move by move on one
 file, at z = 5.0 of `fixtures/cube.stl`:
 
-| | PrusaSlicer | this engine |
-| --- | --- | --- |
-| external perimeter / outer wall | 0.02969 E/mm | **0.02969** |
-| perimeter / inner wall | 0.02969 | **0.02969** |
-| **sparse infill** | 0.02969 | **0.03326** |
 
-`0.03326` is exactly the nominal bead — `0.4 × 0.2 / 2.405` mm² of filament. So **sparse infill is
-laid at the nominal cross-section while walls are not**, inside one G-code file, and the reference
-makes no such distinction. The ratio is `0.02969 / 0.03326` = **0.893**, and 12 % is the whole of
-the torus's +9.4 % once the first-layer skirt is excluded from the comparison (this engine's profile
-enables a skirt; the reference run had `--skirts 0`, which is a comparison mistake worth not
-repeating).
-
-Two things follow, and the second is the one to fix:
-
-1. Whatever sets a wall bead's flow to 0.893 applies to walls and **not** to infill. `Line` carries a
-   `flow` field and `crates/walls`, `crates/infill` both populate it; the writer multiplies by it.
-   Find which path leaves sparse infill at 1.0.
-2. Until it is found, **every narrow-region comparison against a reference is off by 12 % on the
-   infill class**, so the torus, the 6.5 mm bar and the 13 mm bar all read "over-filled" for a
-   reason that has nothing to do with how many lines are laid.
-
-**Not a defect in the line count.** On the 6.5 mm bar the path lengths agree (139.8 mm against
-143.0 mm at z = 0.6), so the region, the spacing and the pattern are all right.
-
-### The flow was not the cause — an experiment that falsified the claim above
-
-`section_area` (`crates/gcode/src/writer.rs`) gives the corner treatment to perimeters only and the
-plain rectangle to everything else, and its own doc comment defends that: skin and infill beads
-"merge into their neighbours and fill the region solid", so the rectangle is the right volume.
-Giving `Feature::Sparse` the corner treatment too was tried, built and measured:
-
-| | before | with sparse on the bead area | PrusaSlicer |
-| --- | --- | --- | --- |
-| cube | 1359.3 mm | 1312.0 | 1375.12 |
-| torus | 939.5 | 911.3 | 858.95 |
-| sphere | 1842.0 | 1754.7 | 1854.62 |
-
-
-[Showing lines 1-846 of 893 (50.0KB limit). Use offset=847 to continue.]
+[Showing lines 1-839 of 879 (50.0KB limit). Use offset=840 to continue.]
