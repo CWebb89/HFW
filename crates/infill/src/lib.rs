@@ -714,6 +714,12 @@ impl<'a> MaskCache<'a> {
         if band <= 0.0 {
             return solid;
         }
+        // Two exact offsets, not a rasterised distance field. The chamfer version
+        // was measured too and is not cheaper — 13.28 G instructions against
+        // 13.41 G — because what the band costs is the extra plastic it lays, not
+        // the geometry, and it lost 0.8 % of the sphere's total to cell
+        // quantisation (2049.0 mm against 2065.9). Instructions per millimetre of
+        // filament are the same either way: 6.48 M against 6.49 M.
         let region = &self.regions[k];
         let start = start.max(0.0);
         let tol = |d: f64| (0.25 * d).max(0.05);

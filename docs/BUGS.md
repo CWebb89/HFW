@@ -545,6 +545,29 @@ one sphere to do it. The remaining −0.43 % is that trade. The top six layers o
 also labelled `Solid infill` where HFW writes `Top surface`, which is the classifier artefact
 `docs/ORACLE.md` warns about and not a difference in plastic.
 
+### CPU, measured with perf on an idle machine
+
+`perf stat -e instructions:u` is the only instrument that works on this machine: five runs of the
+same binary spread **0.016 %**, where user time spread 3 % and wall time spread 80 % earlier in the
+day under load. Measured for this change, sphere slice, load average 0.6:
+
+| build | instructions | filament | instructions per mm |
+| --- | --- | --- | --- |
+| `68859a1`, before the band | **10.571 G** | 1842.0 mm | 5.74 M |
+| `215f600`, the band | **13.413 G** | 2065.9 mm | 6.49 M |
+
+So the slice costs **+27 % instructions and +19 % user time (2.17 s → 2.61 s)**, and that is
+*not* a regression in the geometry: the reference's own answer to this setting is 12 % more
+plastic, and 27 % of the total is what 12 % more plastic plus a denser solid-class path costs.
+Per millimetre of filament the engine is 13 % dearer, which is the solid/sparse mix and nothing
+else.
+
+**The obvious optimisation was tried and is a dead end.** Two polygon offsets per layer looked
+like the cost, so the band was rebuilt on the file's own `chamfer_cells` distance field. It
+measured **13.28 G — 1 % cheaper, not cheaper in any useful sense — and lost 0.8 % of the sphere's
+total** (2049.0 mm against 2065.9) to cell quantisation at `skin_res = 0.1`. The offsets are exact
+and cost the same, so they stayed. Recorded so the next person does not spend an hour there.
+
 Reproduce the whole analysis (30 s each): the two reference slices are
 
 ```

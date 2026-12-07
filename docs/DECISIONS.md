@@ -850,6 +850,11 @@ already had: its band at z=8 is 0.41 mm, entirely inside the 1.2 mm of perimeter
 (**−0.43 %**); sphere `partial` unchanged at 1842.0; cube 1359.3 and torus 877.3 unchanged; the
 settings surface's row flips `partial` → `applied` in the same commit. The gate ran: 708 tests,
 707 passed, 1 failed (the pre-existing engraving test).
+**Cost, measured** (perf, `instructions:u`, idle machine, five runs, 0.016 % spread): 10.571 G
+before the band, 13.413 G after — **+27 %**, of which the geometry is none: rebuilding the band on
+`chamfer_cells` measured 13.28 G and lost 0.8 % of the plastic to cell quantisation, so the exact
+offsets stayed. The cost is the 12 % more plastic the setting asks for plus the solid class being
+denser per millimetre; instructions per millimetre of filament move 5.74 M → 6.49 M.
 **Known residue, not fitted away**: HFW is empty on ten layers the reference fills (z = 9.0–9.8 and
 19.2–20.0), where the floor gives 0 beads and the reference lays 1. Lowering the threshold to catch
 them also fills the equator (z = 10.0–10.6), which the reference leaves empty; no constant was
