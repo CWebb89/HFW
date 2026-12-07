@@ -1281,7 +1281,14 @@ impl Default for PrinterConfig {
             wall_distribution_count: 1,
             gap_fill_enabled: true,
             infill_first: false,
-            extra_perimeters: true,
+            // Off, matching both references. PrusaSlicer deprecated this option and
+            // libslic3r defaults it off; on it adds a perimeter on every layer that
+            // steps out over air, which widens the wall band by one bead there. That is
+            // thicker, not better - the extra loop is interior and invisible - and it
+            // made every comparison against the reference two different prints until
+            // scripts/oracle.py started pinning it (docs/BUGS.md). The setting still
+            // works; a profile that wants the behaviour asks for it.
+            extra_perimeters: false,
             extra_perimeters_on_overhangs: false,
             support_width: 0.0,
             support_interface_width: 0.0,

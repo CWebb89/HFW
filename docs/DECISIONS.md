@@ -860,8 +860,30 @@ denser per millimetre; instructions per millimetre of filament move 5.74 M → 6
 them also fills the equator (z = 10.0–10.6), which the reference leaves empty; no constant was
 fitted to one sphere to move three layers. `docs/BUGS.md` records the per-layer table.
 **Trap found on the way**: a band measured from the part boundary is invisible — it lies entirely
-under the perimeters and is culled by the skin inset a few lines later. The first measurement of
-this change moved the total by 1.7 mm and looked like a working feature. It has to start at the
-inner wall edge (`ip.skin_offset(&p)`), which is why `solid_bits_for` takes a `start`.
-**How to reverse**: `solid_bits_for` dispatches on the setting; returning `solid_bits` for
-`Enabled` restores the old behaviour exactly.
+
+[Showing lines 1-862 of 868 (50.0KB limit). Use offset=863 to continue.]
+
+## DECISION-19: `extra_perimeters` defaults off, matching the references
+
+**Options**: (a) keep the default `true`; (b) default it `false` as libslic3r does, leaving the
+setting available; (c) remove it.
+**Choice**: (b).
+**Reason**: on, it adds one perimeter on every layer where more than 5 % of the area sits over air
+(`engine/src/lib.rs:1548`), which widens the wall band by one bead on those layers. That is
+*thicker*, not better: the extra loop is interior and invisible, and nothing in this repository has
+ever measured it as an improvement. What it did measurably do is make every comparison against the
+reference a comparison of two different prints — it was the whole of the torus's "+3.4 % defect",
+which survived three wrong diagnoses (a fourth loop, flow-per-bead, an extra loop per boundary) and
+turned out to be this key. libslic3r's authors deprecated the option upstream. Option (c) is too
+strong: a profile that wants the behaviour is entitled to ask for it, and the machinery is sound.
+**Measured after**: torus +3.4 % → **+0.1 %** against the reference with the key matched, cube
+−1.7 %, sphere −1.4 % (both *worse* than before, because extra perimeters had been masking a real
+deficit on their stepped layers — that is the honest panel). The gate ran: 708 tests, 707 passed, 1
+failed (the pre-existing engraving test), so nothing in the suite relied on the old default.
+**Not the whole story of the Benchy's growth**: the Benchy now slices to **3791.0 mm** of filament
+where `docs/BUGS.md` records 3614.6 mm earlier in the day. Only 0.2 % of that is this key (3798.9
+with it forced on); the rest is DECISION-18's vertical shell, which lays the skin the reference lays
+under every slope — a hull has slopes everywhere. The old figure is left in place as the record of
+what was measured then; this line is what is true now.
+**How to reverse**: one line in `crates/config/src/lib.rs`, and `scripts/oracle.py` pins the value
+either way, so the panel stays comparable whichever default ships.
