@@ -439,6 +439,55 @@ and two would need the gap pass to lay two lanes. libslic3r's Arachne re-spaces 
 measured thickness, which needs the width-driven bead count the skeleton crate is being built for
 (`docs/WALLS-SKELETON.md`, phase 4).
 
+## A narrow curved region is infilled ~29 % heavier than 15 % asks
+
+**Measured 2026-12-06.** This is the torus's +9.4 % against libslic3r, and it is **not** walls.
+Same settings as the oracle, PrusaSlicer at `ensure_vertical_shell_thickness = partial` (the
+semantics this engine implements), filament by class over the whole model:
+
+| class | HFW | PrusaSlicer | |
+| --- | --- | --- | --- |
+| walls | 556.7 mm | 537.4 mm | +3.6 % |
+| solid | 98.4 | 108.5 | −9.3 % |
+| **sparse infill** | **275.3** | **213.0** | **+29.2 %** |
+| total | 939.5 | 859.0 | +9.4 % |
+
+The control is the cube, a **wide** region: sparse infill 440.5 against 485.2 (−9.2 %) and total
+−1.2 %. So the infill rule is right on a large region and wrong on one only a few spacings wide —
+the torus's infill band at z = 4 is 8.94 mm minus two 1.2 mm wall bands, **6.5 mm**, against a
+15 % rectilinear spacing of `0.4 / 0.15` = **2.67 mm**. That is 2.4 spacings, and this engine lays
+about 1.3× the lines it should there.
+
+Ruled out on the way, so they are not re-measured:
+
+- **Not the region.** `hfw-cli fixtures/torus.stl --z 4` reports `2 contours` and `Wall loops 3,
+  gap strands 0` — the hole is there and the walls are right.
+- **Not the wall clipping.** `--walls 0` gives sparse infill 14.65 mm on that layer against
+  10.22 with three walls, so the infill region *is* clipped by the walls.
+- **Not the density setting.** Both slicers read `--density 0.15` / `--fill-density 15%`.
+- **Not the pattern direction.** Both fill at 135° on that layer.
+
+**Next step, and it is a small one**: a synthetic fixture — a bar `6.5 × 40 mm`, no walls, 15 %
+rectilinear — sliced by both, one layer, and **count the infill lines**. HFW should lay
+`6.5 / 2.67` ≈ 2–3 lines and the count says whether the extra lines come from an anchor at each
+end of every span (which would be right on a long span and wrong when the span count per line is
+1) or from the spacing itself. `crates/infill` is where the answer will be.
+
+Reproduce the isolation:
+
+```
+cd ~/dev/HFW
+sed 's/^flow *=.*/flow = 1.0/' profiles/voron_klipper.cfg > /tmp/oracle_profile.cfg
+./target/release/hfw-cli fixtures/torus.stl --profile /tmp/oracle_profile.cfg --walls 3 \
+    --layer-height 0.2 --density 0.15 --skin-top 5 --skin-bottom 4 --pattern rectilinear \
+    --gcode /tmp/hfw.gcode
+prusa-slicer --export-gcode --output /tmp/prusa.gcode --layer-height 0.2 \
+    --first-layer-height 0.2 --fill-density 15% --fill-pattern rectilinear --perimeters 3 \
+    --top-solid-layers 5 --bottom-solid-layers 4 --extrusion-width 0.4 \
+    --first-layer-extrusion-width 0.4 --skirts 0 --brim-width 0 --ensure-vertical-shell-thickness 0 \
+    fixtures/torus.stl
+```
+
 ## `ensure_vertical_shell_thickness = enabled` prints the `partial` result
 
 **Measured 2026-12-06.** This is what the sphere's −10.7 % against libslic3r actually is. The
