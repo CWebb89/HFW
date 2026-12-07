@@ -275,7 +275,7 @@
   ],
   [
    "internal_bridge_speed",
-   "bridge_speed"
+   "internal_bridge_speed"
   ],
   [
    "internal_bridge_flow",
@@ -1330,6 +1330,7 @@
   "inner_wall_line_width",
   "inner_wall_speed",
   "interface_shells",
+  "internal_bridge_acceleration",
   "internal_bridge_fan_speed",
   "internal_bridge_speed",
   "internal_solid_infill_acceleration",

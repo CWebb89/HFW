@@ -374,7 +374,7 @@ pub const ENGINE_NAMES: &[&str] = &[
     "z_offset",
 ];
 
-/// Dialect spellings that mean an engine setting: Orca/Bambu name -> engine name (146).
+/// Dialect spellings that mean an engine setting: Orca/Bambu name -> engine name (145).
 pub const RENAMES: &[(&str, &str)] = &[
     ("additional_fan_full_speed_layer", "full_fan_speed_layer"),
     (
@@ -454,7 +454,6 @@ pub const RENAMES: &[(&str, &str)] = &[
     ("inner_wall_line_width", "perimeter_extrusion_width"),
     ("internal_bridge_angle", "bridge_angle"),
     ("internal_bridge_flow", "bridge_flow_ratio"),
-    ("internal_bridge_speed", "bridge_speed"),
     (
         "internal_solid_infill_acceleration",
         "solid_infill_acceleration",
@@ -880,14 +879,10 @@ pub const APPLIED: &[(&str, &str)] = &[
     ("wipe", "wipe"),
 ];
 
-/// Engine setting -> this crate's key, semantics differ (21).
+/// Engine setting -> this crate's key, semantics differ (20).
 pub const PARTIAL: &[(&str, &str)] = &[
     ("avoid_crossing_perimeters", "avoid_crossing_perimeters"),
     ("brim_width", "brim_loops"),
-    (
-        "ensure_vertical_shell_thickness",
-        "ensure_vertical_shell_thickness",
-    ),
     ("external_perimeters_first", "inner_walls_first"),
     ("fill_pattern", "infill_pattern"),
     ("first_layer_perimeter_speed", "first_layer_inner_speed"),
@@ -917,7 +912,7 @@ pub const PARTIAL: &[(&str, &str)] = &[
     ),
 ];
 
-/// Key names this crate's own profiles use (324), accepted as-is.
+/// Key names this crate's own profiles use (326), accepted as-is.
 pub const NATIVE: &[&str] = &[
     "arc_fitting",
     "arc_fitting_tolerance",
@@ -1050,7 +1045,9 @@ pub const NATIVE: &[&str] = &[
     "inner_wall_speed",
     "inner_walls_first",
     "interface_shells",
+    "internal_bridge_acceleration",
     "internal_bridge_fan_speed",
+    "internal_bridge_speed",
     "ironing",
     "ironing_all_solid",
     "ironing_fan_speed",

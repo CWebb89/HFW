@@ -1590,7 +1590,16 @@ fn base_accel(feature: Feature, cfg: &PrinterConfig, first_layer: bool) -> f64 {
         Feature::Sparse => cfg.infill_accel,
         Feature::Support => cfg.support_accel,
         Feature::SupportInterface => cfg.support_interface_accel,
-        Feature::Bridge | Feature::InternalBridge => cfg.bridge_acceleration,
+        Feature::Bridge => cfg.bridge_acceleration,
+        // Negative is "not asked for", not "no control": zero is how a profile says it wants
+        // the machine's own acceleration kept, so the two cannot share a sentinel.
+        Feature::InternalBridge => {
+            if cfg.internal_bridge_acceleration >= 0.0 {
+                cfg.internal_bridge_acceleration
+            } else {
+                cfg.bridge_acceleration
+            }
+        }
         Feature::Ironing => 0.0,
         Feature::Skirt | Feature::Brim | Feature::Thin | Feature::Custom => 0.0,
     };
@@ -1859,7 +1868,14 @@ fn base_speed(feature: Feature, cfg: &PrinterConfig, first_layer: bool) -> f64 {
         Feature::Solid => cfg.solid_speed,
         Feature::TopSolid => top_solid,
         Feature::Sparse => cfg.infill_speed,
-        Feature::Bridge | Feature::InternalBridge => cfg.bridge_speed,
+        Feature::Bridge => cfg.bridge_speed,
+        Feature::InternalBridge => {
+            if cfg.internal_bridge_speed >= 0.0 {
+                cfg.internal_bridge_speed
+            } else {
+                cfg.bridge_speed
+            }
+        }
         Feature::Support => cfg.support_speed,
         Feature::SupportInterface => cfg.support_interface_speed,
         Feature::Ironing => cfg.ironing_speed,
@@ -4141,6 +4157,56 @@ fn sanitise(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    /// The internal bridge's own speed and acceleration, and what happens when a profile does
+    /// not ask for them.
+    ///
+    /// Negative is the sentinel for "not asked for" and falls back to the external bridge's
+    /// value; zero on the acceleration is not a sentinel but the profile saying it wants the
+    /// machine's own acceleration kept, exactly as `bridge_acceleration` reads.
+    #[test]
+    fn an_internal_bridge_takes_its_own_speed_when_the_profile_names_one() {
+        let mut cfg = PrinterConfig {
+            bridge_speed: 40.0,
+            bridge_acceleration: 3000.0,
+            ..PrinterConfig::default()
+        };
+        assert_eq!(
+            path_speed(Feature::InternalBridge, &cfg, false, 0.0),
+            path_speed(Feature::Bridge, &cfg, false, 0.0),
+            "unset, an internal bridge prints at the external bridge's speed"
+        );
+        assert_eq!(
+            base_accel(Feature::InternalBridge, &cfg, false),
+            base_accel(Feature::Bridge, &cfg, false),
+            "and at its acceleration"
+        );
+
+        cfg.internal_bridge_speed = 60.0;
+        cfg.internal_bridge_acceleration = 1500.0;
+        assert_eq!(
+            path_speed(Feature::InternalBridge, &cfg, false, 0.0),
+            60.0,
+            "the profile's own internal bridge speed wins when it is named"
+        );
+        assert_eq!(
+            base_accel(Feature::InternalBridge, &cfg, false),
+            1500.0,
+            "so does its acceleration"
+        );
+        assert_eq!(
+            path_speed(Feature::Bridge, &cfg, false, 0.0),
+            40.0,
+            "and the external bridge is untouched"
+        );
+
+        cfg.internal_bridge_acceleration = 0.0;
+        assert_eq!(
+            base_accel(Feature::InternalBridge, &cfg, false),
+            0.0,
+            "zero means the machine keeps its own acceleration, not 'use the bridge's'"
+        );
+    }
 
     #[test]
     fn a_collapsed_ring_is_not_printed() {

@@ -960,3 +960,43 @@ profile never asked for would be the guess this repository keeps paying for.
 
 **How to reverse**: one variant in `crates/walls`, one in `crates/gcode`, and the `is_bridge()` calls
 collapse back to `== Feature::Bridge`.
+
+## DECISION-22: `internal_bridge_speed` and `internal_bridge_acceleration` exist, and default to the bridge's
+
+Until now `internal_bridge_speed` was a *dialect alias for `bridge_speed`*: a profile written for
+Orca that asked for a 150 % internal bridge speed set the **external** bridge's speed instead. The
+engine could not express the difference because it had no field to put it in.
+
+Both keys are now real (`crates/config/src/lib.rs`), the alias is gone from
+`crates/config/assets/dialect.json`, and the writer reads them with a negative sentinel meaning
+"not asked for — use the bridge's":
+
+```
+internal_bridge_speed        < 0  -> bridge_speed
+internal_bridge_acceleration < 0  -> bridge_acceleration
+```
+
+Zero is **not** a sentinel on the acceleration: that is how a profile says it wants the machine's
+own acceleration kept, exactly as `bridge_acceleration` reads, so the two cannot share one. The
+speed uses the same rule for consistency and because a zero-speed feature is not a thing a profile
+means.
+
+**Measured**: `hfw-cli fixtures/cube.stl --profile profiles/voron_klipper.cfg --gcode` gives
+`F2076` on the `;TYPE:Internal bridge` lines; the same profile with `internal_bridge_speed = 60`
+gives `F3115`, which is **×1.50 = 60/40**, the ratio of the two speeds — the span rule scales both
+the same way, so the key reaches the printer. `crates/gcode/src/writer.rs` has the unit test
+(`an_internal_bridge_takes_its_own_speed_when_the_profile_names_one`), verified to fail with the
+fallback removed (left 40.0, right 60.0).
+
+**Why the default is the bridge's speed, and the profile says nothing**: the two references
+disagree. Orca has both keys; PrusaSlicer 2.9.7 has neither (`prusa-slicer --help-fff` lists no
+`internal_bridge` option at all), so it prints an internal bridge at the bridge's speed — which is
+what this engine does. Writing Orca's 150 %/100 % into the profile without measuring it against the
+reference that uses it would be a guess, and this machine cannot measure it: OrcaSlicer does not
+start here (`libavformat.so.61` is missing), which is also why the oracle's Orca column has read
+0.0 for this whole panel. **The moment Orca can run, the measurement is one line of profile and one
+oracle comparison.**
+
+Panel unchanged, as it must be for a default that reproduces the old behaviour: cube −1.8 %,
+sphere −1.3 %, torus −0.3 %. Gate: **713 tests, 712 passed, 1 failed** (the engraving test,
+still open).

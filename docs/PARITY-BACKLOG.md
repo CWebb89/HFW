@@ -41,8 +41,8 @@ is the work a setting cannot express.
 
 ## Settings: libslic3r has them, this engine does not
 
-383 settings are defined by the reference dialect; 372 of them
-are applicable to this machine and 310 of those are applied. The
+385 settings are defined by the reference dialect; 374 of them
+are applicable to this machine and 312 of those are applied. The
 11 rows this ledger does not score are colour mixing, purge
 and wipe volumes, which mean nothing to a single-extruder engine.
 

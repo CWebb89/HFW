@@ -536,6 +536,8 @@ impl PrinterConfig {
             self.travel_speed,
             self.travel_speed_z,
             self.bridge_speed,
+            self.internal_bridge_speed,
+            self.internal_bridge_acceleration,
             self.ironing_speed,
             self.first_layer_speed,
             self.first_layer_infill_speed,
@@ -1116,6 +1118,10 @@ impl PrinterConfig {
             }
             "over_bridge_speed" => self.over_bridge_speed = number(key, value)?,
             "internal_bridge_fan_speed" => self.internal_bridge_fan_speed = number(key, value)?,
+            "internal_bridge_speed" => self.internal_bridge_speed = number(key, value)?,
+            "internal_bridge_acceleration" => {
+                self.internal_bridge_acceleration = number(key, value)?
+            }
             "enable_overhang_bridge_fan" => self.enable_overhang_bridge_fan = boolean(key, value)?,
             "retract_before_wipe" => self.retract_before_wipe = percent_value(key, value)?,
             "only_retract_when_crossing_perimeters" => {

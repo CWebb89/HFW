@@ -624,6 +624,18 @@ pub struct PrinterConfig {
     pub filament_infill_max_crossing_speed: f64,
     /// Speed for solid infill printed over a bridge of the layer below, in mm/s.
     pub over_bridge_speed: f64,
+    /// Speed for a skin layer printed over sparse infill, in mm/s.
+    ///
+    /// Negative leaves it on `bridge_speed`. The two references disagree here — Orca has the key
+    /// and PrusaSlicer 2.9.7 does not — so the value is a measurement this repository has not
+    /// been able to make yet (OrcaSlicer will not start on this machine); the fallback is the
+    /// external bridge's speed, which is what PrusaSlicer prints (docs/DECISIONS.md, DECISION-22).
+    pub internal_bridge_speed: f64,
+    /// Acceleration for a skin layer printed over sparse infill, in mm/s².
+    ///
+    /// Zero disables acceleration control, exactly as `bridge_acceleration` does. Negative leaves
+    /// it on `bridge_acceleration`.
+    pub internal_bridge_acceleration: f64,
     /// Fan duty over bridges that nothing above covers, as a percentage.
     ///
     /// Negative leaves the bridge on the bridge fan. A part's visible bridges are
@@ -1253,6 +1265,8 @@ impl Default for PrinterConfig {
             filament_infill_max_speed: 0.0,
             filament_infill_max_crossing_speed: 0.0,
             over_bridge_speed: 0.0,
+            internal_bridge_speed: -1.0,
+            internal_bridge_acceleration: -1.0,
             internal_bridge_fan_speed: -1.0,
             enable_overhang_bridge_fan: true,
             retract_before_wipe: 100.0,

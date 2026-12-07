@@ -20,7 +20,7 @@ pub struct Row {
     pub status: &'static str,
 }
 
-/// Every setting the surface carries (383), in name order.
+/// Every setting the surface carries (385), in name order.
 pub const ROWS: &[Row] = &[
     Row {
         name: "arc_fitting",
@@ -1303,11 +1303,27 @@ pub const ROWS: &[Row] = &[
         status: "missing",
     },
     Row {
+        name: "internal_bridge_acceleration",
+        hfw: "",
+        location: "Engine",
+        kind: "engine",
+        unit: "",
+        status: "applied",
+    },
+    Row {
         name: "internal_bridge_fan_speed",
         hfw: "",
         location: "Filament",
         kind: "int",
         unit: "%",
+        status: "applied",
+    },
+    Row {
+        name: "internal_bridge_speed",
+        hfw: "",
+        location: "Engine",
+        kind: "engine",
+        unit: "",
         status: "applied",
     },
     Row {

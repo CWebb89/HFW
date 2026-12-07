@@ -52,14 +52,14 @@ Tier n/a — not applicable to a Klipper FDM target (SLA, colour mixing, Bambu f
 
 ## Where the numbers stand
 
-- settings in the engine's FDM table: **383**
-- applicable to a Klipper FDM target: **372**
-- `applied` in HFW today: **310** (83%)
+- settings in the engine's FDM table: **385**
+- applicable to a Klipper FDM target: **374**
+- `applied` in HFW today: **312** (83%)
 - `partial`: **5**
 - `missing`: **57**
 - `n/a` (excluded with reason): **11**
 - legacy-table names not in the modern table: **214**
-- names Orca profiles use that are not engine settings: **236**
+- names Orca profiles use that are not engine settings: **237**
 
 By tier, applicable only:
 
@@ -68,7 +68,7 @@ By tier, applicable only:
 | 0e | 24 |
 | 0m | 18 |
 | 0p | 34 |
-| 1 | 247 |
+| 1 | 249 |
 | 2 | 48 |
 
 Tier 2 is the whole of the hard work; tiers 0e, 0m, 0p and 1 are
@@ -77,7 +77,7 @@ falls to zero.
 
 ## The whole table, by category
 
-### Engine only (19 settings, 0 missing)
+### Engine only (21 settings, 0 missing)
 
 | Setting | Tier | Status | HFW key | Type | Default | Unit | Location |
 |---|---|---|---|---|---|---|---|
@@ -86,6 +86,8 @@ falls to zero.
 | `gantry_height` | 1 | applied | accepted by this engine, absent from the upstream definition table | engine | — |  |  |
 | `infill_combination_max_layer_height` | 1 | applied | accepted by this engine, absent from the upstream definition table | engine | — |  |  |
 | `inner_wall_speed` | 1 | applied | accepted by this engine, absent from the upstream definition table | engine | — |  |  |
+| `internal_bridge_acceleration` | 1 | applied | accepted by this engine, absent from the upstream definition table | engine | — |  |  |
+| `internal_bridge_speed` | 1 | applied | accepted by this engine, absent from the upstream definition table | engine | — |  |  |
 | `ironing_flow` | 1 | applied | accepted by this engine, absent from the upstream definition table | engine | — |  |  |
 | `line_width` | 1 | applied | accepted by this engine, absent from the upstream definition table | engine | — |  |  |
 | `outer_wall_speed` | 1 | applied | accepted by this engine, absent from the upstream definition table | engine | — |  |  |
@@ -892,7 +894,6 @@ left-hand name and apply it to the right-hand behaviour.
 | `inner_wall_acceleration` | `perimeter_acceleration` | applied |
 | `inner_wall_line_width` | `perimeter_extrusion_width` | applied |
 | `inner_wall_speed` | `perimeter_speed` | applied |
-| `internal_bridge_speed` | `bridge_speed` | applied |
 | `internal_solid_infill_acceleration` | `solid_infill_acceleration` | applied |
 | `internal_solid_infill_line_width` | `solid_infill_extrusion_width` | applied |
 | `internal_solid_infill_speed` | `solid_infill_speed` | applied |
@@ -1036,6 +1037,8 @@ next-layer already drives does not have them either.
 - `initial_layer_travel_jerk`
 - `initial_layer_travel_speed`
 - `inner_wall_jerk`
+- `internal_bridge_acceleration`
+- `internal_bridge_speed`
 - `ironing_flow`
 - `line_width`
 - `long_retractions_when_cut`

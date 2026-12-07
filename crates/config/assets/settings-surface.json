@@ -3,9 +3,9 @@
  "version": 3,
  "generated_by": "tools/gen-settings-ledger.py",
  "counts": {
-  "settings": 383,
-  "applicable": 372,
-  "applied": 310,
+  "settings": 385,
+  "applicable": 374,
+  "applied": 312,
   "partial": 5,
   "missing": 57,
   "not_applicable": 11
@@ -2218,6 +2218,19 @@
    "per_object": false
   },
   {
+   "name": "internal_bridge_acceleration",
+   "hfw": "accepted by this engine, absent from the upstream definition table",
+   "tier": "1",
+   "status": "applied",
+   "type": "engine",
+   "default": "\u2014",
+   "unit": "",
+   "location": "Engine",
+   "category": "Engine only",
+   "source": "crates/config/src/parse.rs",
+   "per_object": false
+  },
+  {
    "name": "internal_bridge_fan_speed",
    "hfw": "",
    "tier": "1",
@@ -2228,6 +2241,19 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
+   "per_object": false
+  },
+  {
+   "name": "internal_bridge_speed",
+   "hfw": "accepted by this engine, absent from the upstream definition table",
+   "tier": "1",
+   "status": "applied",
+   "type": "engine",
+   "default": "\u2014",
+   "unit": "",
+   "location": "Engine",
+   "category": "Engine only",
+   "source": "crates/config/src/parse.rs",
    "per_object": false
   },
   {
