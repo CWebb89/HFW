@@ -27,7 +27,9 @@ wrong (+24 %). The oracle's own number was +3.4 %. **Only the last one was measu
 
 `scripts/oracle.py --layers` reads every slice with one reader, `extrusions()`, so the total and
 the per-layer table cannot disagree: a move counts when it has an X or a Y, a positive E, and is
-not a skirt; M82 and M83 are both handled, and were not before. It then prints
+not a skirt. (M82/M83 handling was already correct here; it was a throwaway script written during
+this session that read a relative file as absolute and reported +131 %, and that is the failure the
+shared reader exists to prevent.) It then prints
 
 - the layers whose differences carry nine tenths of the absolute gap,
 - the median layer delta and how many layers are within 1 %,
