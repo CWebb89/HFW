@@ -474,6 +474,34 @@ Two things follow, and the second is the one to fix:
 **Not a defect in the line count.** On the 6.5 mm bar the path lengths agree (139.8 mm against
 143.0 mm at z = 0.6), so the region, the spacing and the pattern are all right.
 
+### The flow was not the cause — an experiment that falsified the claim above
+
+`section_area` (`crates/gcode/src/writer.rs`) gives the corner treatment to perimeters only and the
+plain rectangle to everything else, and its own doc comment defends that: skin and infill beads
+"merge into their neighbours and fill the region solid", so the rectangle is the right volume.
+Giving `Feature::Sparse` the corner treatment too was tried, built and measured:
+
+| | before | with sparse on the bead area | PrusaSlicer |
+| --- | --- | --- | --- |
+| cube | 1359.3 mm | 1312.0 | 1375.12 |
+| torus | 939.5 | 911.3 | 858.95 |
+| sphere | 1842.0 | 1754.7 | 1854.62 |
+
+It improves the torus (+9.4 % → +6.1 %) and **breaks the cube and the sphere**, which were −1.2 %
+and −0.7 %. So the 12 % flow difference is real but it is *cancelled* on the shapes that were
+right, and the thing that varies is the **path length**:
+
+| sparse infill, in filament | HFW | PrusaSlicer | |
+| --- | --- | --- | --- |
+| cube (wide region) | 440.5 mm | 485.2 mm | **−9.2 %** |
+| torus (narrow region) | 275.3 | 213.0 | **+29.2 %** |
+
+With this engine laying the same class 12 % heavier per millimetre, those two numbers mean the
+**length** is −19 % on a wide region and **+15 %** on a narrow one. So the defect is the infill
+**spacing or anchoring rule**, in `crates/infill` — too few lines where the region is wide, too many
+where it is narrow — and the flow constant is a coincidence that hides on a cube. The experiment was
+reverted; the engine is unchanged.
+
 ## A narrow curved region is infilled ~29 % heavier than 15 % asks
 
 **Measured 2026-12-06.** This is the torus's +9.4 % against libslic3r, and it is **not** walls.
