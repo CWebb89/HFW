@@ -1006,6 +1006,58 @@ the problem. Its own G-code, measured per tag:
 And the bridge's line spacing, measured from the G-code's own segment geometry: **0.454 mm** against
 the configured `width / bridge_density` = 0.4 / 1.05 = **0.381 mm**.
 
+### Found: the bridge bead is a nozzle-height bead, and this engine tags 82 layers where a sphere needs 2
+
+**2026-12-07.** Two measurements settle it.
+
+**1. The references print bridge lines with `;HEIGHT:0.4`**, a nozzle-diameter-tall bead, where this
+engine prints `;HEIGHT:0.2`:
+
+| file, bridge layer of bridge30 | `;WIDTH:` | `;HEIGHT:` |
+| --- | ---: | ---: |
+| hfw | 0.4 | **0.2** |
+| Orca | 0.4 | **0.4** |
+| Prusa | 0.4008 | **0.4** |
+
+0.4 x 0.4 = 0.16 mm3 per millimetre against this engine's 0.4 x 0.2 = 0.08; measured 0.1256 against
+0.0702, i.e. the references fill about 78 % of the thick bead. This engine has the same idea in
+`crates/gcode/src/writer.rs:1994` - `bridge_height` returns the nozzle diameter when `thick_bridges`
+is on - and its profile has the key off.
+
+**One earlier claim is withdrawn.** This entry said `thick_bridges` was volume-neutral because Prusa's
+bridge volume came back at 80.42 mm3 with the setting forced to 0 through `--load`. Forcing it again
+and reading the emitted `;HEIGHT:` shows why that proves nothing: the run still printed 133 of its 176
+bridge moves at **0.4**, so either the ini did not reach the bridge height or the height is not what
+`thick_bridges` controls in this build. The setting cannot be used as an explanation in either
+direction, and the references' 0.4-tall bridge bead stands on its own evidence.
+
+**2. The classifier is 41x too wide on a sphere.** Layers carrying a bridge tag, 150-layer sphere:
+
+| | layers | bead height |
+| --- | ---: | --- |
+| hfw | **82** | 0.2 everywhere |
+| Orca | 2 | one at 0.4, one at 0.2 |
+| Prusa | 2 | 0.4 |
+
+So this engine marks **82 of 150 layers** of a sphere as a bridge, and the references mark two. The
+marker is not cosmetic: it carries `bridge_speed = 40` and `bridge_fan_speed = 100`, so most of a
+sphere is printed slowly with the part fan at full - and it is exactly what amplifies `thick_bridges`
+into the +12.3 % / +18.2 % / +15.5 % failures measured on the curved shapes when the key was flipped.
+
+On bridge30 the classification agrees (one bridge layer, both sides), so the rule is right about
+plates over sparse fill and wrong about a sphere. The difference is the shape of the unsupported
+solid: on the cube and the bridge coupon it is a **plate spanning a gap between two anchored sides**;
+on the sphere's equator it is a **one-bead ring hugging the wall**, with one anchor and no span.
+
+### What closes both, in one change
+
+1. **Require a span.** The bridged mask must be wide enough to be a bridge at all - at least two
+   beads across, so something can actually span. A one-bead ring is not a span and the references do
+   not treat it as one. `anchored_fraction` already scores one side; this adds the other.
+2. **Then turn `thick_bridges` on** in `profiles/voron_klipper.cfg`, which is the references' bead,
+   and re-measure: bridge30 should close from -5.3 % to about 0 %, and the curved shapes must stay
+   where they are (-0.2 %, +1.5 %, +2.8 %).
+
 ### Measured: neither spanning nor flow, and not `thick_bridges`
 
 **2026-12-07, same day.** With the references' layers tracked from their `G1 Z` moves (the earlier reader
