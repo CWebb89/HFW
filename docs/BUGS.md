@@ -6,6 +6,12 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 ---
 
+**Instrument, 2026-12-06:** this cannot be measured from a shell. `hfw-cli` has no text or
+negative-volume option, so the only path to the defect is the C ABI that the test already uses —
+which means the replacement instrument is a Rust test, not a script: slice the cube with and
+without the text volume, and compare the **layers the text occupies** rather than two plate totals.
+Until that exists, the numbers in this entry are the only ones there are, and they are noise.
+
 ## B-1 — `contact_nodes` panics on a hook-shaped support patch (fixed 2026-12-06)
 
 **Symptom.** Slicing a plate with supports on panicked the worker thread:
@@ -836,37 +842,5 @@ else.
 like the cost, so the band was rebuilt on the file's own `chamfer_cells` distance field. It
 measured **13.28 G — 1 % cheaper, not cheaper in any useful sense — and lost 0.8 % of the sphere's
 total** (2049.0 mm against 2065.9) to cell quantisation at `skin_res = 0.1`. The offsets are exact
-and cost the same, so they stayed. Recorded so the next person does not spend an hour there.
 
-Reproduce the whole analysis (30 s each): the two reference slices are
-
-```
-prusa-slicer --export-gcode --output /tmp/p-enabled.gcode --layer-height 0.2 \
-    --first-layer-height 0.2 --fill-density 15% --fill-pattern rectilinear --perimeters 3 \
-    --top-solid-layers 5 --bottom-solid-layers 4 --extrusion-width 0.4 \
-    --first-layer-extrusion-width 0.4 --skirts 0 --brim-width 0 \
-    --ensure-vertical-shell-thickness enabled fixtures/sphere.stl
-```
-
-and the same with `partial`, then group `;TYPE:Solid infill` segments by radius per `;Z:` layer.
-HFW's side is `./target/release/hfw-cli fixtures/sphere.stl --profile /tmp/oracle_profile.cfg
---walls 3 --layer-height 0.2 --density 0.15 --skin-top 5 --skin-bottom 4 --pattern rectilinear`.
-
-
-## The infill walk spent 41 % of the path; it is now bounded by the joins it saves
-
-**Found and fixed 2026-12-06.** The torus's +9.4 % against libslic3r was the shell *walk* that joins
-two sparse infill lines into one path to save a retraction. Its budget was `WALK_SHARE = 1.0` of
-the fill's **whole path length**, and the code's own comment says why that is wrong:
-
-> it is not worth it on a closed shell, where every line end has a neighbour along the wall and a
-> greedy walk chains the whole layer into one long bead around the part.
-
-A torus is exactly that shell. Measured on one layer (z = 4.0, fill at 135°), extruded segments split
-by whether they run along the fill or across it:
-
-| | line segments | join segments |
-| --- | --- | --- |
-| before | 49, 180.8 mm | **130, 126.5 mm — 41 % of the infill path** |
-
-[Showing lines 1-844 of 877 (50.0KB limit). Use offset=845 to continue.]
+[Showing lines 1-838 of 872 (50.0KB limit). Use offset=839 to continue.]
