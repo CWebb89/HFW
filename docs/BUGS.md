@@ -1049,6 +1049,53 @@ plates over sparse fill and wrong about a sphere. The difference is the shape of
 solid: on the cube and the bridge coupon it is a **plate spanning a gap between two anchored sides**;
 on the sphere's equator it is a **one-bead ring hugging the wall**, with one anchor and no span.
 
+### Landed: the span requirement, 82 layers to 2
+
+**2026-12-07.** `interior_depth` (a two-pass chamfer over the bridged mask) measures how far the
+deepest cell sits inside that mask, and the internal-bridge block now requires **1.5 bead widths** of
+it - a region about three beads across, which is the least that can have a gap in it. The threshold
+was chosen by sweeping it against the references, not against the panel:
+
+| threshold | sphere layers tagged | bridge30 layers tagged |
+| --- | ---: | ---: |
+| 0.75 beads (first attempt) | 36 | 5 |
+| 1.0 | 22 | 5 |
+| **1.5** | **2** | **5** |
+| 2.0 | 2 | 5 |
+| 3.0 | 2 | 5 |
+
+Two is what Orca and Prusa each produce on that sphere, and bridge30 keeps all five of its spanning
+layers, so 1.5 is the smallest value that matches and 3.0 is the largest that still does. The panel is
+unchanged by it (the tag carries speed and fan, not volume): cube -1.3 %, sphere -0.2 %, torus +1.8 %
+(was +1.5), cone +3.3 %, bridge30 -5.3 %, overhangs -1.3 / -0.7 / -1.6 %, stress_gear -1.0 %.
+
+`a_one_bead_ring_has_no_span_and_a_plate_has_one` pins the arithmetic, and its own comment says
+plainly that the behaviour was measured on the fixtures rather than in the test.
+
+### Not landed: the thick bead, which needs the classifier to agree first
+
+With `thick_bridges = 1` and the measured `bridge_flow = 0.785` (the references deposit 0.1256 mm3 per
+millimetre of a nozzle-tall bead whose cross-section is 0.16), the panel reads:
+
+| fixture | before | thick bead on |
+| --- | ---: | ---: |
+| cube | -1.3 % | **-0.2 %** |
+| bridge30 | -5.3 % | **-2.2 %** |
+| sphere | -0.2 % | +1.0 % |
+| torus | +1.5 % | +5.5 % |
+| overhang | -1.3 % | +4.3 % |
+| overhang_span | -0.7 % | +5.1 % |
+| overhang_tall | -1.6 % | +1.4 % |
+| stress_gear | -1.0 % | +1.4 % |
+| cone | +2.8 % | +3.3 % |
+
+Mean absolute deviation 1.74 % -> 2.71 %, and six of nine shapes outside their own reference spread
+instead of one. The reason is visible in the tag counts: on `overhang.stl` this engine still tags **5**
+layers as bridges where both references tag **2**, so the thick bead is applied to three layers they
+print as ordinary solid. The profile therefore keeps `thick_bridges = 0` and `bridge_flow = 1.0`, with
+the measured values and the reason written beside them, and the next step is the classifier on
+overhangs - not a constant.
+
 ### What closes both, in one change
 
 1. **Require a span.** The bridged mask must be wide enough to be a bridge at all - at least two

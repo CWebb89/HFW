@@ -1880,7 +1880,17 @@ pub fn infill_layer(
     let over_sparse = cache.sparse_below_bits(k, ip, p);
     if !all_solid && !forced_solid && over_sparse.iter().any(|w| *w != 0) {
         let bridged: Vec<u64> = solid.iter().zip(&over_sparse).map(|(s, o)| s & o).collect();
-        if bridged.iter().any(|w| *w != 0) {
+        // A bridge needs a gap to cross. A one-bead ring resting on sparse fill has one
+        // anchor and no span, and the references print it as plain solid infill; a plate
+        // over a void does span, and they bridge it. The depth of the region is what tells
+        // them apart - half a bead for the ring, half the span for the plate - so the test
+        // is a length, not a bead count.
+        // 1.5 beads deep, so the region is at least about three beads across: a runner
+        // narrower than that is a wall-adjacent band the references print as solid fill.
+        // Measured on a 150-layer sphere this takes the tagged layers from 82 to 2, which
+        // is what both references produce, and leaves bridge30's five where they were.
+        let spans = interior_depth(&bridged, &grid.grid) >= 1.5 * ip.bridge.width;
+        if spans && bridged.iter().any(|w| *w != 0) {
             lines.retain(|line| {
                 !matches!(line.kind, Kind::Solid | Kind::TopSolid)
                     || !line_lands_in(&bridged, &grid.grid, line)
@@ -1916,6 +1926,71 @@ pub fn infill_layer(
         }
     }
     lines
+}
+
+/// How deep the deepest set cell sits inside `mask`, in millimetres.
+///
+/// A bridge needs something to span. This engine marks a layer as bridging where its
+/// solid fill rests on sparse fill, which is right for a plate over a void and wrong for a
+/// one-bead ring hugging a wall: measured on a 150-layer sphere it tagged **82 layers** as
+/// bridges where both references tag two (docs/BUGS.md). The ring's depth is half its
+/// width; a plate's is half its span, so the depth separates them without a constant that
+/// depends on the shape.
+fn interior_depth(mask: &[u64], g: &Grid) -> f64 {
+    let (nx, ny) = (g.nx, g.ny);
+    if nx == 0 || ny == 0 {
+        return 0.0;
+    }
+    let set = |ix: usize, iy: usize| cell_set(mask, g, ix as i64, iy as i64);
+    // Two-pass chamfer: forward from the top-left, backward from the bottom-right.
+    let far = 1e9f64;
+    let mut d = vec![far; nx * ny];
+    for iy in 0..ny {
+        for ix in 0..nx {
+            let i = iy * nx + ix;
+            if !set(ix, iy) {
+                d[i] = 0.0;
+                continue;
+            }
+            let mut m = far;
+            if ix > 0 {
+                m = m.min(d[i - 1] + 1.0);
+            }
+            if iy > 0 {
+                m = m.min(d[i - nx] + 1.0);
+                if ix > 0 {
+                    m = m.min(d[i - nx - 1] + std::f64::consts::SQRT_2);
+                }
+                if ix + 1 < nx {
+                    m = m.min(d[i - nx + 1] + std::f64::consts::SQRT_2);
+                }
+            }
+            d[i] = m;
+        }
+    }
+    for iy in (0..ny).rev() {
+        for ix in (0..nx).rev() {
+            let i = iy * nx + ix;
+            if d[i] == 0.0 {
+                continue;
+            }
+            let mut m = d[i];
+            if ix + 1 < nx {
+                m = m.min(d[i + 1] + 1.0);
+            }
+            if iy + 1 < ny {
+                m = m.min(d[i + nx] + 1.0);
+                if ix > 0 {
+                    m = m.min(d[i + nx - 1] + std::f64::consts::SQRT_2);
+                }
+                if ix + 1 < nx {
+                    m = m.min(d[i + nx + 1] + std::f64::consts::SQRT_2);
+                }
+            }
+            d[i] = m;
+        }
+    }
+    d.iter().fold(0.0f64, |a, b| a.max(*b)) * g.h
 }
 
 /// True when a line's midpoint falls on a set cell.
@@ -2614,6 +2689,47 @@ mod tests {
         assert!(
             (parts[0].area() - 100.0).abs() < 1e-6,
             "the square is intact"
+        );
+    }
+
+    /// A bridge needs a gap to cross; a one-bead ring does not have one.
+    ///
+    /// This pins the *arithmetic* the classifier now uses, not the classifier: on a 150-layer
+    /// sphere the change takes the tagged layers from 82 to exactly the two both references
+    /// produce, and that was measured with `/tmp/countb.py` against the kept G-code, not here.
+    /// The separation has no shape-dependent constant - half a bead for the ring, half the
+    /// span for a plate - and the second assertion shows the chosen threshold sits between
+    /// the two rather than on top of one of them.
+    #[test]
+    fn a_one_bead_ring_has_no_span_and_a_plate_has_one() {
+        let w = 0.4;
+        let square = Region::new(vec![vec![
+            V2::new(0.0, 0.0),
+            V2::new(20.0, 0.0),
+            V2::new(20.0, 20.0),
+            V2::new(0.0, 20.0),
+        ]]);
+        let regions = vec![square.clone()];
+        let grid = SkinGrid::new(&regions, 0.1);
+        let plate = grid.packed(&square);
+        let plate_depth = interior_depth(&plate, &grid.grid);
+        assert!(
+            plate_depth > 1.5 * w,
+            "a 20 mm plate spans: depth {plate_depth}"
+        );
+        let outer = grid.packed(&square);
+        let inner = grid.packed(&hfw_walls::offset_region(&square, -w, 0.05));
+        let ring: Vec<u64> = outer.iter().zip(&inner).map(|(o, i)| o & !*i).collect();
+        let ring_depth = interior_depth(&ring, &grid.grid);
+        assert!(
+            ring_depth < 1.5 * w,
+            "a one-bead ring must not span, got depth {ring_depth}"
+        );
+        // And the separation is real: at 0.75 beads the ring *did* pass (that was the first
+        // attempt, and a sphere still tagged 36 layers), so the two thresholds straddle it.
+        assert!(
+            ring_depth >= 0.75 * w - 1e-9,
+            "the ring sat above the old threshold, got {ring_depth}"
         );
     }
 
