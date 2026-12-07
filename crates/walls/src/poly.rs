@@ -21,7 +21,9 @@
 
 use std::collections::HashMap;
 
-use hfw_kernel::{difference_rings, offset_rings, Join, Region, SegIndex, V2};
+use hfw_kernel::{
+    difference_rings, offset_rings, ring_signed_area, Bounds, Join, Region, SegIndex, V2,
+};
 
 use crate::params::Params;
 use crate::{simplify, Kind, Line, Output, Stats};
@@ -213,7 +215,13 @@ fn push_loops(
         if ring.len() < 3 {
             continue;
         }
-        let widths = vec![width; ring.len()];
+        let Some(widths) = bead_widths(ring, width, p.w_min, p.w_max) else {
+            // The whole ring is tighter than the narrowest bead the profile will print: what is
+            // inside it belongs to the gap pass, which lays one strand of the strip's measured
+            // width instead of two beads that would both be too thin to print.
+            continue;
+        };
+
         let (pts, w) = simplify(ring, &widths, p.simplify, 0.05 * p.w, true);
         if pts.len() < 3 {
             continue;
@@ -231,6 +239,100 @@ fn push_loops(
     }
 }
 
+/// The bead width at every vertex of one offset ring.
+///
+/// A loop's bead is one `width` centred on the eroded region's boundary, so the two loops that
+/// face each other across a strip overlap by `width - h`, where `h` is that strip's own width at
+/// the vertex. Giving each side `(width + h) / 2` makes the two meet exactly — no gap and no
+/// material printed twice — and where `h >= width` there is nothing to share, so the bead is
+/// nominal. That is the whole difference between "a wall is a ladder of constant beads" and what
+/// the references do: a 1.5 mm wall is 0.4 + 0.35 + 0.35 + 0.4, not two 0.4 mm beads that overlap
+/// by 0.1 mm in the middle.
+///
+/// `h` is measured **per vertex**. A ring's narrowest point is not its width, and shrinking a
+/// whole loop because one corner of it is tight would leave the rest of it under-filled. The
+/// measurement is the same one the gap pass makes: a ray along the inward normal to the point
+/// where the far side of the strip becomes the nearer boundary, doubled.
+///
+/// `None` when the ring cannot be printed at all: every width would fall below `floor`, the
+/// narrowest bead the profile extrudes.
+fn bead_widths(ring: &[V2], width: f64, floor: f64, ceiling: f64) -> Option<Vec<f64>> {
+    let n = ring.len();
+    if n < 3 || !(width.is_finite() && width > 0.0) {
+        return None;
+    }
+    let segs: Vec<(V2, V2)> = (0..n).map(|i| (ring[i], ring[(i + 1) % n])).collect();
+    let mut bounds = Bounds::empty();
+    for (a, b) in &segs {
+        bounds.add(*a);
+        bounds.add(*b);
+    }
+    if bounds.is_empty() {
+        return None;
+    }
+    let index = SegIndex::new(segs, bounds.grown(width), 0.5 * width);
+    // The eroded region is the ring's interior, whose side of the ring depends on its winding.
+    let leftwards = ring_signed_area(ring) >= 0.0;
+    // Measured **on the edges, not at the vertices**: an offset ring's vertices are its corners,
+    // and a corner has no strip across it — the far side there is square to the near one, which is
+    // the case `side_ray` refuses by design. The strip is across an edge, so each edge is measured
+    // at its midpoint and both of its ends take the narrower of the edges they belong to.
+    // An edge that measures nothing has no strip across it at all — it is the end of a wider run —
+    // and that must not compete with the edge that did measure one: a 1.7 mm bar's second loop is
+    // 0.5 mm across its length and 37 mm across its ends, and taking the smaller of those two
+    // numbers made the whole loop nominal. Unmeasured stays infinite until the end.
+    // The strip has to be measured out to the width at which this bead stops sharing (`share_to`
+    // below), and `side_ray` only looks half of the cap it is given.
+    let share_to = width + floor;
+    let reach = 2.0 * share_to + 1e-9;
+    let mut strip = vec![f64::INFINITY; n];
+    for i in 0..n {
+        let a = ring[i];
+        let b = ring[(i + 1) % n];
+        let edge = b - a;
+        if edge.len2() < 1e-18 {
+            continue;
+        }
+        let normal = V2::new(-edge.y, edge.x).norm();
+        let inward = if leftwards { normal } else { -normal };
+        // Measured one bead out; past that the answer is "no sharing needed" whatever it is.
+        let Some(half) = side_ray(&index, a.lerp(b, 0.5), inward, reach, 0.25 * width) else {
+            continue;
+        };
+        let h = 2.0 * half;
+        strip[i] = strip[i].min(h);
+        strip[(i + 1) % n] = strip[(i + 1) % n].min(h);
+    }
+    for s in strip.iter_mut() {
+        if !s.is_finite() {
+            *s = width;
+        }
+    }
+    let tightest = 2.0 * floor - width;
+    let any_room = strip.iter().any(|h| *h >= tightest);
+    if !any_room {
+        return None;
+    }
+    // The bead takes half the strip when two things must be true at once: the strip is what is left
+    // after this loop, and the gap pass could not print it. That pass lays one strand of the
+    // measured width and refuses anything under half a bead, so a strip narrower than `floor` has
+    // no printer other than this bead. For a strip from `width` to `width + floor` the bead takes
+    // `(width + h) / 2` and the two sides of the ring close on it exactly; past that the strip is
+    // the gap pass's business and the bead stays nominal — which is what keeps a wide region's
+    // walls at their profile width.
+    Some(
+        strip
+            .into_iter()
+            .map(|h| {
+                if h < share_to {
+                    (0.5 * (width + h)).clamp(floor, ceiling)
+                } else {
+                    width
+                }
+            })
+            .collect(),
+    )
+}
 /// One point on a gap's boundary with the strand that would fill the gap from there.
 struct Sample {
     centre: V2,
@@ -520,6 +622,9 @@ fn walk(
             let reach = 2.0 * widest + step;
             let half = side_ray(index, at, inward, reach, step);
             let width = half.map(|h| 2.0 * h).unwrap_or(0.0);
+            // Kept up to two beads rather than capped at one: a strip between `w_max` and `2 w_max`
+            // is filled by two lanes (below), and capping the measurement at one bead made a 0.8 mm
+            // remainder read as 0.6 and lose 0.2 mm of wall.
             if width >= narrowest {
                 let centre = at + inward * (0.5 * width);
                 let key = cell_of(centre, cell);
@@ -531,7 +636,7 @@ fn walk(
                     claims.insert(key, here);
                     out.push(Sample {
                         centre,
-                        width: width.min(widest),
+                        width: width.min(2.0 * widest),
                         primary,
                     });
                     continue;

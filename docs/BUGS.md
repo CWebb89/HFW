@@ -439,7 +439,32 @@ and two would need the gap pass to lay two lanes. libslic3r's Arachne re-spaces 
 measured thickness, which needs the width-driven bead count the skeleton crate is being built for
 (`docs/WALLS-SKELETON.md`, phase 4).
 
-## The bar table was too coarse: four widths still mis-fill, and the fix is per-vertex
+## Engraved text removes less than a millimetre of filament (open, pre-existing)
+
+**Found 2026-12-06** because it fails the workspace tests on `main`:
+
+```
+cd ~/dev/HFW
+cargo test --release -p hfw-capi --test abi text_crosses_the_abi
+```
+
+```
+engraving 3 letters removed 0.6 mm of filament from 1144.3 mm
+panicked at crates/capi/tests/abi.rs:1819: engraved text removed nothing
+```
+
+The test slices a cube, then adds a text prism as a **negative volume**, and requires at least
+1.0 mm less filament. 0.6 mm is less, and it is not zero — so the engraving reaches the plate and
+removes something, just not the amount the three letters should take from a 20 mm cube's top face.
+Two candidate causes, neither measured yet: the negative volume is being thinned by the region
+boolean before it reaches the planner, or the top solid layers are re-laid over the engraving (a
+0.2 mm deep pocket in a 1 mm solid shell leaves the skin pass one layer of material to put back).
+Confirmed not caused by DECISION-17: the same 0.6 mm reproduces with that change stashed.
+
+## The bar table was too coarse: four widths mis-filled, and the fix is per-vertex
+
+**Found and fixed 2026-12-06.** The fix is `DECISION-17`; the numbers below are the record of what
+it closed.
 
 **Found 2026-12-06** while looking for the next wall defect. The pinned test sweeps eight widths
 (0.46, 0.8, 1.0, 1.1, 1.2, 1.4, 2.0, 2.4) and all eight pass. A finer sweep — 0.46 to 3.2 mm in
@@ -502,4 +527,35 @@ names — reached this time from a measurement rather than from the design docum
 the gap pass's lane floor has to accept two lanes down to `w_max`; and every number that carries a
 pinned value — Benchy 3614.6 mm, cube 1138.6 mm, the three fixture ratios (1.0070 / 1.0037 /
 1.0151), the Benchy's z = 10.8 wall vertex count (504) — is re-measured in the same commit.
+
+### Fixed: all three landed together
+
+`poly::bead_widths` measures the eroded strip at every vertex of every offset ring and gives the
+bead `(w + h) / 2` wherever that strip is narrower than the gap pass can print; the gap pass now
+keeps a measurement up to two beads instead of capping it at one, so a 0.6–0.8 mm remainder gets
+two lanes; and a ring whose whole strip is under the printable floor goes to the gap pass instead
+of printing two beads thinner than the profile allows. `DECISION-17` is the reasoning.
+
+| bar | before | after |
+| --- | --- | --- |
+| 1.5 mm (60.00 mm²) | 63.84 (106.4 %) | **59.94 (99.9 %)** |
+| 1.7 mm (68.00) | 64.16 (94.4 %) | **68.10 (100.1 %)** |
+| 2.2 mm (88.00) | 95.52 (108.5 %) | **87.89 (99.9 %)** |
+| 3.2 mm (128.00) | 119.94 (93.7 %) | **127.28 (99.4 %)** |
+
+The pinned test is now the sweep — 0.46 to 3.2 mm in 0.1 mm steps, 28 widths — and the worst error
+anywhere in it is 1.2 % (0.46 mm, at 98.8 %). `a_wall_a_whole_number_of_beads_thick_does_not_print_one_twice`
+and the rest of `field_beads`'s eleven tests still pass.
+
+Every pinned number was re-measured in the same change and none moved: Benchy 3614.6 mm
+(240 layers), cube 1138.6 mm, the three oracle totals (−1.7 % / −3.3 % / −10.7 % against
+PrusaSlicer, so the ratios are unchanged), and the Benchy's z = 10.8 plan at 504 wall vertices and
+7 gap strands. Slice CPU on the Benchy is 7.465 s (median of five `time` user runs) against the
+7.32 s recorded after the previous change, +2.0 % and inside the 10 % budget — the extra work is
+one segment index and one ray per ring vertex per loop.
+
+`cargo test --release --workspace` is **705 passed, 1 failed**; the failure is
+`hfw-capi --test abi::text_crosses_the_abi_and_engraving_removes_material`, which reproduces with
+this change stashed (it wants 1.0 mm of filament removed by engraving and measures 0.6 mm), so it
+is a separate live defect and is left open here.
 

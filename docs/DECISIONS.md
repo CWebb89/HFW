@@ -801,3 +801,29 @@ returns the shape of.
 
 Reverses by pointing `tools/external_inputs.py`'s `gated` and `importer` entries back at
 next-layer and deleting the asset; nothing else reads it.
+
+## DECISION-17: a wall's bead width comes from the strip it runs along
+
+**Options**: (a) keep every loop at the profile's constant width and let the gap pass print
+whatever is left over; (b) drop a loop where its bead does not fit and give the strip to the gap
+pass; (c) give the loop the width the strip can hold.
+**Choice**: (c). `poly::ladder` measures the eroded strip's width at every vertex of every offset
+ring and, where the strip is narrower than the gap pass can print, the bead takes `(w + h) / 2`.
+Past `w + w_min` the bead stays nominal, because a strip that wide is the gap pass's business.
+**Reason**: a loop's bead is one `w` centred on the eroded boundary, so two loops facing each other
+across a strip of width `h` overlap by `w - h` when `h < w`, and leave `h - w` unprinted when
+`h` is between `w` and `w + w_min` — too wide for the bead, too narrow for a strand. Both are
+measurable wrong areas, and both are fixed by the same arithmetic: each side takes `(w + h)/2` and
+the two meet exactly. Option (a) measured +6.4 % on a 1.5 mm bar, +8.5 % on 2.2 mm, −5.6 % on
+1.7 mm and −6.3 % on 3.2 mm. Option (b) was implemented and measured too: it fixed 2.2 mm and
+broke 0.8, 1.5, 1.6 and 2.4 mm (down to 73 %), because the gap pass covers at most `w_max` and the
+strips it left were 0.6–0.8 mm. Marked in `docs/BUGS.md`.
+**Measured after**: all 28 swept bar widths 0.46–3.2 mm within 1.2 % of their own area
+(`every_bar_is_covered_by_its_own_beads`); Benchy 3614.6 mm and cube 1138.6 mm unchanged; the
+three oracle ratios and the Benchy's z = 10.8 wall (504 vertices, 7 strands) unchanged; slice CPU
+7.465 s median of 5 (`time` user, the same command) against 7.32 s recorded, +2.0 %.
+**Trap found on the way**: `side_ray` only looks half the cap it is given, and it refuses a
+corner by design — so the strip must be measured **on the edges** (an offset ring's vertices are
+its corners) and out to `2 (w + w_min)`, or every measurement returns "no strip".
+**How to reverse**: `poly::bead_widths` is the only place a width is decided; returning `width`
+for every vertex restores the constant-bead ladder exactly.

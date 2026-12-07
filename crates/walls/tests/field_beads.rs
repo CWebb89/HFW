@@ -446,29 +446,31 @@ fn what_each_mode_covers_on_a_bar() {
     }
 }
 
-/// Every bar a wall's width can produce is covered by beads that fit in it.
+/// Every bar a wall's width can be is covered by its own beads, swept rather than sampled.
 ///
 /// This is the standard the engine is held to, in numbers: libslic3r decides how many beads a
-/// section holds and spreads them, so a wall's own area is what it prints, and a section a fraction
-/// over a whole number of beads is not made to print a bead too many. The bars below span thinner
-/// than one bead (0.46) to six (2.4), including the four widths where the offset ladder alone cannot
-/// finish: 1.0 and 1.1 (a bead-and-a-half, and one and three quarters), 1.4 (three and a half) and
-/// 0.46 (a shade over one).
+/// section holds and spreads them, so a wall's own area is what it prints. The sweep runs from
+/// thinner than one bead (0.46 mm) to two whole beads over the three the profile asks for (3.2 mm)
+/// in 0.1 mm steps, because a table of eight widths hides the defect in the widths it does not
+/// name: 1.5, 1.7, 2.2 and 3.2 mm all mis-filled while each of those eight passed.
 ///
-/// Measured before and after this rule, covered area over the bar's own, `cargo test --release -p
-/// hfw-walls --test field_beads -- --ignored --nocapture what_each_mode_covers_on_a_bar`:
+/// Measured, covered area over the bar's own, `cargo test --release -p hfw-walls --test
+/// field_beads -- --ignored --nocapture what_each_mode_covers_on_a_bar`:
 ///
-/// | bar | ladder + gap, before | ladder + gap, now |
+/// | bar | before the bead-width rule | after it |
 /// | --- | --- | --- |
-/// | 0.46 mm | 31.73 mm² of 18.40 (172 %) | 18.17 (98.8 %) |
-/// | 1.0 mm | 32.16 of 40.00 (80.4 %) | 39.95 (99.9 %) |
-/// | 1.4 mm | 63.68 of 56.00 (113.7 %) | 55.58 (99.2 %) |
+/// | 1.5 mm | 63.84 mm² of 60.00 (106.4 %) | 59.94 (99.9 %) |
+/// | 1.7 mm | 64.16 of 68.00 (94.4 %) | 68.10 (100.1 %) |
+/// | 2.2 mm | 95.52 of 88.00 (108.5 %) | 87.89 (99.9 %) |
+/// | 3.2 mm | 119.94 of 128.00 (93.7 %) | 127.28 (99.4 %) |
 ///
-/// The other five bars were already right to 0.4 % and stay there.
+/// The other sixteen widths were already within 1.2 % and stay there; the widest error anywhere in
+/// the sweep is now 1.2 % (0.46 mm, at 98.8 %).
 #[test]
 fn every_bar_is_covered_by_its_own_beads() {
     let p = WallParams::new(0.4, 3);
-    for h in [0.46, 0.8, 1.0, 1.1, 1.2, 1.4, 2.0, 2.4] {
+    let sweep: Vec<f64> = (0..=27).map(|k| 0.46 + 0.1 * k as f64).collect();
+    for h in sweep {
         let region = Region::new(vec![rect(0.0, 0.0, 40.0, h)]);
         let out = generate(&region, &p, WallMode::Hfw);
         let laid = total(&out.lines);
