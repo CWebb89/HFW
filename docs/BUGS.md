@@ -439,6 +439,41 @@ and two would need the gap pass to lay two lanes. libslic3r's Arachne re-spaces 
 measured thickness, which needs the width-driven bead count the skeleton crate is being built for
 (`docs/WALLS-SKELETON.md`, phase 4).
 
+## The infill anchor silently turns on zigzag linking: 41 % of the infill path
+
+**Measured 2026-12-06.** This is the torus's +9.4 % and it is not the anchor's length — it is a
+*different behaviour* that the anchor switches on. One layer (z = 4.0, fill at 135°) of
+`fixtures/torus.stl`, extruded segments split by whether they run along the fill or across it:
+
+| | line segments | join segments |
+| --- | --- | --- |
+| `infill_anchor = 600 %` / 50 mm (the default, and PrusaSlicer's) | 49, 180.8 mm | **130, 126.5 mm — 41 % of the infill path** |
+| `infill_anchor = 0` | 18, 148.8 mm | 0, 0.0 mm |
+
+130 extruded zigzag links a layer, 126.5 mm long, and the reference lays **none of them** at the
+same `infill_anchor = 600 %`. Over the model that is the 149.8 mm of filament — 4.2 mm of E a layer
+times 40 layers is 168 mm, against 149.8 measured, so the arithmetic closes to within the layer-to-layer
+variation.
+
+**Why this is a defect and not a taste.** `link_zigzag` (`crates/infill/src/lib.rs`) is gated on
+`ip.anchor_length()`, so **setting the anchor's length also turns on "connect every infill line to
+the next one with an extruded zigzag"**, a different feature with a different cost. Upstream keeps
+them apart: its `infill_anchor` controls a stub at the end of a line and nothing else. A user who
+sets `infill_anchor` to keep infill from curling at the wall gets 41 % more infill path as well,
+and there is no setting that says so.
+
+**What to do — a decision, not a patch.** Connecting infill lines is a real technique (fewer
+retractions, no stringing between lines) and it may be right to keep it. Three shapes it could take:
+
+1. **Its own setting**, defaulting off: `connect_infill_lines`, and `link_zigzag` reads that
+   instead of `anchor_length()`. Costs one config key and one caller change.
+2. **Off until it is measured**: the 41 % is plastic that the print may not want. The reference
+   does not do it, and D114's standard is the reference.
+3. **On, with its own default**, and *named* in the surface so a user can see it.
+
+Whichever it is, the torus must come back into band: with the links off this engine is −8.1 % on a
+torus and −2.7 % on a 13 mm bar against a reference at 858.95 mm.
+
 ## Sparse infill: the spacing is right, and the anchor is not held equal
 
 **Measured 2026-12-06.** Three suspects have been eliminated and one has a number. The synthetic
