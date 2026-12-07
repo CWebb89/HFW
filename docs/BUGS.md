@@ -439,6 +439,44 @@ and two would need the gap pass to lay two lanes. libslic3r's Arachne re-spaces 
 measured thickness, which needs the width-driven bead count the skeleton crate is being built for
 (`docs/WALLS-SKELETON.md`, phase 4).
 
+## `ensure_vertical_shell_thickness = enabled` is not implemented — it is `partial` under another name
+
+**Measured 2026-12-06, and it is the last known gap on the panel.** `fixtures/sphere.stl`, the
+oracle's settings, the same profile with only this key changed:
+
+| | HFW | PrusaSlicer |
+| --- | --- | --- |
+| `disabled` | 1803.1 mm | (not measured) |
+| `partial` | 1842.0 mm | 1854.62 mm — **−0.7 %** |
+| `enabled` | **1842.0 mm** | **2074.72 mm** — **−11.2 %** |
+
+`partial` and `enabled` are the *same number*, which is what `crates/infill` says in its own
+words: `VerticalShell::Partial` and `VerticalShell::Enabled` both fall through to
+`(self.top_layers, self.bottom_layers)` in `window()`, and only `Disabled` differs. The reference
+charges 220.1 mm — 11.9 % — for the difference. **That 220.1 mm is the whole of the sphere's
+oracle gate.**
+
+**What is already right, and why the obvious reading is wrong.** `SkinGrid::solid_bits` already
+computes the ensure-all shape: a cell is solid unless every layer in the window above *and* every
+layer in the window below carries material there. So this is not "the rule is missing" so much as
+"the rule the reference applies with `enabled` is a different one". The guess to avoid is
+tightening `solid_bits` — the sphere at `partial` is **−0.7 %**, so anything that changes the
+`partial` path breaks a fixture that is already level.
+
+**The next step is to read the reference's rule, not to invent one.** PrusaSlicer's
+`ensure_vertical_shell_thickness = ensure_all` works on the *dilated* masks of the neighbouring
+layers rather than on the column test `solid_bits` performs; the difference shows up as the wedge
+under a slope, which is exactly where a dome is thin. Concretely: find the layers where the two
+slicers' solid regions differ on a sphere (an `--svg` of the same layer from each, at the same Z),
+and read which one the reference extends. Then change `window()` so `Enabled` returns something
+distinguishable — most likely a window plus a flag, since a wider window alone would change
+`partial` too.
+
+**Acceptance, all four:** sphere `enabled` within 3 % of 2074.72 mm; sphere `partial` unchanged at
+1842.0; cube and torus unchanged at their `partial` numbers; the settings surface's row flips
+`partial` → `applied` in the same commit, because a row that says `partial` while behaving as
+`partial` is honest and a row that says `applied` while behaving as `partial` is not.
+
 ## The infill walk spent 41 % of the path; it is now bounded by the joins it saves
 
 **Found and fixed 2026-12-06.** The torus's +9.4 % against libslic3r was the shell *walk* that joins
@@ -481,11 +519,17 @@ Every pinned number, re-measured in the same change:
 | the 28-width wall sweep | all within 2 % | unchanged (walls do not walk) |
 | `cargo test --release --workspace --no-fail-fast` | 705 passed, 1 failed | **705 passed, 1 failed** — the same pre-existing `hfw-capi` engraving test |
 
-**CPU is not measured.** The five-run median came out 9.1–12.5 s against the 7.465 s recorded for the
-previous build, but the machine was at load average 6.25 with a stray `orcaslicer_main` and a WebKit
-process running, so the number is worthless. The change cannot plausibly cost time — it computes a
-smaller budget and stops walking sooner — but it must be re-measured on an idle machine before
-anyone quotes it.
+**CPU cannot be measured on this machine today, and no number is claimed.** The attempt: a
+five-run median of 9.09 s appeared against the 7.465 s recorded for the previous build, which would
+have been a +22 % regression. An A/B against the parent commit (`WALK_SHARE = 1.0`) then gave a
+median of **12.96 s** for the parent against 9.09 s for the change — the opposite conclusion — and
+three minutes later the *same* current binary measured **16.07–16.41 s**. Identical binaries, an 80 %
+spread, because the load average moved between 1.2 and 6.25 with a stray `orcaslicer_main` (13 %)
+and a WebKit process (25 %) running. Every absolute figure in this entry's history is therefore
+unverifiable across sessions, and only same-minute A/B means anything. **Re-measure on an idle
+machine, two binaries back to back, and take the minimum of five.** Until then the honest statement
+is: the change computes a smaller budget and stops walking sooner, which should be cheaper, and that
+has not been shown.
 
 ## The infill anchor silently turns on zigzag linking: 41 % of the infill path
 
