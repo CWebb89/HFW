@@ -29,22 +29,45 @@ pub struct Footprint {
 /// says, turning it a quarter turn when the packer did.
 pub fn transform_for(bounds: (f64, f64, f64, f64), placement: Placement) -> MeshTransform {
     let (min_x, min_y, max_x, max_y) = bounds;
-    if !placement.rotated {
+    if placement.angle_degrees == 0.0 {
         return MeshTransform {
             translation_mm: [placement.x - min_x, placement.y - min_y, 0.0],
             ..MeshTransform::default()
         };
     }
     let (centre_x, centre_y) = (0.5 * (min_x + max_x), 0.5 * (min_y + max_y));
+    let (extent_x, extent_y) = turned_extent(max_x - min_x, max_y - min_y, placement.angle_degrees);
     MeshTransform {
-        rotation_degrees: [0.0, 0.0, 90.0],
+        rotation_degrees: [0.0, 0.0, placement.angle_degrees],
+        // The placement names the corner of the turned footprint and the turn is about
+        // the object's own centre, so the translation carries that centre to the middle
+        // of the footprint it was given.
         translation_mm: [
-            placement.x + 0.5 * (max_y - min_y) - centre_x,
-            placement.y + 0.5 * (max_x - min_x) - centre_y,
+            placement.x + 0.5 * extent_x - centre_x,
+            placement.y + 0.5 * extent_y - centre_y,
             0.0,
         ],
         ..MeshTransform::default()
     }
+}
+
+/// The box an object's own box covers once turned by an angle about its centre.
+///
+/// A diagonal turn is bounded by the box's diagonal in both directions - (w + h) /
+/// sqrt(2) - which is conservative for a shape that is not a rectangle and so never
+/// lets two parts overlap, at the price of some wasted bed.
+fn turned_extent(width: f64, height: f64, angle: f64) -> (f64, f64) {
+    let turns = angle / 90.0;
+    if (turns - turns.round()).abs() < 1e-9 {
+        // A whole number of quarter turns swaps the extents when it is odd.
+        return if (turns.round() as i64).rem_euclid(2) == 1 {
+            (height, width)
+        } else {
+            (width, height)
+        };
+    }
+    let diagonal = (width + height) / std::f64::consts::SQRT_2;
+    (diagonal, diagonal)
 }
 
 /// Where every object goes: one transform per footprint, in the order given.
@@ -144,6 +167,13 @@ pub struct Placement {
     /// True when the object was turned a quarter turn, so its footprint is
     /// `height` by `width`.
     pub rotated: bool,
+    /// Degrees the object is turned about its own box centre: 0, 90, 45 or 135.
+    ///
+    /// A quarter turn is a footprint a person expects and a surface finish they
+    /// chose; a diagonal turn is the last resort that keeps a part on the bed at
+    /// all, and the packer only reaches for it when neither upright nor turned
+    /// fits.
+    pub angle_degrees: f64,
 }
 
 /// An object that does not fit, and the bed it does not fit on.
@@ -222,9 +252,25 @@ pub fn pack(items: &[Item], bed: (f64, f64), spacing: f64) -> Result<Vec<Placeme
     for index in order {
         let item = items[index];
         let padded = (item.width + spacing, item.height + spacing);
-        let footprint = vec![(padded.0, padded.1, false), (padded.1, padded.0, true)];
+        // Preference order, and it is a preference rather than a search: upright first,
+        // then a quarter turn, and only then the two diagonals. A diagonal turn changes
+        // the surface finish a person asked for, so it is offered when it is the only
+        // way the part fits at all - which is what a long part on a narrow bed is.
+        let diagonal = (padded.0 + padded.1) / std::f64::consts::SQRT_2;
+        let footprint = vec![
+            (padded.0, padded.1, false, 0.0),
+            (padded.1, padded.0, true, 90.0),
+            (diagonal, diagonal, true, 45.0),
+            (diagonal, diagonal, true, 135.0),
+        ];
         let mut best: Option<(f64, f64, Placement)> = None;
-        for (width, height, rotated) in footprint {
+        for (width, height, rotated, angle) in footprint {
+            // The angle is a preference, not a score: the first orientation that fits
+            // anywhere wins, and the fit score only chooses between the places that one
+            // orientation can go. Scored together, a diagonal turn wins on a square bed
+            // for an object that would have gone upright - which is how a cube came out
+            // turned 45 degrees.
+            let mut best_here: Option<(f64, f64, Placement)> = None;
             for rect in &free {
                 if width > rect.width + 1e-9 || height > rect.height + 1e-9 {
                     continue;
@@ -237,8 +283,9 @@ pub fn pack(items: &[Item], bed: (f64, f64), spacing: f64) -> Result<Vec<Placeme
                     x: rect.x + 0.5 * spacing,
                     y: rect.y + 0.5 * spacing,
                     rotated,
+                    angle_degrees: angle,
                 };
-                let better = match best {
+                let better = match best_here {
                     None => true,
                     Some((best_short, best_long, _)) => {
                         short < best_short - 1e-9
@@ -246,8 +293,12 @@ pub fn pack(items: &[Item], bed: (f64, f64), spacing: f64) -> Result<Vec<Placeme
                     }
                 };
                 if better {
-                    best = Some((short, long, candidate));
+                    best_here = Some((short, long, candidate));
                 }
+            }
+            if let Some((short, long, candidate)) = best_here {
+                best = Some((short, long, candidate));
+                break;
             }
         }
         let Some((_, _, placement)) = best else {
@@ -257,19 +308,16 @@ pub fn pack(items: &[Item], bed: (f64, f64), spacing: f64) -> Result<Vec<Placeme
                 bed,
             });
         };
+        let (placed_width, placed_height) = match placement.angle_degrees as i64 {
+            0 => (padded.0, padded.1),
+            90 => (padded.1, padded.0),
+            _ => (diagonal, diagonal),
+        };
         let used = Rect {
             x: placement.x - 0.5 * spacing,
             y: placement.y - 0.5 * spacing,
-            width: if placement.rotated {
-                padded.1
-            } else {
-                padded.0
-            },
-            height: if placement.rotated {
-                padded.0
-            } else {
-                padded.1
-            },
+            width: placed_width,
+            height: placed_height,
         };
         free = split(free, &used);
         placed[index] = Some(placement);
@@ -306,10 +354,7 @@ fn centre(placements: &mut [Placement], items: &[Item], bed: (f64, f64)) {
 
 /// The footprint an object occupies once placed.
 pub fn footprint(item: Item, placement: Placement) -> (f64, f64) {
-    match placement.rotated {
-        true => (item.height, item.width),
-        false => (item.width, item.height),
-    }
+    turned_extent(item.width, item.height, placement.angle_degrees)
 }
 
 /// Splits free rectangles around a rect that has just been used, and drops the
@@ -370,6 +415,41 @@ fn split(free: Vec<Rect>, used: &Rect) -> Vec<Rect> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A part too long for the bed in either axis still fits turned diagonally.
+    ///
+    /// This is the case the arranger used to refuse: quarter turns alone leave a 200 x 30
+    /// part 200 mm long, and a 170 mm bed takes it only on the diagonal, where its footprint
+    /// is (200 + 30) / sqrt(2) = 162.6 mm. The diagonal is offered last, so a part that fits
+    /// upright is never turned for it - and a turn changes the surface finish, which is the
+    /// owner's to choose, not the packer's.
+    #[test]
+    fn a_part_that_only_fits_turned_diagonally_is_placed() {
+        let long = Item {
+            width: 200.0,
+            height: 30.0,
+        };
+        let bed = (170.0, 170.0);
+        let placements = pack(&[long], bed, 0.0).expect("a diagonal turn makes it fit");
+        let placement = placements[0];
+        assert!(
+            placement.angle_degrees.abs() > 44.0 && placement.angle_degrees.abs() < 46.0
+                || (placement.angle_degrees - 135.0).abs() < 1.0,
+            "expected a diagonal turn, got {}",
+            placement.angle_degrees
+        );
+        let (width, height) = footprint(long, placement);
+        assert!(
+            width <= bed.0 + 1e-9 && height <= bed.1 + 1e-9,
+            "{width} x {height} on a 170 bed"
+        );
+        // And on a bed that takes it upright, it stays upright.
+        let wide = pack(&[long], (220.0, 220.0), 0.0).expect("it fits upright");
+        assert_eq!(
+            wide[0].angle_degrees, 0.0,
+            "a part that fits upright must not be turned"
+        );
+    }
 
     const CUBE: Item = Item {
         width: 20.0,
