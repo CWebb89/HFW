@@ -1159,6 +1159,40 @@ the fix is to reuse it, and then the two candidate causes are separable on the s
 
 Gate: now covers all eleven fixtures (this entry's finding came from that change).
 
+## The Benchy's gap fill is not a defect, and the claim that said it was is refuted
+
+**Investigated and closed 2026-12-07, before any code was written against it.** The application's
+`docs/STATE.md` carried *"gap fill is 3.8 % of the Benchy's material where the reference prints
+walls"* as one of the six things that had to empty. Measured three ways on the Benchy, this engine
+against both references, it is not true:
+
+| whole model, mm of path | hfw | Orca | Prusa |
+| --- | ---: | ---: | ---: | ---: |
+| outer wall | 32 182 | 32 593 | 32 386 |
+| inner wall | 46 635 | 45 076 | 52 879 |
+| **gap infill** | **6 213** | **6 158** | 0 (classed as perimeter) |
+| internal solid infill | 15 332 | 22 253 | 27 720 |
+| top surface | **11 977** | **3 661** | 3 799 |
+| internal bridge | **8 175** | **2 511** | 4 019 |
+
+Gap fill matches the reference to **+0.9 %**, and as a share of the model's plastic this engine's is
+*lower* than OrcaSlicer's (5.0 % against 5.7 %), so the claim was not merely unsupported - it had the
+sign backwards. The outer wall matches to 1.3 %.
+
+**What the panel does show, and what it means.** The skin classes are labelled differently: this
+engine calls 11 977 mm of path "top surface" where OrcaSlicer calls 3 661, and 8 175 mm of "internal
+bridge" where Orca reports 2 511. The *totals* of skin-classed path are 35 484 (hfw), 28 425 (Orca) and
+35 538 (Prusa): this engine is within 0.2 % of PrusaSlicer and 25 % above OrcaSlicer, i.e. the two
+references disagree with each other by more than either differs from this engine. A class name is a
+policy; the plastic is the same to -2.0 %.
+
+**A method note that cost an hour of this investigation.** Per-layer positional comparison between two
+slicers needs their coordinates aligned, and these two do not agree on placement *or* shape - centring
+each layer's outer-wall bounding box still left a median 5 mm gap, which read as "98 % of the outline
+is missing" until it was recognised as an alignment artefact. Anything positional has to be diffed
+through `libslic3r`'s own API on identical placements (the *gated corpus* row in
+`docs/PARITY-BACKLOG.md`), not by matching exported G-code point for point.
+
 ## The gate's anchor check could never fail, and it took a `math` error to notice
 
 **Found 2026-12-07** while adding the plate and support scenarios to the gate, by reading a line of its
