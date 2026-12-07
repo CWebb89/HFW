@@ -515,21 +515,28 @@ fn overlap_area(a: &Bounds, b: &Bounds) -> f64 {
 /// the cube a band it had not earned (docs/BUGS.md, "a plate is not the sum of its
 /// objects"). The small-island threshold already worked per body; it can use this too.
 fn bodies(region: &Region) -> Vec<Region> {
-    let n = region.rings.len();
+    // A slice contour can arrive empty — a layer that grazed the plane leaves one — and an
+    // empty ring has no point to probe with. Dropping them keeps the probe below from
+    // indexing nothing, which is what a real model does on its first layer (the Benchy did).
+    let rings: Vec<&Vec<V2>> = region
+        .rings
+        .iter()
+        .filter(|ring| !ring.is_empty())
+        .collect();
+    let n = rings.len();
     if n == 0 {
         return Vec::new();
     }
-    let areas: Vec<f64> = region
-        .rings
+    let areas: Vec<f64> = rings
         .iter()
         .map(|ring| hfw_kernel::ring_signed_area(ring).abs())
         .collect();
     let mut depth = vec![0usize; n];
     let mut parent = vec![usize::MAX; n];
     for i in 0..n {
-        let probe = region.rings[i][0];
+        let probe = rings[i][0];
         for j in 0..n {
-            if i == j || !hfw_kernel::ring_contains(&region.rings[j], probe) {
+            if i == j || !hfw_kernel::ring_contains(rings[j], probe) {
                 continue;
             }
             depth[i] += 1;
@@ -543,13 +550,13 @@ fn bodies(region: &Region) -> Vec<Region> {
         if depth[i] % 2 != 0 {
             continue;
         }
-        let mut rings: Vec<Vec<V2>> = vec![region.rings[i].clone()];
+        let mut body: Vec<Vec<V2>> = vec![rings[i].clone()];
         for hole in 0..n {
             if depth[hole] % 2 == 1 && parent[hole] == i {
-                rings.push(region.rings[hole].clone());
+                body.push(rings[hole].clone());
             }
         }
-        out.push(Region::new(rings));
+        out.push(Region::new(body));
     }
     out
 }
@@ -2578,6 +2585,28 @@ mod tests {
     /// had not earned, on every layer of the island's taper (docs/BUGS.md, "a plate is not the
     /// sum of its objects"). On a single-object layer the old and new code agree by
     /// construction, which is why only a plate showed it.
+    /// A layer that arrives with an empty ring must not panic.
+    ///
+    /// The Benchy does this: its first layer grazed the plane and left a contour with no
+    /// points, and `bodies` probed `rings[0][0]` on it. The engine reported it as a planning
+    /// worker panic, which is why the plate is photographed as well as sliced.
+    #[test]
+    fn an_empty_ring_is_dropped_instead_of_panicking() {
+        let square = vec![
+            V2::new(0.0, 0.0),
+            V2::new(10.0, 0.0),
+            V2::new(10.0, 10.0),
+            V2::new(0.0, 10.0),
+        ];
+        let region = Region::new(vec![Vec::new(), square, Vec::new()]);
+        let parts = bodies(&region);
+        assert_eq!(parts.len(), 1, "one body, and the empty rings are not one");
+        assert!(
+            (parts[0].area() - 100.0).abs() < 1e-6,
+            "the square is intact"
+        );
+    }
+
     #[test]
     fn a_neighbour_shrinking_does_not_give_the_other_body_a_shell_band() {
         let square = |x: f64, y: f64, side: f64| {
