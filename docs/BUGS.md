@@ -439,6 +439,41 @@ and two would need the gap pass to lay two lanes. libslic3r's Arachne re-spaces 
 measured thickness, which needs the width-driven bead count the skeleton crate is being built for
 (`docs/WALLS-SKELETON.md`, phase 4).
 
+## Sparse infill is extruded 12 % heavier than walls of the same nominal width
+
+**Measured 2026-12-06, and it is the torus's +9.4 %.** The class split said the excess is sparse
+infill (+29.2 % on that class, walls +3.6 %, solid −9.3 %). A synthetic bar says the same thing on
+15 lines instead of 40 layers: `6.5 × 40 × 1.0 mm`, no walls, no skin, 15 % rectilinear — this
+engine's steady layers are 4.53–4.65 mm of filament against PrusaSlicer's 4.25, **+9.4 %**.
+
+The mechanism is not the line count. It is the **extrusion rate**, measured move by move on one
+file, at z = 5.0 of `fixtures/cube.stl`:
+
+| | PrusaSlicer | this engine |
+| --- | --- | --- |
+| external perimeter / outer wall | 0.02969 E/mm | **0.02969** |
+| perimeter / inner wall | 0.02969 | **0.02969** |
+| **sparse infill** | 0.02969 | **0.03326** |
+
+`0.03326` is exactly the nominal bead — `0.4 × 0.2 / 2.405` mm² of filament. So **sparse infill is
+laid at the nominal cross-section while walls are not**, inside one G-code file, and the reference
+makes no such distinction. The ratio is `0.02969 / 0.03326` = **0.893**, and 12 % is the whole of
+the torus's +9.4 % once the first-layer skirt is excluded from the comparison (this engine's profile
+enables a skirt; the reference run had `--skirts 0`, which is a comparison mistake worth not
+repeating).
+
+Two things follow, and the second is the one to fix:
+
+1. Whatever sets a wall bead's flow to 0.893 applies to walls and **not** to infill. `Line` carries a
+   `flow` field and `crates/walls`, `crates/infill` both populate it; the writer multiplies by it.
+   Find which path leaves sparse infill at 1.0.
+2. Until it is found, **every narrow-region comparison against a reference is off by 12 % on the
+   infill class**, so the torus, the 6.5 mm bar and the 13 mm bar all read "over-filled" for a
+   reason that has nothing to do with how many lines are laid.
+
+**Not a defect in the line count.** On the 6.5 mm bar the path lengths agree (139.8 mm against
+143.0 mm at z = 0.6), so the region, the spacing and the pattern are all right.
+
 ## A narrow curved region is infilled ~29 % heavier than 15 % asks
 
 **Measured 2026-12-06.** This is the torus's +9.4 % against libslic3r, and it is **not** walls.
