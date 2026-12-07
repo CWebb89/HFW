@@ -130,34 +130,47 @@ Two further holes were closed with it, both of which had been hiding this:
 ### The integration row: a real part, 2026-12-07
 
 Every other fixture is a primitive chosen to isolate one rule, and a panel of primitives can be tidy
-while a real part is not. The Benchy is the check on that, and it is optional in the gate because the
-model is the owner's rather than this repository's (the gate prints `skipped the Benchy` when it is
-absent, never silence):
+while a real part is not. The Benchy is the check on that, optional in the gate because the model is
+the owner's rather than this repository's (the gate prints `skipped the Benchy` when it is absent,
+never silence):
 
-`python3 scripts/oracle.py ~/downloads/3DBenchy.stl --markdown`, mm3, 3 walls, 15 %:
+`python3 scripts/oracle.py ~/downloads/3DBenchy.stl --markdown`, mm3, 3 walls, 15 %, wall generator
+held at classic on both references:
 
 | feature | hfw | Orca | Prusa | hfw vs mean |
 | --- | ---: | ---: | ---: | ---: |
-| wall | 5535.2 | 5651.5 | 6434.3 | -8.4 % |
-| skin | 2823.4 | 2331.5 | 2978.5 | +6.3 % |
-| sparse | 1105.8 | 1224.3 | 1173.1 | -7.8 % |
+| wall | 5535.2 | 5651.5 | 5787.8 | -3.2 % |
+| skin | 2823.4 | 2331.5 | 2958.2 | +6.8 % |
+| sparse | 1105.8 | 1224.3 | 1168.8 | -7.6 % |
 | thin | 499.9 | 565.0 | 0.0 | +76.9 % |
-| **total** | 10028.7 | 9913.7 | 10585.9 | **-2.2 %** |
+| **total** | 10028.7 | 9913.7 | 10547.2 | **-2.0 %** |
 
-`PASS` at -2.2 % against a **6.3 % reference spread**, and the shape of it is the useful part:
+`PASS` at -2.0 % against a **6.0 % reference spread**. What the row exposed was not an engine
+defect but two instrument faults, and both are the same shape:
 
-- **The walls carry a 13.8 % disagreement between the two references** (Prusa 6434.3 against Orca
-  5651.5). This engine is 2.1 % below Orca and 14 % below Prusa. On the primitives the walls agreed
-  to 0.5 % on every shape, which is exactly the difference a real part makes visible - stepped-over
-  layers and a cabin, not a cube.
-- **`extra_perimeters` is not the cause.** PrusaSlicer 2.9 states `extra_perimeters = 1` in its own
-  G-code while HELD_EQUAL forces this engine to 0, so the key is now written into an ini and passed
-  to PrusaSlicer with `--load` as well - and its wall volume does not move a millimetre on this
-  model with the key off (6434.3 either way, confirmed by re-reading `; extra_perimeters = 0` in
-  the file). That asymmetry is worth holding equal anyway; it simply is not the explanation.
-- **`thin` reads +76.9 %** because PrusaSlicer reports none of it: its gap fill is classed as
-  perimeter, which is why its wall figure is high and its thin figure is zero. A class comparison
-  across implementations is a policy comparison, which is why only the total is gated.
+**1. A key held equal on one side only.** `extra_perimeters` was written into this engine's profile
+and not into PrusaSlicer's, which states 1. The held-equal table now reaches both. Measured: it
+moves nothing on this model, so holding it equal was still right.
+
+**2. A generator that differs by default, and a class name that differs because of it.** PrusaSlicer
+2.9 runs **Arachne** (`perimeter_generator = arachne`); OrcaSlicer runs classic; the oracle's own
+Orca preset had forced classic. Under Arachne the reference reports a thin wall as *perimeter*, and
+under classic as its own class, so on this model 624 mm3 moved between two rows with the **total
+unchanged to 0.4 %**:
+
+| PrusaSlicer | wall | thin/other | total |
+| --- | ---: | ---: | ---: |
+| Arachne (its default) | 6434.3 | 0.0 | 10585.9 |
+| classic | 5810.5 | 634.2 | 10590.4 |
+
+The two references' wall figures read 13.8 % apart under that mismatch and **2.4 % apart** once
+both run classic (5787.8 against 5651.5). Classic is the comparable pair because this engine has
+fixed-width walls with an explicit thin-wall bead, so `PRUSA_HELD_EQUAL` carries
+`perimeter_generator = classic` and the Orca preset carries `wall_generator = classic`.
+
+The lesson is the one this document keeps re-learning: **a class table compares policies, and only
+the total compares plastic.** A 13.8 % "wall disagreement" that is 0.4 % of the total is not a wall
+disagreement at all.
 
 ### Scenarios a per-fixture total cannot reach: a plate, supports, a seam
 

@@ -334,6 +334,14 @@ HELD_EQUAL = {
     "extra_perimeters": "0",
 }
 
+# Keys only the references carry, spelled as each of them spells it. PrusaSlicer 2.9 runs
+# Arachne by default and OrcaSlicer classic, and the two label a thin wall differently: under
+# Arachne the reference reports it as perimeter, under classic as its own class. On the Benchy
+# that is 624 mm3 moving between two rows with the total unchanged, which read as a 13.8 %
+# wall disagreement between the references until it was measured. Classic on both sides is the
+# comparable pair: this engine has fixed-width walls with an explicit thin-wall bead.
+PRUSA_HELD_EQUAL = {"perimeter_generator": "classic"}
+
 
 def neutralised_profile(source, work, support=False):
     """A copy of the profile with the extrusion multiplier removed.
@@ -470,7 +478,7 @@ def slice_prusa(args, models, work, log):
     # wall deficit. --load with an ini is how a key with no boolean switch is set.
     held = os.path.join(work, "prusa-held.ini")
     with open(held, "w") as ini:
-        for key, value in HELD_EQUAL.items():
+        for key, value in {**HELD_EQUAL, **PRUSA_HELD_EQUAL}.items():
             ini.write(f"{key} = {value}\n")
 
     def one(part, out):
