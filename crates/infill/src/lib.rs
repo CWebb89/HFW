@@ -495,6 +495,70 @@ impl SkinGrid {
 /// The range has to cover every layer the reader asks about, which means the
 /// layers just below the first one read and just above the last, as far as the
 /// deepest skin window reaches.
+/// Area two boxes share; zero when they do not touch.
+fn overlap_area(a: &Bounds, b: &Bounds) -> f64 {
+    let w = a.max.x.min(b.max.x) - a.min.x.max(b.min.x);
+    let h = a.max.y.min(b.max.y) - a.min.y.max(b.min.y);
+    if w <= 0.0 || h <= 0.0 {
+        0.0
+    } else {
+        w * h
+    }
+}
+
+/// The region's separate bodies: one per outermost ring, each with its own holes.
+///
+/// A plate plans more than one object on a layer, so `Region::area` and
+/// `Region::perimeter` describe the *plate*, not a part. The vertical shell's band is a
+/// property of one body — how much that object's own cross-section receded over its own
+/// perimeter — and reading it from the layer let an island shrinking beside a cube give
+/// the cube a band it had not earned (docs/BUGS.md, "a plate is not the sum of its
+/// objects"). The small-island threshold already worked per body; it can use this too.
+fn bodies(region: &Region) -> Vec<Region> {
+    let n = region.rings.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let areas: Vec<f64> = region
+        .rings
+        .iter()
+        .map(|ring| hfw_kernel::ring_signed_area(ring).abs())
+        .collect();
+    let mut depth = vec![0usize; n];
+    let mut parent = vec![usize::MAX; n];
+    for i in 0..n {
+        let probe = region.rings[i][0];
+        for j in 0..n {
+            if i == j || !hfw_kernel::ring_contains(&region.rings[j], probe) {
+                continue;
+            }
+            depth[i] += 1;
+            if parent[i] == usize::MAX || areas[j] < areas[parent[i]] {
+                parent[i] = j;
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for i in 0..n {
+        if depth[i] % 2 != 0 {
+            continue;
+        }
+        let mut rings: Vec<Vec<V2>> = vec![region.rings[i].clone()];
+        for hole in 0..n {
+            if depth[hole] % 2 == 1 && parent[hole] == i {
+                rings.push(region.rings[hole].clone());
+            }
+        }
+        out.push(Region::new(rings));
+    }
+    out
+}
+
+/// A layer stack's masks: coverage, air, and the bands derived from them.
+///
+/// The range has to cover every layer the reader asks about, which means the
+/// layers just below the first one read and just above the last, as far as the
+/// deepest skin window reaches.
 pub struct MaskCache<'a> {
     regions: &'a [Region],
     grid: SkinGrid,
@@ -695,17 +759,68 @@ impl<'a> MaskCache<'a> {
     ///
     /// The recession is read off the areas of the layers in the window — an area
     /// difference over a perimeter is a mean sideways step, exact for a boundary
-    /// that is a single closed curve and close for anything that moves as a whole.
-    fn shell_band(&self, k: usize, top: usize, bottom: usize, lh: f64, w: f64) -> f64 {
+    /// Solid mask with the vertical-shell band added on both sides, per body.
+    ///
+    /// The band is the layer minus its own inward offset, so it is a ring just
+    /// inside the boundary — which is what the reference emits, and is why the
+    /// column test alone never finds it: that band is only `recession` wide, and
+    /// the perimeters have already covered it.
+    /// `start` is how far the ring sits inside the part's boundary — the inner
+    /// edge of the perimeter shell, because a band measured from the boundary
+    /// itself lies entirely under the walls and is culled a few lines later. The
+    /// reference puts its first ring 1.0 mm inside a 13.0 mm boundary, which is
+    /// where `start` comes from.
+    ///
+    /// Every number here is a property of one **body**, not of the layer: an object's
+    /// band is its own cross-section's recession over its own perimeter. Read from the
+    /// merged layer, an island shrinking beside a cube changed the cube's band.
+    pub fn solid_bits_shell(
+        &self,
+        k: usize,
+        top: usize,
+        bottom: usize,
+        lh: f64,
+        w: f64,
+        start: f64,
+    ) -> Vec<u64> {
+        let mut solid = self.solid_bits(k, top, bottom);
+        let start = start.max(0.0);
+        let tol = |d: f64| (0.25 * d).max(0.05);
+        for body in bodies(&self.regions[k]) {
+            let band = self.band_for(k, &body, top, bottom, lh, w);
+            if band <= 0.0 {
+                continue;
+            }
+            let outer = if start > 0.0 {
+                self.grid
+                    .packed(&hfw_walls::offset_region(&body, -start, tol(start)))
+            } else {
+                self.grid.packed(&body)
+            };
+            let inner = self.grid.packed(&hfw_walls::offset_region(
+                &body,
+                -(start + band),
+                tol(start + band + 1e-9),
+            ));
+            for (i, c) in inner.iter().enumerate() {
+                solid[i] |= outer[i] & !*c;
+            }
+        }
+        solid
+    }
+
+    /// How wide a shell band one body earns, from its own recession.
+    fn band_for(&self, k: usize, body: &Region, top: usize, bottom: usize, lh: f64, w: f64) -> f64 {
         let sane = |v: f64| v.is_finite() && v > 0.0;
         if !sane(lh) || !sane(w) {
             return 0.0;
         }
-        let here = &self.regions[k];
-        let perimeter = here.perimeter();
+        let perimeter = body.perimeter();
         if !sane(perimeter) {
             return 0.0;
         }
+        let here = body.area();
+        let bounds = body.bounds();
         let mut band: f64 = 0.0;
         // Each side keeps its own window: the reference fills one layer shallower
         // on the top side of a sphere than on the bottom, which is 5 against 4.
@@ -720,62 +835,22 @@ impl<'a> MaskCache<'a> {
             } else {
                 &self.regions[k - j]
             };
-            let recession = (there.area() - here.area()).abs() / perimeter;
+            // The same body on that layer: the one whose bounds overlap these. A plate
+            // holds several objects, and another object's area is not this one's recession.
+            let other = bodies(there)
+                .into_iter()
+                .filter_map(|candidate| {
+                    let shared = overlap_area(&candidate.bounds(), &bounds);
+                    (shared > 0.0).then_some((shared, candidate.area()))
+                })
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, area)| area)
+                .unwrap_or(0.0);
+            let recession = (other - here).abs() / perimeter;
             let slope = recession / (j as f64 * lh);
             band = band.max((n as f64 * lh * slope / w).floor().max(0.0) * w);
         }
         band
-    }
-
-    /// Solid mask with the vertical-shell band added on both sides.
-    ///
-    /// The band is the layer minus its own inward offset, so it is a ring just
-    /// inside the boundary — which is what the reference emits, and is why the
-    /// column test alone never finds it: that band is only `recession` wide, and
-    /// the perimeters have already covered it.
-    /// `start` is how far the ring sits inside the part's boundary — the inner
-    /// edge of the perimeter shell, because a band measured from the boundary
-    /// itself lies entirely under the walls and is culled a few lines later. The
-    /// reference puts its first ring 1.0 mm inside a 13.0 mm boundary, which is
-    /// its three 0.4 mm perimeters.
-    pub fn solid_bits_shell(
-        &self,
-        k: usize,
-        top: usize,
-        bottom: usize,
-        lh: f64,
-        w: f64,
-        start: f64,
-    ) -> Vec<u64> {
-        let mut solid = self.solid_bits(k, top, bottom);
-        let band = self.shell_band(k, top, bottom, lh, w);
-        if band <= 0.0 {
-            return solid;
-        }
-        // Two exact offsets, not a rasterised distance field. The chamfer version
-        // was measured too and is not cheaper — 13.28 G instructions against
-        // 13.41 G — because what the band costs is the extra plastic it lays, not
-        // the geometry, and it lost 0.8 % of the sphere's total to cell
-        // quantisation (2049.0 mm against 2065.9). Instructions per millimetre of
-        // filament are the same either way: 6.48 M against 6.49 M.
-        let region = &self.regions[k];
-        let start = start.max(0.0);
-        let tol = |d: f64| (0.25 * d).max(0.05);
-        let outer = if start > 0.0 {
-            self.grid
-                .packed(&hfw_walls::offset_region(region, -start, tol(start)))
-        } else {
-            self.bits(k).to_vec()
-        };
-        let inner = self.grid.packed(&hfw_walls::offset_region(
-            region,
-            -(start + band),
-            tol(start + band + 1e-9),
-        ));
-        for (i, c) in inner.iter().enumerate() {
-            solid[i] |= outer[i] & !*c;
-        }
-        solid
     }
 
     /// Solid mask for a layer under the params' vertical-shell setting.
@@ -2496,12 +2571,81 @@ mod tests {
             .collect()
     }
 
+    /// A body's shell band comes from that body's own recession.
+    ///
+    /// The bug this pins: the band was read from the whole layer's area and perimeter, so
+    /// a small island shrinking beside a cube gave the *cube* a band — 8672 cells of skin it
+    /// had not earned, on every layer of the island's taper (docs/BUGS.md, "a plate is not the
+    /// sum of its objects"). On a single-object layer the old and new code agree by
+    /// construction, which is why only a plate showed it.
+    #[test]
+    fn a_neighbour_shrinking_does_not_give_the_other_body_a_shell_band() {
+        let square = |x: f64, y: f64, side: f64| {
+            Region::new(vec![vec![
+                V2::new(x, y),
+                V2::new(x + side, y),
+                V2::new(x + side, y + side),
+                V2::new(x, y + side),
+            ]])
+        };
+        // A cube that does not change, and a wide plate beside it that is gone above layer 6.
+        let regions: Vec<Region> = (0..12)
+            .map(|k| {
+                let island = if k < 6 { 20.0 } else { 1.0 };
+                let mut rings = square(0.0, 0.0, 10.0).rings;
+                rings.extend(square(30.0, 0.0, island).rings);
+                Region::new(rings)
+            })
+            .collect();
+        let cache = MaskCache::new(&regions, 0.1, 12);
+        let mut parts = bodies(&regions[5]).into_iter();
+        let (cube, island) = (
+            parts.next().expect("the cube"),
+            parts.next().expect("the island"),
+        );
+        assert_eq!(
+            cache.band_for(5, &cube, 5, 0, 0.2, 0.4),
+            0.0,
+            "the cube is vertical: its own cross-section never changes"
+        );
+        assert!(
+            cache.band_for(5, &island, 5, 0, 0.2, 0.4) > 0.0,
+            "the island is the one that recedes, and it keeps its own band"
+        );
+        let block = cache.solid_bits_shell(5, 5, 0, 0.2, 0.4, 0.0);
+        // Nothing of the cube's interior may be solid: its cells sit at x < 10, and the
+        // island's at x > 20.
+        let grid = cache.grid().grid;
+        let inside_cube = |i: usize| {
+            let (ix, iy) = (i % grid.nx, i / grid.nx);
+            let (x, y) = (
+                grid.origin.x + (ix as f64 + 0.5) * grid.h,
+                grid.origin.y + (iy as f64 + 0.5) * grid.h,
+            );
+            (1.0..9.0).contains(&x) && (1.0..9.0).contains(&y)
+        };
+        let solid_inside: u32 = block
+            .iter()
+            .enumerate()
+            .map(|(w, word)| {
+                (0..64)
+                    .filter(|bit| word >> bit & 1 == 1 && inside_cube(w * 64 + bit))
+                    .count() as u32
+            })
+            .sum();
+        assert_eq!(
+            solid_inside, 0,
+            "the island's taper put {solid_inside} cells of skin inside a cube that has none"
+        );
+    }
+
     #[test]
     fn the_vertical_shell_band_is_whole_beads_of_a_perpendicular_skin() {
         let regions = cone(20);
         let cache = MaskCache::new(&regions, 0.1, 20);
-        let top = cache.shell_band(5, 5, 0, 0.2, 0.4);
-        let bottom = cache.shell_band(5, 0, 4, 0.2, 0.4);
+        let body = bodies(&regions[5]).remove(0);
+        let top = cache.band_for(5, &body, 5, 0, 0.2, 0.4);
+        let bottom = cache.band_for(5, &body, 0, 4, 0.2, 0.4);
         // Whole beads, both sides, and five layers reach further than four.
         for band in [top, bottom] {
             let beads = band / 0.4;
@@ -2528,8 +2672,9 @@ mod tests {
             })
             .collect();
         let cache = MaskCache::new(&regions, 0.1, 20);
+        let body = bodies(&regions[10]).remove(0);
         assert_eq!(
-            cache.shell_band(10, 5, 4, 0.2, 0.4),
+            cache.band_for(10, &body, 5, 4, 0.2, 0.4),
             0.0,
             "a wall that does not recede needs no skin, which is the equator of a sphere"
         );

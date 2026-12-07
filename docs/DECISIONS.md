@@ -1066,3 +1066,51 @@ crossing to avoid, so every one of its crossings is an entry into the enclosed i
 measurement is 22.2 % with the references' own default; a quarter was never routing's property,
 it was the property of routing *plus extra perimeters*. A threshold that only holds under a
 default this repository deliberately turned off is a claim about the wrong thing.
+
+## DECISION-25: the vertical shell's band is a property of one body, not of the layer
+
+The gate's small-island check compared a plate's gain against one part's gain and found 13.1 mm of
+difference. The investigation is in `docs/BUGS.md` (now closed) and ends in one function:
+
+```rust
+let here = &self.regions[k];
+let perimeter = here.perimeter();                    // the whole plate
+let recession = (there.area() - here.area()).abs() / perimeter;   // the whole plate
+```
+
+`shell_band` measured the **merged layer**, so on a plate every object's band came from the whole
+plate's area change over the whole plate's perimeter. An island tapering away beside a cube therefore
+gave the **cube** a vertical-shell band it had not earned: `solid` was 0 cells on every one of
+layers 74–84 with the cube sliced alone, and 8672–19808 cells on a plate. With the shell disabled
+the phantom skin vanished, which is what named the culprit.
+
+**The fix**: `bodies()` splits a region into its separate parts — one per outermost ring, each with
+its own holes, the same nesting the small-island threshold already used — and `band_for` measures
+one body against its counterpart on the neighbouring layer (matched by the bounds they share).
+`solid_bits_shell` then adds each body's band inside that body's own boundary.
+
+**On a single-object layer the arithmetic is identical by construction** — `bodies()` returns the
+region itself and there is one candidate — which is why only a plate ever showed this and why the
+panel is unchanged: cube −1.8 %, sphere −1.3 %, torus −0.3 %.
+
+**Measured on the failing case** (`cube.stl` + `bridge.stl`, `solid_infill_below_area` 0 → 300):
+
+| | before | after |
+| --- | ---: | ---: |
+| island alone gains | 265.9 | 264.3 |
+| the plate gains | 279.0 | **265.9** |
+| cube's own filament on the plate | 35 358.6 | 34 212.5 |
+| island's own filament on the plate | 15 803.4 | 16 216.0 |
+
+The gap is now 1.6 mm, inside the check's 3 mm, and the cube bridges on exactly the layers it does
+alone (95, not 75–95). The island *gains* 412 mm because it now gets its own band instead of the
+shared one — it was the body that receded all along.
+
+**Guarded** by `a_neighbour_shrinking_does_not_give_the_other_body_a_shell_band`, which builds a
+layer of two bodies, tapers one, and asserts the other's band is zero and that no cell of its
+interior is solid. Verified to fail against the merged-layer arithmetic: the cube gets a 3.2 mm band
+and the test says so.
+
+**And the gate is green for the first time in this repository's recorded history**: `fish
+scripts/test-hfw.fish` exits 0 with *ALL HFW ENGINE CHECKS PASSED*, 713 tests (713 passed, 13
+skipped) and 89 verified shell checks.
