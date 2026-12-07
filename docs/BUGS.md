@@ -926,6 +926,13 @@ too little", it is "the difference between two whole-plate filament totals is th
 The next step for this bug is to measure the engraving directly — the pocket's volume off the
 planned toolpaths, or `--svg` of the layer that crosses the text — not two totals subtracted.
 
+**Instrument, 2026-12-06: it cannot be reached from a shell.** `hfw-cli` has no text or
+negative-volume option, so the only path to this defect is the C ABI the test already uses. The
+replacement instrument is therefore a **Rust test**, not a script: slice the cube with and without
+the text volume and compare the **layers the text occupies** — the pocket should be a deficit on
+exactly those — instead of two whole-plate totals. Until that exists, the numbers here are the only
+ones there are, and they are noise.
+
 
 ## The bar table was too coarse: four widths mis-filled, and the fix is per-vertex
 
