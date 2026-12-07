@@ -521,7 +521,10 @@ fn bodies(region: &Region) -> Vec<Region> {
     let rings: Vec<&Vec<V2>> = region
         .rings
         .iter()
-        .filter(|ring| !ring.is_empty())
+        // Three points is the least that bounds an area, and a contour below that is a
+        // graze rather than a body: offsetting one is what makes the boolean library assert
+        // on a degenerate unit vector (the Benchy did, from a planning slice worker).
+        .filter(|ring| ring.len() >= 3)
         .collect();
     let n = rings.len();
     if n == 0 {
@@ -796,6 +799,13 @@ impl<'a> MaskCache<'a> {
         for body in bodies(&self.regions[k]) {
             let band = self.band_for(k, &body, top, bottom, lh, w);
             if band <= 0.0 {
+                continue;
+            }
+            // A body narrower than twice the ring it would carry has no ring to give, and
+            // asking the boolean for one is the other way a degenerate segment gets in.
+            let b = body.bounds();
+            let reach = 2.0 * (start + band);
+            if b.max.x - b.min.x <= reach || b.max.y - b.min.y <= reach {
                 continue;
             }
             let outer = if start > 0.0 {
