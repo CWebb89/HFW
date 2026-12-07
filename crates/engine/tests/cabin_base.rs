@@ -87,6 +87,27 @@ fn what_the_plan_leaves_uncovered() {
     let mesh = Mesh::load_stl(&path).expect("model loads");
     let mut s = Settings::new(0.4, 3);
     s.keep_reference = true;
+    // The overhang share is only measured when something would use it; this diagnostic is that
+    // something.
+    s.measure_overhang = true;
+    if std::env::var_os("HFW_CABIN_RAW").is_some() {
+        // The exact slice at this height and one layer below it, before any planning: a ring that
+        // exists on one and not the other is the model's, and one that exists in both is a stage's.
+        for probe in [z - 0.2, z - 0.1, z, z + 0.1] {
+            let (_, region) = hfw_engine::slice_plane(&mesh, probe).expect("slice");
+            println!(
+                "raw z={probe:.2}: {} rings, {:.2} mm², areas {:?}",
+                region.rings.len(),
+                area(&region.rings),
+                region
+                    .rings
+                    .iter()
+                    .map(|r| (ring_signed_area(r).abs() * 100.0).round() / 100.0)
+                    .collect::<Vec<_>>()
+            );
+        }
+        return;
+    }
     let job = run(&mesh, 0.2, 0.2, &s).expect("job");
     if std::env::var_os("HFW_CABIN_SCAN").is_some() {
         let lo = z;
@@ -272,6 +293,107 @@ fn what_the_plan_leaves_uncovered() {
         svg.push_str("</svg>");
         std::fs::write(&path, svg).expect("write the plan");
         println!("wrote {}", path.to_string_lossy());
+        return;
+    }
+
+    if std::env::var_os("HFW_CABIN_OVERHANG").is_some() {
+        // A wall that says it hangs over air, against the layer below's own cross-section. The
+        // engine measures overhang on a raster mask; this asks the exact region the same question,
+        // so a disagreement says which of the two is wrong.
+        println!(
+            "\n=== overhang against the layer below, z={:.2} ===\n",
+            layer.slice_z
+        );
+        let below = layer
+            .index
+            .checked_sub(1)
+            .and_then(|i| job.layers.get(i))
+            .map(|l| hfw_kernel::RegionIndex::new(&l.reference));
+        if let (Some(below_layer), Some(index)) = (
+            layer.index.checked_sub(1).and_then(|i| job.layers.get(i)),
+            below.as_ref(),
+        ) {
+            println!(
+                "  layer below: index {}, z {:.2}, {} rings, {:.2} mm²",
+                below_layer.index,
+                below_layer.slice_z,
+                below_layer.reference.len(),
+                area(&below_layer.reference)
+            );
+            let segs = hfw_kernel::SegIndex::new(
+                below_layer
+                    .reference
+                    .iter()
+                    .flat_map(|r| r.windows(2).map(|w| (w[0], w[1])))
+                    .collect::<Vec<_>>(),
+                below_layer.reference.iter().flatten().fold(
+                    hfw_kernel::Bounds::empty(),
+                    |mut b, q| {
+                        b.add(*q);
+                        b
+                    },
+                ),
+                2.0,
+            );
+            for q in [V2::new(0.0, 0.0), V2::new(-10.0, 0.0), V2::new(-15.0, 5.0)] {
+                let near = segs.nearest(q, 4.0).map(|hit| hit.d);
+                println!(
+                    "  point ({:.1},{:.1}): inside {}, nearest boundary {:?}",
+                    q.x,
+                    q.y,
+                    index.contains(q),
+                    near
+                );
+            }
+        }
+        let mut tagged = 0;
+        let mut wrongly = 0;
+        for line in &layer.paths {
+            if line.overhang < 0.5 || !line.kind.is_wall() {
+                continue;
+            }
+            tagged += 1;
+            let inside = below.as_ref().map(|index| {
+                let n = line.pts.len();
+                let step = (n / 8).max(1);
+                let covered = line
+                    .pts
+                    .iter()
+                    .step_by(step)
+                    .filter(|q| index.contains(**q))
+                    .count();
+                (covered, line.pts.iter().step_by(step).count())
+            });
+            let (covered, sampled) = inside.unwrap_or((0, 1));
+            let x0 = line.pts.iter().map(|q| q.x).fold(f64::MAX, f64::min);
+            let x1 = line.pts.iter().map(|q| q.x).fold(f64::MIN, f64::max);
+            let y0 = line.pts.iter().map(|q| q.y).fold(f64::MAX, f64::min);
+            let y1 = line.pts.iter().map(|q| q.y).fold(f64::MIN, f64::max);
+            println!(
+                "  {:<10} {:5.2} overhang, {covered}/{sampled} of its samples on material, \
+                 len {:6.2}, x {x0:.2}..{x1:.2}, y {y0:.2}..{y1:.2}",
+                format!("{:?}", line.kind),
+                line.overhang,
+                line.length()
+            );
+            if covered * 2 >= sampled {
+                wrongly += 1;
+                continue;
+            }
+            if false {
+                println!(
+                    "  {:<10} {:.2} overhang, but {} of {} sampled points are inside the layer \
+                     below — x {:.2}..{:.2}",
+                    format!("{:?}", line.kind),
+                    line.overhang,
+                    covered,
+                    sampled,
+                    line.pts.iter().map(|q| q.x).fold(f64::MAX, f64::min),
+                    line.pts.iter().map(|q| q.x).fold(f64::MIN, f64::max)
+                );
+            }
+        }
+        println!("  {tagged} wall paths say they hang over air; {wrongly} of them sit on material");
         return;
     }
     let mut by_kind: Vec<(String, usize, f64)> = Vec::new();
