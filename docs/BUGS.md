@@ -516,38 +516,6 @@ own numbers), so its cutoff is somewhere in that band and is not a whole-bead qu
 engine's form — `floor` is too strict and `round` would fill the equator, which the reference leaves
 empty. A rule that reproduces both is a different construction, not a constant, and it is the only
 thing standing between this shape and parity.
-## The plate's live settings ignore the profile's print keys, and the round-trip shows it
-
-**Found 2026-12-06** by dumping both G-code strings out of
-`hfw-capi --test abi a_plate_round_trips_through_a_project_file_and_still_prints_the_same` and diffing
-them. The test slices one plate twice — once live, once reopened from its own project bytes — and
-the first difference is on the `;TYPE:Bridge` layer:
-
-```
-live       G0 X1.163 Y18.800   lines every 0.400 mm
-reopened   G0 X1.163 Y18.663   lines every 0.381 mm
-```
-
-0.381 is `bridge_line_width / bridge_density` with the **profile's** density, 1.05
-(`profiles/voron_klipper.cfg:82`); 0.400 is with the **default** 1.0.
-
-**Cause.** Both slices go through `capi::plan_plate`, which starts from `plate.settings().clone()`
-and then applies only `Settings::apply_printer(&cfg)` — the printer's keys. A plate made by
-`hfw_plate_new()` therefore holds `Settings::default()`, and the profile's *print* keys never reach
-it. A reopened plate carries the settings that were stored in the project, which do have them. So
-the two slices are of two different prints, and they agreed on everything else only because this
-fixture's other defaults happen to match the profile.
-
-**Why it surfaced now.** Nothing consumed `bridge.spacing()` on a solid-over-sparse layer before this
-session's internal-bridge work; every other path that reads bridge geometry reads it on layers where
-the two densities produce the same file. The round-trip test was right, and it has been holding a
-real defect: **a slice through the C ABI with only a profile ignores most of that profile.**
-
-**Not fixed here.** The fix is in how `plan_plate` builds settings — the profile's print keys have to
-be applied, not just the printer's — and it touches every caller of the library, so it needs its own
-change with the app re-checked against it. Two things are written down so it is not guessed at: the
-instrument (dump both strings, diff) and the exact symptom (`bridge_density` 1.0 against 1.05
-because `apply_printer` is the only thing applied).
 ## Internal bridges: the rule, and why the obvious implementation is wrong
 
 **Started 2026-12-06, reverted the same hour, and the reasons are worth more than the code would
@@ -871,3 +839,11 @@ plastic, and 27 % of the total is what 12 % more plastic plus a denser solid-cla
 
 
 [Showing lines 1-839 of 1035 (50.0KB limit). Use offset=840 to continue.]
+**Resolved 2026-12-06.** The third mask attempt found the classification the entry above was
+asking for — solid *lines* whose cells are solid and over sparse — and the planning loop it wanted
+is the re-plan next to it: the layer's solid lines are removed and replaced by one bridge family at
+the angle that lands on the most of the sparse below. It was blocked for one run on the plate
+round-trip, which turned out to be `bridge_density` reaching the live plate and not a reopened one
+(DECISION-20); with that fixed the round-trip passes and the layer prints as one bridge. The
+width/spacing target above is still open: this prints the bridge bead at the profile's
+`bridge_line_width`/`bridge_density`, 0.40 mm at 0.381 mm spacing, not the reference's ~0.64/0.56.

@@ -1259,6 +1259,40 @@ impl Plate {
         &self.settings
     }
 
+    /// The plate printing with `base` everywhere, with each object's honoured
+    /// overrides laid back on top.
+    ///
+    /// The second half is the half that is easy to lose. An object's settings are a
+    /// snapshot taken when its first override was set, so a caller that layers a
+    /// profile onto the plate writes the profile's values over the whole snapshot —
+    /// including the keys the object was given on purpose. Here the profile is the
+    /// starting point for every object and the honoured override keys are re-applied
+    /// from its snapshot afterwards, which is what "this object alone" means: the
+    /// profile everywhere, this object's keys where it asked for them.
+    ///
+    /// Without it, an object with one override printed with the *default* settings
+    /// plus that override rather than with the profile plus that override — invisible
+    /// until something read a profile key the defaults happened to disagree with
+    /// (docs/BUGS.md, "the plate's live settings ignore the profile's print keys").
+    pub fn with_settings(&self, base: Settings) -> Plate {
+        let mut plate = self.clone();
+        plate.settings = base;
+        for object in &mut plate.objects {
+            let Some(snapshot) = object.settings.as_ref() else {
+                continue;
+            };
+            let keys: Vec<String> = object.overrides.iter().cloned().collect();
+            let mut own = plate.settings.clone();
+            for key in keys {
+                if let Ok(text) = snapshot.key_value(&key) {
+                    let _ = own.apply_key(&key, &text);
+                }
+            }
+            object.settings = Some(own);
+        }
+        plate
+    }
+
     /// The job's settings, so a printer profile can be layered onto them.
     pub fn settings_mut(&mut self) -> &mut Settings {
         &mut self.settings

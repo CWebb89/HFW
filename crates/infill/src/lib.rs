@@ -1787,24 +1787,54 @@ pub fn infill_layer(
     // either.
     let over_sparse = cache.sparse_below_bits(k, ip, p);
     if !all_solid && !forced_solid && over_sparse.iter().any(|w| *w != 0) {
-        mark_internal_bridge(&mut lines, &over_sparse, &grid.grid);
+        let bridged: Vec<u64> = solid.iter().zip(&over_sparse).map(|(s, o)| s & o).collect();
+        if bridged.iter().any(|w| *w != 0) {
+            lines.retain(|line| {
+                !matches!(line.kind, Kind::Solid | Kind::TopSolid)
+                    || !line_lands_in(&bridged, &grid.grid, line)
+            });
+            let cx_bridge_inner = Ctx {
+                mask: &bridged,
+                width: ip.bridge.width,
+                anchor: ip.anchor_length(),
+                ..cx
+            };
+            let spacing = ip.bridge.spacing();
+            let candidates: Vec<f64> = match ip.bridge.angle {
+                Some(deg) => vec![deg],
+                None => vec![0.0, 45.0, 90.0, 135.0],
+            };
+            let mut best: Option<(f64, Vec<Line>)> = None;
+            for deg in candidates {
+                let candidate = family(&cx_bridge_inner, deg.to_radians(), spacing, true);
+                if candidate.is_empty() {
+                    continue;
+                }
+                let score = anchored_fraction(&candidate, &below, &grid, ip.bridge.width);
+                if best.as_ref().is_none_or(|(s, _)| score > *s) {
+                    best = Some((score, candidate));
+                }
+            }
+            if let Some((_, mut bridge)) = best {
+                for line in &mut bridge {
+                    line.kind = Kind::Bridge;
+                }
+                lines.extend(bridge);
+            }
+        }
     }
     lines
 }
 
-/// Marks skin lines that rest on sparse fill as internal bridges.
-fn mark_internal_bridge(lines: &mut [Line], over_sparse: &[u64], grid: &Grid) {
-    for line in lines.iter_mut() {
-        if !matches!(line.kind, Kind::Solid | Kind::TopSolid) || line.pts.is_empty() {
-            continue;
-        }
-        let mid = midpoint(line);
-        let ix = ((mid.x - grid.origin.x) / grid.h).floor() as i64;
-        let iy = ((mid.y - grid.origin.y) / grid.h).floor() as i64;
-        if cell_set(over_sparse, grid, ix, iy) {
-            line.kind = Kind::Bridge;
-        }
+/// True when a line's midpoint falls on a set cell.
+fn line_lands_in(mask: &[u64], grid: &Grid, line: &Line) -> bool {
+    if line.pts.is_empty() {
+        return false;
     }
+    let mid = midpoint(line);
+    let ix = ((mid.x - grid.origin.x) / grid.h).floor() as i64;
+    let iy = ((mid.y - grid.origin.y) / grid.h).floor() as i64;
+    cell_set(mask, grid, ix, iy)
 }
 
 /// Cells that belong to an island too small to print sparse.
@@ -3179,11 +3209,51 @@ mod tests {
             let angle = d.y.atan2(d.x).to_degrees();
             (angle + 180.0).rem_euclid(180.0)
         };
-        let first = direction(&skin_lines(&ip, &regions, 8));
-        let second = direction(&skin_lines(&ip, &regions, 9));
+        // Bottom skin, because the first solid layer *above* sparse fill is given
+        // over to a bridge and takes the bridge's angle instead (the test below).
+        let first = direction(&skin_lines(&ip, &regions, 0));
+        let second = direction(&skin_lines(&ip, &regions, 1));
         assert!(
             (first - second).abs() < 1.0,
             "monotonic turned from {first} to {second} on the next layer"
+        );
+    }
+
+    #[test]
+    fn the_first_solid_layer_over_sparse_fill_is_a_bridge_layer_whole() {
+        let regions = stack(10);
+        let mut ip = InfillParams::new(0.4);
+        ip.density = 0.2;
+        ip.top_layers = 2;
+        ip.bottom_layers = 2;
+        let lines = skin_lines(&ip, &regions, 8);
+        assert!(
+            !lines.is_empty() && lines.iter().all(|l| l.kind == Kind::Bridge),
+            "the layer that rests on sparse fill is one bridge layer, not skin with a \
+             bridge in it: {} lines, {} of them a bridge",
+            lines.len(),
+            lines.iter().filter(|l| l.kind == Kind::Bridge).count()
+        );
+        // One family: every line parallel to the first. The angle itself is chosen by
+        // how much of the sparse fill below it lands on — 0, 45, 90 or 135 — so
+        // naming one of them here would be over-fitting; that it is one direction is
+        // the property the class has.
+        let d = lines[0].pts[1] - lines[0].pts[0];
+        let bridge = (d.y.atan2(d.x).to_degrees() + 180.0).rem_euclid(180.0);
+        for line in &lines {
+            let d = line.pts[1] - line.pts[0];
+            let angle = (d.y.atan2(d.x).to_degrees() + 180.0).rem_euclid(180.0);
+            assert!(
+                (angle - bridge).abs() < 1.0,
+                "the bridge is one family: expected {bridge}, got {angle}"
+            );
+        }
+        let above = skin_lines(&ip, &regions, 9);
+        assert!(
+            above
+                .iter()
+                .all(|l| matches!(l.kind, Kind::Solid | Kind::TopSolid)),
+            "the layer above it rests on solid and is skin again"
         );
     }
 

@@ -887,3 +887,40 @@ under every slope — a hull has slopes everywhere. The old figure is left in pl
 what was measured then; this line is what is true now.
 **How to reverse**: one line in `crates/config/src/lib.rs`, and `scripts/oracle.py` pins the value
 either way, so the panel stays comparable whichever default ships.
+
+## DECISION-20: the plate prints with the profile everywhere, then each object's own keys on top
+
+`capi::plan_plate` layered the profile onto the *plate's* settings and then sliced. An object that
+carries an override holds a snapshot of the settings, taken when that override was set, so it printed
+with `Settings::default()` plus its override — the profile's print keys never reached it. Nothing
+noticed until the internal-bridge work read `bridge.spacing()` on a solid layer resting on sparse
+fill: `bridge_density` was 1.00 on the live plate and 1.05 on the same plate reopened from its own
+project bytes, and 1.05 is what `profiles/voron_klipper.cfg:82` says.
+
+**The fix**: `Plate::with_settings(base)` returns the plate printing with `base` everywhere, then
+re-applies each object's honoured override keys from its snapshot on top (`Settings::key_value` reads
+a key back as text, `apply_key` writes it). That is what "this object alone" means — the profile
+everywhere, this object's keys where it asked for them — and it is DECISION-12's rule applied to the
+profile as much as to a preset.
+
+**Measured**: `a_plate_round_trips_through_a_project_file_and_still_prints_the_same` compares the
+full G-code of a live slice against the same slice reopened from its project bytes. It failed while
+the internal-bridge geometry consumed the setting, and it passes now. The gate ran **712 tests, 711
+passed, 1 failed** (the engraving test, pre-existing). The panel is unchanged within noise: cube
+−1.8 %, sphere −1.3 %, torus −0.3 % (`scripts/oracle.py fixtures/cube.stl fixtures/sphere.stl
+fixtures/torus.stl --markdown`, PrusaSlicer as the reference; OrcaSlicer's presets are not on this
+machine at the moment, so its column reads 0).
+
+**Unit guard**: `crates/plate/tests/document.rs::an_overridden_object_takes_the_profile_apart_from_its_own_keys`
+— an object with `walls=3` under a profile that says 2 and `bridge_density` 1.05 ends with walls 3
+and density 1.05. Verified it fails when the re-application is deleted (left 2, right 3), so it is a
+test that can fail, and the plate it came from is not mutated by it.
+
+**Also in the same change**: the internal bridge is a *re-plan*, not a relabel. A solid layer resting
+on sparse fill has its solid lines removed and replaced by one bridge family spanning it, at the
+angle that lands on the most of the sparse below — the reference's construction, rather than skin
+lines wearing a bridge label. The layer above rests on that solid and is skin again, asserted in
+`the_first_solid_layer_over_sparse_fill_is_a_bridge_layer_whole`.
+
+**How to reverse**: the call is one line in `plan_plate`; deleting it restores the old behaviour and
+the round-trip test fails again.

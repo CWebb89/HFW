@@ -11,6 +11,9 @@ hfw-engine = { path = "../engine" }
 hfw-kernel = { path = "../kernel" }
 hfw-mesh = { path = "../mesh" }
 
+[lints]
+workspace = true
+
 [dev-dependencies]
 hfw-config = { path = "../config" }
 hfw-gcode = { path = "../gcode" }

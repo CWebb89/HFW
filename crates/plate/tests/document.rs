@@ -1840,3 +1840,58 @@ fn a_project_opens_with_the_ids_it_was_saved_with() {
         "two round trips do not agree byte for byte"
     );
 }
+
+/// An object with one override must still take the profile's other keys.
+///
+/// This is the plate round-trip's root cause, written as a unit: an object's
+/// settings are a snapshot, so layering a profile onto the plate alone left the
+/// object printing with the *defaults* plus its override. Nothing showed it until
+/// the profile and the defaults disagreed about a value something actually read
+/// (`bridge_density`: 1.05 against 1.00).
+#[test]
+fn an_overridden_object_takes_the_profile_apart_from_its_own_keys() {
+    let mut plate = plate();
+    let object = plate.add("bracket", cube()).expect("a cube adds");
+    plate
+        .set_object_setting(object, "walls", "3")
+        .expect("the key applies");
+
+    let mut base = Settings::default();
+    let infill = base.infill.as_mut().expect("defaults carry infill");
+    infill.bridge.density = 1.05;
+    infill.density = 0.35;
+    // The profile must disagree with the override, or the assertion below cannot
+    // tell the override apart from the profile's own value.
+    base.wall.walls = 2;
+
+    let printed = plate.with_settings(base.clone());
+    let own = printed
+        .object(object)
+        .and_then(|object| object.settings())
+        .expect("the object keeps its own settings");
+
+    assert_eq!(own.wall.walls, 3, "the object's own key survives");
+    let own_infill = own.infill.as_ref().expect("the object prints infill");
+    assert!(
+        (own_infill.bridge.density - 1.05).abs() < 1e-9,
+        "the profile's bridge density reaches the object, got {}",
+        own_infill.bridge.density
+    );
+    assert!(
+        (own_infill.density - 0.35).abs() < 1e-9,
+        "so does every other key the object did not name"
+    );
+    assert_eq!(
+        printed.settings().wall.walls,
+        base.wall.walls,
+        "the plate itself took the profile whole"
+    );
+    assert_eq!(
+        plate
+            .object(object)
+            .and_then(|o| o.settings())
+            .map(|s| s.wall.walls),
+        Some(3),
+        "and the original plate was not touched"
+    );
+}

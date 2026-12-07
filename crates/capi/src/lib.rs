@@ -386,6 +386,13 @@ fn plan_plate(
         infill.skin_res = infill.width / 4.0;
         infill.step = infill.width / 4.0;
     }
+    // An object that carries an override holds a *snapshot* of the settings, taken
+    // when the override was set — and the profile has just been layered onto the
+    // plate, not onto that snapshot. Slicing the plate as it is would print every
+    // overridden object with the default settings plus its override, which is how
+    // the round-trip test caught a bridge density of 1.00 against the profile's 1.05
+    // (docs/BUGS.md, "the plate's live settings ignore the profile's print keys").
+    let plate = &plate.with_settings(settings.clone());
     let (first, layer) = heights_of(&cfg, first_layer_height, layer_height);
     let job = match bed {
         Some(bed) => plate.slice_bed_using(&settings, bed, first, layer, order_of(&cfg)),
