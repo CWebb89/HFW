@@ -127,6 +127,22 @@ Two further holes were closed with it, both of which had been hiding this:
   measured again. Before, a kept directory held only hfw and Prusa, and the Orca column could not be
   re-derived from a run that had produced it.
 
+### Settings the comparison is silent about, found the hard way
+
+bridge30's -5.3 % turned out to be almost entirely one layer's bridge bead, and chasing it turned up
+the general hazard this document already names: a held-equal set that is silent about a setting is a
+misdiagnosis waiting to happen. Two of these are now measured rather than assumed:
+
+| setting | hfw profile | Orca | Prusa | what it costs |
+| --- | --- | --- | --- | --- |
+| `thick_bridges` | 0 | 0 | **1** | **nothing** - Prusa's bridge volume is 80.42 mm3 with the setting on and 80.42 with it off, so it re-shapes the bead and does not add plastic |
+| bridge bead per mm of line | 0.0702 mm3 | 0.1256 | 0.1261 | **1.79x**, and nobody knows why yet - see `docs/BUGS.md` |
+
+The first was nearly "fixed" by adding it to `HELD_EQUAL`: it closes bridge30 to +0.1 % and pushes the
+sphere to +12.3 %, the torus to +18.2 % and the cone to +15.5 %, because this engine's `thick_bridges`
+does add plastic and `is_bridge()` includes internal bridges. That is recorded here so the next run
+does not try it again.
+
 ### Where the second reference still refuses, and what that is worth
 
 Two of the fixtures are not two-way even with the column working, and both are recorded here so a

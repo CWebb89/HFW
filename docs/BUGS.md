@@ -1006,6 +1006,41 @@ the problem. Its own G-code, measured per tag:
 And the bridge's line spacing, measured from the G-code's own segment geometry: **0.454 mm** against
 the configured `width / bridge_density` = 0.4 / 1.05 = **0.381 mm**.
 
+### Measured: neither spanning nor flow, and not `thick_bridges`
+
+**2026-12-07, same day.** With the references' layers tracked from their `G1 Z` moves (the earlier reader
+tracked comments and collected nothing), per layer and per class, mm3 of plastic:
+
+| z = 19.2 | line | volume | spacing | volume per mm of line |
+| --- | ---: | ---: | ---: | ---: |
+| hfw, `Internal bridge` | 713.5 mm | 50.07 | 0.381 | 0.0702 |
+| Orca, `Internal bridge` | 623.5 mm | 78.34 | 0.443 | 0.1256 |
+| Prusa, `Bridge infill` | 637.6 mm | 80.42 | 0.451 | 0.1261 |
+
+**The coverage is the same** - 272 mm2 of bridged area against 277 - and the spacing is the one
+configured (`width / bridge_density` = 0.4 / 1.05 = 0.381), so the earlier 0.454 mm reading was an
+artefact of the broken reader. The whole difference is *volume per millimetre of line*: the
+references deposit **1.79x** what this engine does on the same bead width. On ordinary paths all
+three agree exactly (0.0297 mm of filament per millimetre on the walls and infill of the layer
+below), so the difference is specific to bridges and not a units or flow-parsing artefact.
+
+**`thick_bridges` is not the cause.** PrusaSlicer states `thick_bridges = 1` in its G-code; forcing it
+off with `--load` (an ini with `thick_bridges = 0`, since the CLI takes it as a switch) leaves its
+bridge volume at **80.42 mm3, unchanged to the second decimal**. The setting re-shapes the bead; it
+does not add plastic. So the references' extra 1.79x comes from something else - their bridge bead is
+about 0.63 mm wide at 0.45 spacing, i.e. 1.4x the layer thickness across the bridged area, while this
+engine lays 1.05x.
+
+**And this engine's `thick_bridges` does add plastic**, which is why it cannot be held equal: setting
+`thick_bridges = 1` in `HELD_EQUAL` closes bridge30 (**+0.1 %**, skin 850.6 -> 933.9) and then breaks
+every curved shape: sphere **+12.3 %**, torus **+18.2 %**, cone **+15.5 %**. `is_bridge()` includes
+`Feature::InternalBridge`, so thickening reaches every layer this engine classifies as solid over
+sparse - which on a sphere is the whole equator. That was reverted; the profile stays at
+`thick_bridges = 0` and the panel keeps its numbers.
+
+**The open question is now precise**: what makes a reference's bridge bead 1.4x the layer thickness in
+area terms, and why does it reach the deck of bridge30 but not the equator of a sphere?
+
 ### Two candidates, and the measurement that separates them
 
 0.381/0.454 = 0.84 of the shortfall is spacing, and the rest (~0.78 of nominal flow) is flow or bead
