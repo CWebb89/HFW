@@ -1389,7 +1389,11 @@ set off (string match -r 'Deposited volume ([0-9.]+)' <"$tmp/anchor.log")[2]
 set on (string match -r 'Deposited volume ([0-9.]+)' <"$tmp/noanchor.log")[2]
 test -n "$off" -a -n "$on"; or fail 'the volume line went missing'
 set gap (math "$on - $off")
-if test (math "$gap > 5.0") -ne 1
+# `math` does not compare: math "$gap > 5.0" errors with "Logical operations are not
+# supported" and yields nothing, so this check could never fire. Subtract instead and let
+# `test` do the comparison, which it does on floats.
+set anchor_excess (math "$gap - 5.0")
+if test $anchor_excess -le 0
     fail "anchoring changed the volume by only $gap mm3"
 end
 printf 'Verified: anchoring adds %s mm3 on the cube.\n' $gap
@@ -2137,6 +2141,24 @@ if command -q prusa-slicer; and command -q orca-slicer
     # so the number of two-way shapes in the gate is visible in its output.
     set -l one_ref (printf '%s\n' $report | grep -c 'one reference')
     printf '  %d of 11 fixtures are one-way (a reference refused the shape)\n' $one_ref
+    # Two scenarios a per-fixture total cannot reach: several objects on one bed, and the
+    # same shape with supports on. The plate also tests additivity - an engine whose objects
+    # change when they share a bed is the bug fixed in DECISION-25 - and a support volume
+    # only means anything when both references agree about it, which the spread reports.
+    # `set -l` is scoped to its block in fish, so the result has to outlive the switch.
+    for scene in plate support
+        switch $scene
+            case plate
+                set scene_args fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl --plate
+            case support
+                set scene_args fixtures/overhang_tall.stl --support
+        end
+        set scene_report (python3 scripts/oracle.py $scene_args)
+        printf '%s\n' $scene_report | grep -E '===|PASS|FAIL'
+        if printf '%s\n' $scene_report | grep -q 'FAIL:'
+            fail "the $scene comparison falls outside its tolerance"
+        end
+    end
 else
     printf 'skipped: OrcaSlicer or PrusaSlicer is not installed.\n'
 end

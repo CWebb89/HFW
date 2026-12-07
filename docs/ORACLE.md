@@ -127,6 +127,53 @@ Two further holes were closed with it, both of which had been hiding this:
   measured again. Before, a kept directory held only hfw and Prusa, and the Orca column could not be
   re-derived from a run that had produced it.
 
+### Scenarios a per-fixture total cannot reach: a plate, supports, a seam
+
+**2026-12-07.** Three scenarios that one STL at a time cannot express are now measured, and two of
+them are in the gate (`tools/../scripts/test-hfw.fish`, section *Two-reference oracle*).
+
+**A plate** - `--plate` slices every model in one job per slicer. Placement differs between them and
+does not matter for deposited volume, provided nobody overlaps an object:
+
+| cube + sphere + torus on one bed | hfw | Orca | Prusa | hfw vs mean | spread |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| total, mm | 10504.9 | 10396.8 | 10626.0 | **-0.1 %** | 2.2 % |
+
+and it is an additivity test as well, which is why it belongs in the gate: this engine's plate
+total is 10504.9 against 10500.7 for its three parts sliced alone (**+0.04 %**), and Orca's is exact.
+An engine whose objects change when they share a bed is DECISION-25's bug, and this is the check that
+would have caught it.
+
+PrusaSlicer cannot be asked for a plate at all in 2.9.7: several files on the command line silently
+slice the last one (a plate reads 65 % high because two thirds are missing), `--merge --dont-arrange`
+stacks them at their own origins - the fixtures all share one - and plain `--merge` **segfaults** on
+these three parts. So its column is the sum of its parts, which is the figure the additivity test
+wants anyway.
+
+**Supports** - `--support` turns them on for all three (`fixtures/overhang_tall.stl`):
+
+| | hfw | Orca | Prusa | hfw vs mean | spread |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| total, mm | 7319.5 | 8299.5 | 7509.5 | -7.4 % | 9.5 % |
+
+This one passes, but read the spread before the deviation: the references disagree with each other
+by 9.5 % because their support generators are different programs (Orca adds 1892 mm3 of tree support
+on `overhang_span` where neither of the others adds anything at the shared threshold). A support
+volume is therefore only comparable when both references agree about it, which the spread reports and
+the tolerance does not.
+
+**A seam** - `--seams` reports where each layer's outer wall starts and how far that point moves from
+the layer below. Volume cannot see a seam at all, so this is a diagnostic, not a gate:
+
+| | hfw | Orca | Prusa |
+| --- | ---: | ---: | ---: |
+| median jump, mm | **0.00** | 19.60 | 0.00 |
+
+This engine puts the seam in the same place on all 100 layers of the cube, as PrusaSlicer does;
+Orca moves it about 20 mm between layers under the held-equal settings. That is Orca's `seam_position`
+not applying what the preset asks for rather than a defect in this engine, and it is recorded so the
+next run does not read the 19.60 as a target.
+
 ### Settings the comparison is silent about, found the hard way
 
 bridge30's -5.3 % turned out to be almost entirely one layer's bridge bead, and chasing it turned up

@@ -7,6 +7,7 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 ---
 
 
+
 ## B-1 — `contact_nodes` panics on a hook-shaped support patch (fixed 2026-12-06)
 
 **Symptom.** Slicing a plate with supports on panicked the worker thread:
@@ -1157,3 +1158,30 @@ the layer-by-layer reader used here tracked comments, so their bridge segments w
 the fix is to reuse it, and then the two candidate causes are separable on the same layer.
 
 Gate: now covers all eleven fixtures (this entry's finding came from that change).
+
+## The gate's anchor check could never fail, and it took a `math` error to notice
+
+**Found 2026-12-07** while adding the plate and support scenarios to the gate, by reading a line of its
+output that had been there for as long as the check:
+
+```
+math: Error: Logical operations are not supported, use `test` instead
+'269.6 > 5.0'
+```
+
+`if test (math "$gap > 5.0") -ne 1` - `math` does not compare in fish, so the substitution yields
+nothing, `test` then fails with *Missing argument at index 3*, and the `fail` it guards never runs.
+**The assertion that anchoring changes a cube's deposited volume by more than 5 mm3 has been green
+without ever testing anything.** Subtracting and letting `test` compare (`set anchor_excess (math
+"$gap - 5.0")`) makes it live, and it passes on the real figure - 269.6 mm3 - so no behaviour was
+hiding behind it. The error text is gone from the gate's output; a gate that prints an error while
+reporting success is not a gate.
+
+The same hour, two traps in the same file, both kept in mind for the next edit:
+
+- **`set -l` is scoped to its block in fish.** `set -l one (...)` inside an `if` is gone after `end`,
+  so a scan of the oracle's output printed nothing and exited 1 while the slicing it captured had
+  worked. The scenario loop now uses script-scoped names and a `switch`.
+- **A gate section can pass by never running.** Both of the new scenarios first went into the file
+  and printed nothing at all, and the gate still ended with *ALL HFW ENGINE CHECKS PASSED* - which
+  is why they were read line by line rather than trusted to the exit code.

@@ -18,6 +18,7 @@ from the mean of the two reference slicers.
 import argparse
 import glob
 import json
+import math
 import os
 import re
 import shutil
@@ -334,7 +335,7 @@ HELD_EQUAL = {
 }
 
 
-def neutralised_profile(source, work):
+def neutralised_profile(source, work, support=False):
     """A copy of the profile with the extrusion multiplier removed.
 
     `flow` is a calibration offset the user tunes against a measured wall. The
@@ -351,6 +352,9 @@ def neutralised_profile(source, work):
             lines.append(line)
     if lines and not lines[-1].endswith("\n"):
         lines.append("\n")
+    if support:
+        # Last, so it wins over the profile own support = 0.
+        lines.append("support = 1\n")
     for key, value in HELD_EQUAL.items():
         lines.append(f"{key} = {value}\n")
     path = os.path.join(work, "oracle_profile.cfg")
@@ -358,12 +362,12 @@ def neutralised_profile(source, work):
     return path
 
 
-def slice_hfw(args, model, work, log):
+def slice_hfw(args, models, work, log):
     out = os.path.join(work, "hfw")
     os.makedirs(out, exist_ok=True)
     gcode = os.path.join(work, "hfw.gcode")
-    profile = args.profile if args.keep_flow else neutralised_profile(args.profile, work)
-    cmd = [args.hfw, model, "--profile", profile,
+    profile = args.profile if args.keep_flow else neutralised_profile(args.profile, work, args.support)
+    cmd = [args.hfw, *models, "--profile", profile,
            "--walls", str(args.walls),
            "--layer-height", str(args.layer_height),
            "--density", str(args.density),
@@ -375,7 +379,7 @@ def slice_hfw(args, model, work, log):
     return gcode
 
 
-def slice_orca(args, model, work, log):
+def slice_orca(args, models, work, log):
     """OrcaSlicer reads a preset only if it sits inside the bundle it loaded.
 
     OrcaSlicer 2.5 refuses a preset written to a temporary directory — it resolves
@@ -422,7 +426,7 @@ def slice_orca(args, model, work, log):
         "top_surface_line_width": str(args.width),
         "sparse_infill_density": f"{args.density * 100:g}%",
         "sparse_infill_pattern": args.pattern,
-        "enable_support": "0",
+        "enable_support": "1" if args.support else "0",
         "brim_type": "no_brim",
         "skirt_loops": "0",
         "enable_prime_tower": "0",
@@ -435,7 +439,7 @@ def slice_orca(args, model, work, log):
     json.dump(process, open(process_path, "w"), indent=1)
     cmd = [args.orca, "--slice", "0", "--outputdir", out,
            "--datadir", data,
-           "--load-settings", f"{machine_path};{process_path}", model]
+           "--load-settings", f"{machine_path};{process_path}", *models]
     if not run(cmd, log):
         return None
     produced = glob.glob(os.path.join(out, "*.gcode"))
@@ -449,23 +453,103 @@ def slice_orca(args, model, work, log):
     return kept
 
 
-def slice_prusa(args, model, work, log):
+def slice_prusa(args, models, work, log):
+    """PrusaSlicer, one part per invocation, summed for a plate.
+
+    Three ways to ask it for a plate all fail: with several files on the command line it
+    silently slices the last one (a plate comparison then reads 65 % high because two thirds
+    of it are missing), `--merge --dont-arrange` keeps every model at its own origin and these
+    fixtures all share one, and plain `--merge` **segfaults** on these three parts in 2.9.7.
+    So a plate is the sum of its parts here, which is the more useful figure anyway: compared
+    with this engine slicing the same plate, it is an additivity test as well.
+    """
+
+    def one(part, out):
+        cmd = [args.prusa, "--export-gcode", "--output", out,
+               "--layer-height", str(args.layer_height),
+               "--first-layer-height", str(args.layer_height),
+               "--fill-density", f"{args.density * 100:g}%",
+               "--fill-pattern", args.pattern,
+               "--perimeters", str(args.walls),
+               "--top-solid-layers", str(args.top),
+               "--bottom-solid-layers", str(args.bottom),
+               "--extrusion-width", str(args.width),
+               "--first-layer-extrusion-width", str(args.width),
+               "--skirts", "0", "--brim-width", "0",
+               *(["--support-material"] if args.support else []),
+               part]
+        return run(cmd, log)
+
     gcode = os.path.join(work, "prusa.gcode")
-    cmd = [args.prusa, "--export-gcode", "--output", gcode,
-           "--layer-height", str(args.layer_height),
-           "--first-layer-height", str(args.layer_height),
-           "--fill-density", f"{args.density * 100:g}%",
-           "--fill-pattern", args.pattern,
-           "--perimeters", str(args.walls),
-           "--top-solid-layers", str(args.top),
-           "--bottom-solid-layers", str(args.bottom),
-           "--extrusion-width", str(args.width),
-           "--first-layer-extrusion-width", str(args.width),
-           "--skirts", "0", "--brim-width", "0",
-           model]
-    if not run(cmd, log):
-        return None
+    if len(models) == 1:
+        return gcode if one(models[0], gcode) else None
+    parts = []
+    for i, part in enumerate(models):
+        out = os.path.join(work, f"prusa-{i}.gcode")
+        if not one(part, out):
+            return None
+        parts.append(out)
+    with open(gcode, "w") as dst:
+        for part in parts:
+            dst.write(open(part, errors="replace").read())
     return gcode
+
+
+def seam_stats(path):
+    """Where each layer's outer wall starts, and how far that moves between layers.
+
+    A seam is the point where the outermost loop begins and ends, so its position is the
+    first point of the layer's outer-wall extrusion. Volume cannot see a seam at all, and a
+    seam that jumps around is the most visible defect a slicer can produce - so this reports
+    the distance the seam moves from one layer to the next. Smaller is better and zero means
+    every layer put its seam in the same place.
+    """
+    layer = 0.0
+    tag = ""
+    armed = False
+    points = {}
+    for line in open(path, errors="replace"):
+        text = line.strip()
+        if text.startswith(";TYPE:"):
+            tag = text[6:].strip().lower()
+            armed = True
+            continue
+        if text.startswith(";"):
+            continue
+        body = text.split(";")[0].strip()
+        if not body.startswith(("G1", "G0")):
+            continue
+        tokens = body.split()
+        x = y = z = None
+        for token in tokens[1:]:
+            key = token[:1].upper()
+            try:
+                value = float(token[1:])
+            except ValueError:
+                continue
+            if key == "X":
+                x = value
+            elif key == "Y":
+                y = value
+            elif key == "Z":
+                z = value
+        if z is not None and x is None and y is None:
+            layer = z
+            continue
+        if x is None and y is None:
+            continue
+        if armed and ("external perimeter" in tag or tag in ("outer wall", "perimeter")):
+            points.setdefault(round(layer, 2), (x, y))
+            armed = False
+    order = sorted(points)
+    jumps = []
+    for a, b in zip(order, order[1:]):
+        (x0, y0), (x1, y1) = points[a], points[b]
+        jumps.append(math.hypot(x1 - x0, y1 - y0))
+    if not jumps:
+        return 0, 0.0, 0.0
+    jumps.sort()
+    return len(order), jumps[len(jumps) // 2], sum(jumps) / len(jumps)
 
 
 def compare(results, tolerance, model):
@@ -601,6 +685,12 @@ def main():
                         help="print the per-layer comparison a total cannot show")
     parser.add_argument("--keep", action="store_true",
                         help="keep the work directory for inspection")
+    parser.add_argument("--seams", action="store_true",
+                        help="report where each layer puts its outer-wall seam")
+    parser.add_argument("--support", action="store_true",
+                        help="generate supports on all three slicers")
+    parser.add_argument("--plate", action="store_true",
+                        help="slice every model together on one bed, not one at a time")
     parser.add_argument("--keep-flow", action="store_true",
                         help="use the profile's flow multiplier instead of 1.0")
     args = parser.parse_args()
@@ -611,21 +701,27 @@ def main():
             return 2
 
     failures = 0
-    for model in args.models:
-        if not os.path.exists(model):
-            print(f"missing model: {model}", file=sys.stderr)
-            return 2
+    # A plate is several objects on one bed. Placement differs between the slicers and does
+    # not matter for the number this compares - deposited volume - as long as none of them
+    # overlaps or clips an object, so a plate is one job per slicer.
+    jobs = ([args.models] if args.plate else [[m] for m in args.models])
+    for models in jobs:
+        for model in models:
+            if not os.path.exists(model):
+                print(f"missing model: {model}", file=sys.stderr)
+                return 2
+        label = models[0] if len(models) == 1 else " + ".join(os.path.basename(m) for m in models)
         work = tempfile.mkdtemp(prefix="hfw-oracle-")
         log = open(os.path.join(work, "oracle.log"), "w")
-        print(f"\n=== {model}")
+        print(f"\n=== {label}")
         produced = {}
-        hfw = slice_hfw(args, model, work, log)
+        hfw = slice_hfw(args, models, work, log)
         if hfw:
             produced["hfw"] = hfw
-        orca = slice_orca(args, model, work, log)
+        orca = slice_orca(args, models, work, log)
         if orca:
             produced["orca"] = orca
-        prusa = slice_prusa(args, model, work, log)
+        prusa = slice_prusa(args, models, work, log)
         if prusa:
             produced["prusa"] = prusa
         if not hfw:
@@ -634,9 +730,9 @@ def main():
         results = {name: parse_gcode(path) for name, path in produced.items()}
         times = {name: parse_time(path) for name, path in produced.items()}
         reason, tolerance = EXPECTED.get(
-            os.path.basename(model), (None, args.tolerance))
+            os.path.basename(models[0]) if len(models) == 1 else "", (None, args.tolerance))
         rows, total, total_delta, worst, status, agreement, reference_count = compare(
-            results, tolerance, model)
+            results, tolerance, label)
         spread_text = (
             f"reference spread {agreement * 100:.1f}%"
             if reference_count >= 2
@@ -675,6 +771,11 @@ def main():
                   f"(tolerance {tolerance * 100:.0f}%), " + spread_text)
             if reason:
                 print(f"  expected divergence: {reason}")
+            if args.seams:
+                print(f"  {'seam':8s} {'layers':>7s} {'median jump':>12s} {'mean jump':>10s}")
+                for name, path in produced.items():
+                    n, med, avg = seam_stats(path)
+                    print(f"  {name:8s} {n:7d} {med:11.2f}mm {avg:9.2f}mm")
             if args.layers:
                 report_layers(produced)
         log.close()
