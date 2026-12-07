@@ -439,6 +439,55 @@ and two would need the gap pass to lay two lanes. libslic3r's Arachne re-spaces 
 measured thickness, which needs the width-driven bead count the skeleton crate is being built for
 (`docs/WALLS-SKELETON.md`, phase 4).
 
+## `ensure_vertical_shell_thickness = enabled` prints the `partial` result
+
+**Measured 2026-12-06.** This is what the sphere's −10.7 % against libslic3r actually is. The
+symptom was "the sphere deposits 10.7 % less plastic than PrusaSlicer", and the per-class split
+pointed at "skin", which is a classifier artefact: ORACLE.md already warns that a line's class
+differs by design between slicers. Per **layer**, HFW and PrusaSlicer agree to 0.1 % on a sphere's
+middle (layer 12.00: 15.92 mm against 15.90 mm) and disagree by 3–5 mm on the layers where
+PrusaSlicer emits a class HFW never emits — `solid infill` on a layer that is not a top surface.
+
+The cause is one setting. PrusaSlicer 2.9's `ensure_vertical_shell_thickness` takes
+`disabled` / `partial` / `enabled`, and on a sphere:
+
+| slice | filament |
+| --- | --- |
+| PrusaSlicer, `ensure_vertical_shell_thickness = enabled` (its default) | 2074.72 mm |
+| PrusaSlicer, `= partial` | **1854.62 mm** |
+| HFW, setting left at its default (`enabled`) | **1842.00 mm** |
+
+So HFW's `enabled` is 11.2 % light against the reference's `enabled`, and 0.7 % light against the
+reference's **`partial`** — which is the semantics it actually implements. `crates/infill` says so
+in its own words: `VerticalShell::Partial` and `VerticalShell::Enabled` both return
+`(top_layers, bottom_layers)` from `window()`; only `Disabled` differs. The surface's row already
+declares `"status": "partial"` and explains why, and `docs/ROADMAP.md` §4 already lists this as one
+of the seven remaining ledger rows. **What was missing was the number**, and this is it.
+
+`enabled` upstream means: fill solid wherever the shell above a layer is not yet `top_solid_layers`
+thick, region by region — a decision that needs the layers above, not just whether the next one is
+empty. On a dome that makes most of the shell solid; HFW's window test leaves it sparse.
+
+The same configuration makes the **torus** the other way round: against `partial` HFW lays 939.5 mm
+where PrusaSlicer lays 858.95 (+9.4 %), so a thin curved section is over-filled. That is a second
+defect and it is now the largest deviation in this comparison, so it should not be hidden behind
+the sphere's.
+
+Reproduce:
+
+```
+cd ~/dev/HFW
+sed 's/^flow *=.*/flow = 1.0/' profiles/voron_klipper.cfg > /tmp/oracle_profile.cfg
+./target/release/hfw-cli fixtures/sphere.stl --profile /tmp/oracle_profile.cfg --walls 3 \
+    --layer-height 0.2 --density 0.15 --skin-top 5 --skin-bottom 4 --pattern rectilinear \
+    --gcode /tmp/hfw.gcode
+prusa-slicer --export-gcode --output /tmp/prusa.gcode --layer-height 0.2 \
+    --first-layer-height 0.2 --fill-density 15% --fill-pattern rectilinear --perimeters 3 \
+    --top-solid-layers 5 --bottom-solid-layers 4 --extrusion-width 0.4 \
+    --first-layer-extrusion-width 0.4 --skirts 0 --brim-width 0 --ensure-vertical-shell-thickness 0 \
+    fixtures/sphere.stl
+```
+
 ## Engraved text removes less than a millimetre of filament (open, pre-existing)
 
 **Found 2026-12-06** because it fails the workspace tests on `main`:

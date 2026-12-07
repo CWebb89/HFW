@@ -168,7 +168,7 @@ Seven rows. In cost order:
 | `fill_pattern` | everything but lightning is drawn (`docs/EXPLAINED.md`); lightning is a spanning tree grown down from the top surface, worth a week on its own |
 | `support_material_style` | snug is a boundary-following variant of the grid body; organic is a second tree generator |
 | `avoid_crossing_perimeters` | routes around this layer's own loops today; routing outside the part needs an external graph |
-| `ensure_vertical_shell_thickness` | `disabled` narrows the solid window; `partial` and `enabled` coincide because the difference upstream is a void region a coverage grid cannot express |
+| `ensure_vertical_shell_thickness` | `disabled` narrows the solid window; `partial` and `enabled` coincide because the difference upstream is a void region a coverage grid cannot express. **Measured 2026-12-06, on a sphere: 2074.72 mm as `enabled` upstream, 1854.62 mm as `partial`, 1842.00 mm here — so this engine prints the `partial` answer under the `enabled` name, 11.2 % light.** `docs/BUGS.md` has the repro. The same run makes the torus 9.4 % heavy against `partial`, which is the larger of the two deviations and is its own row to fix |
 | `max_volumetric_extrusion_rate_slope_positive` / `_negative` | solved per bead path against its widest section; upstream splits the move, which is what closes the remaining boundary step |
 
 The 57 multi-material rows are **not** in this list. They become work when a
