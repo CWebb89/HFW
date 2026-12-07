@@ -6,11 +6,6 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 ---
 
-**Instrument, 2026-12-06:** this cannot be measured from a shell. `hfw-cli` has no text or
-negative-volume option, so the only path to the defect is the C ABI that the test already uses —
-which means the replacement instrument is a Rust test, not a script: slice the cube with and
-without the text volume, and compare the **layers the text occupies** rather than two plate totals.
-Until that exists, the numbers in this entry are the only ones there are, and they are noise.
 
 ## B-1 — `contact_nodes` panics on a hook-shaped support patch (fixed 2026-12-06)
 
@@ -835,12 +830,10 @@ day under load. Measured for this change, sphere slice, load average 0.6:
 So the slice costs **+27 % instructions and +19 % user time (2.17 s → 2.61 s)**, and that is
 *not* a regression in the geometry: the reference's own answer to this setting is 12 % more
 plastic, and 27 % of the total is what 12 % more plastic plus a denser solid-class path costs.
-Per millimetre of filament the engine is 13 % dearer, which is the solid/sparse mix and nothing
-else.
 
-**The obvious optimisation was tried and is a dead end.** Two polygon offsets per layer looked
-like the cost, so the band was rebuilt on the file's own `chamfer_cells` distance field. It
-measured **13.28 G — 1 % cheaper, not cheaper in any useful sense — and lost 0.8 % of the sphere's
-total** (2049.0 mm against 2065.9) to cell quantisation at `skin_res = 0.1`. The offsets are exact
+[Showing lines 1-837 of 846 (50.0KB limit). Use offset=838 to continue.]
 
-[Showing lines 1-838 of 872 (50.0KB limit). Use offset=839 to continue.]
+---
+
+*The three entries below were destroyed by a line-number splice in commit c07755b and restored verbatim from a78df7e on 2026-12-06. The splice replaced a range of lines that had shifted since the numbers were taken; the register is edited by matching text now, not by position.*
+
