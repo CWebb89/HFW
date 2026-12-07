@@ -1175,25 +1175,23 @@ fn push_vertex(line: &mut Line, p: V2, w: f64) {
     line.width.push(w);
 }
 
-/// How much shell a layer's sparse fill may spend walking along the wall.
+/// How much shell a layer's sparse fill may spend walking along the wall, in
+/// spacings of wall per pair of fill lines.
 ///
 /// The walk exists to turn two fill lines into one continuous path, which saves a
 /// retraction and a travel. It costs a bead laid over the inner perimeter that is
 /// already printed there, so the material is spent twice on the same spot. That is
 /// worth it at the rate of one spacing of wall per pair of lines; it is not worth
 /// it on a closed shell, where every line end has a neighbour along the wall and a
-/// greedy walk chains the whole layer into one long bead around the part. The
-/// budget is the fraction of the fill's own path length a layer may spend that
-/// way, which scales with the fill being served instead of with the wall's size.
-const WALK_SHARE: f64 = 1.0;
-
-/// Total printed length of a run of lines, in millimetres.
-fn total_length(lines: &[Line]) -> f64 {
-    lines
-        .iter()
-        .map(|line| line.pts.windows(2).map(|w| w[0].dist(w[1])).sum::<f64>())
-        .sum()
-}
+/// greedy walk chains the whole layer into one long bead around the part.
+///
+/// The budget used to be this share of the fill's **whole** path length, and that
+/// is what the paragraph above warns about: on a torus layer it permitted 126.5 mm
+/// of walk against 180.8 mm of fill — 41 % of the infill path, and the whole of a
+/// +9.4 % excess against libslic3r, which walks nothing there. One spacing per pair
+/// of lines is what the walk is actually worth, and it is bounded by the number of
+/// joins the layer has rather than by the size of the part.
+const WALK_PER_PAIR: f64 = 1.5;
 
 fn join_shell_ends(
     lines: &mut Vec<Line>,
@@ -1583,7 +1581,9 @@ pub fn infill_layer(
             } else {
                 let mut runs = family(&cx_sparse, angle.to_radians(), spacing, false);
                 if let Some(inner) = &inner {
-                    let budget = WALK_SHARE * total_length(&runs);
+                    // One spacing of wall per pair of lines, which is the most a saved retraction is
+                    // worth — see WALK_PER_PAIR.
+                    let budget = WALK_PER_PAIR * spacing * runs.len().saturating_sub(1) as f64;
                     join_shell_ends(&mut runs, inner, ip.anchor_max, budget, Some((&air, &grid)));
                 }
                 runs
@@ -1604,7 +1604,9 @@ pub fn infill_layer(
             for angle in ip.sparse_angles(k) {
                 let mut combined_lines = family(&cx_combined, angle.to_radians(), spacing, false);
                 if let Some(inner) = &inner {
-                    let budget = WALK_SHARE * total_length(&combined_lines);
+                    // The same budget as the sparse path above, for the same reason.
+                    let budget =
+                        WALK_PER_PAIR * spacing * combined_lines.len().saturating_sub(1) as f64;
                     join_shell_ends(
                         &mut combined_lines,
                         inner,

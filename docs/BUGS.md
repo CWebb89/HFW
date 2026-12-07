@@ -439,7 +439,59 @@ and two would need the gap pass to lay two lanes. libslic3r's Arachne re-spaces 
 measured thickness, which needs the width-driven bead count the skeleton crate is being built for
 (`docs/WALLS-SKELETON.md`, phase 4).
 
+## The infill walk spent 41 % of the path; it is now bounded by the joins it saves
+
+**Found and fixed 2026-12-06.** The torus's +9.4 % against libslic3r was the shell *walk* that joins
+two sparse infill lines into one path to save a retraction. Its budget was `WALK_SHARE = 1.0` of
+the fill's **whole path length**, and the code's own comment says why that is wrong:
+
+> it is not worth it on a closed shell, where every line end has a neighbour along the wall and a
+> greedy walk chains the whole layer into one long bead around the part.
+
+A torus is exactly that shell. Measured on one layer (z = 4.0, fill at 135°), extruded segments split
+by whether they run along the fill or across it:
+
+| | line segments | join segments |
+| --- | --- | --- |
+| before | 49, 180.8 mm | **130, 126.5 mm — 41 % of the infill path** |
+| `infill_anchor = 0` | 18, 148.8 mm | 0, 0.0 mm |
+
+**The fix.** The walk is worth about one spacing of shell per saved retraction, so the budget is now
+`WALK_PER_PAIR × spacing × (lines − 1)` — bounded by the number of joins the layer has, not by the
+size of the part. The constant was chosen by sweeping it, not by taste:
+
+| `WALK_PER_PAIR` | cube | torus | sphere |
+| --- | --- | --- | --- |
+| 1.0 | 1326.0 | 853.8 | 1813.7 |
+| **1.5** | **1359.3** | **877.3** | **1842.0** |
+| 2.0 | 1359.3 | 900.6 | 1842.0 |
+| *(before the fix)* | *1359.3* | *939.5* | *1842.0* |
+| PrusaSlicer | 1375.12 | 858.95 | 1854.62 |
+
+At 1.5 the cube and the sphere are **byte-identical to before** — their walk never exceeded 1.5
+spacings per pair, so the budget only ever bound on the torus — and the torus goes from **+9.4 % to
++2.1 %**. All three shapes now sit within 2.1 % of the reference, where one was 9.4 % out.
+
+Every pinned number, re-measured in the same change:
+
+| | before | after |
+| --- | --- | --- |
+| Benchy, 240 layers | 3614.6 mm | **3608.9 mm** (−0.16 %) |
+| cube fixture, 100 layers (the gate's) | 1138.6 mm | **1138.6 mm** |
+| the 28-width wall sweep | all within 2 % | unchanged (walls do not walk) |
+| `cargo test --release --workspace --no-fail-fast` | 705 passed, 1 failed | **705 passed, 1 failed** — the same pre-existing `hfw-capi` engraving test |
+
+**CPU is not measured.** The five-run median came out 9.1–12.5 s against the 7.465 s recorded for the
+previous build, but the machine was at load average 6.25 with a stray `orcaslicer_main` and a WebKit
+process running, so the number is worthless. The change cannot plausibly cost time — it computes a
+smaller budget and stops walking sooner — but it must be re-measured on an idle machine before
+anyone quotes it.
+
 ## The infill anchor silently turns on zigzag linking: 41 % of the infill path
+
+> **Name corrected, same day.** The mechanism below is `join_shell_ends`, not `link_zigzag` —
+> `link_zigzag` is called only for the ZigZag pattern, and the torus was sliced `rectilinear`. The
+> numbers stand; the function named in the first commit did not. The entry above records the fix.
 
 **Measured 2026-12-06.** This is the torus's +9.4 % and it is not the anchor's length — it is a
 *different behaviour* that the anchor switches on. One layer (z = 4.0, fill at 135°) of
