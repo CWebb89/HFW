@@ -82,7 +82,20 @@ external bridge path exists"*. The two layers account for **32 of the cube's 38 
 internal bridges are implemented, and it should not be chased with a top-surface change.
 
 
-## Settings held equal
+## Settings held equal, 2026-12-06
+
+`scripts/oracle.py` forces these on the engine side before slicing, because the engine's default and
+the reference's differ and the comparison would otherwise be of two different prints:
+
+| key | engine default | reference default | forced | why |
+| --- | --- | --- | --- | --- |
+| `flow` | profile's 0.95 | 1.0 | 1.0 | a calibration offset, a flat 5 % otherwise |
+| `extra_perimeters` | **`true`** | **`false`** | `0` | adds a perimeter on layers that step out over air; on a torus that is six layers at +33 % wall plastic, which read as a +3.4 % engine defect for three wrong diagnoses |
+
+`infill_anchor` and `infill_anchor_max` belong in this table too and are not in it yet — both sides
+happen to agree at 600 % / 50 mm, but a held-equal set that is silent about a setting is how the
+torus and the sphere were both misdiagnosed.
+## Settings held equal (reference values, for contrast)
 
 0.2 mm layers, 0.4 mm lines, 3 perimeters, 5 top and 4 bottom solid layers,
 rectilinear infill, no skirt, no brim, no supports, no ironing, 1.75 mm

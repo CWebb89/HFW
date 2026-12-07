@@ -250,12 +250,27 @@ def run(cmd, log):
     return result.returncode == 0
 
 
+# Settings this engine applies by default and the references do not. Each is forced to
+# the reference's default before the comparison, because a setting that differs is a
+# comparison of two different prints — which is how the sphere looked like an engine
+# defect twice before it turned out to be one key (D128).
+#
+# `extra_perimeters` is the case that found this table: this engine defaults it on,
+# PrusaSlicer defaults it off, and with it on the engine adds a perimeter on every
+# layer that steps out over air. On a torus that is six bottom layers at +33 % wall
+# plastic, which read as "the torus is 3.4 % heavy" and survived three wrong diagnoses.
+HELD_EQUAL = {
+    "extra_perimeters": "0",
+}
+
+
 def neutralised_profile(source, work):
     """A copy of the profile with the extrusion multiplier removed.
 
     `flow` is a calibration offset the user tunes against a measured wall. The
     two reference slicers run at 1.0, so leaving it at 0.95 would put a flat
-    5% into every comparison and hide real differences.
+    5% into every comparison and hide real differences. `HELD_EQUAL` is applied
+    on top, last, so it wins over whatever the profile says.
     """
     lines = []
     for line in open(source):
@@ -264,6 +279,10 @@ def neutralised_profile(source, work):
             lines.append("flow = 1.0\n")
         else:
             lines.append(line)
+    if lines and not lines[-1].endswith("\n"):
+        lines.append("\n")
+    for key, value in HELD_EQUAL.items():
+        lines.append(f"{key} = {value}\n")
     path = os.path.join(work, "oracle_profile.cfg")
     open(path, "w").writelines(lines)
     return path

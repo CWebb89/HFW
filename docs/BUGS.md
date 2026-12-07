@@ -552,6 +552,38 @@ generator is running one extra.
 
 **Cost if it is unfixed:** +33 % wall plastic on those six layers, which is the torus's entire
 +3.4 %.
+
+### Resolved: it was `extra_perimeters`, a default, not an algorithm
+
+**2026-12-06.** The extra loop is real, and it is a setting. `crates/engine/src/lib.rs:1488` builds
+`steps_out` from `settings.extra_perimeters` and line 1548 adds one wall on every layer where more
+than 5 % of the area sits over air. That is PrusaSlicer's *legacy* `extra_perimeters`, and:
+
+- **this engine defaults it to `true`** (`crates/config/src/lib.rs:1284`),
+- **PrusaSlicer defaults it to `false`** (deprecated upstream),
+- and the oracle never held it equal — so every torus comparison in this entry's history was two
+  different prints, which is exactly what `docs/ORACLE.md` and D128 exist to prevent.
+
+With `extra_perimeters = 0` on the engine side, matching the reference:
+
+| shape | HFW mm³ | reference mm³ | before | after |
+| --- | --- | --- | --- | --- |
+| **torus** | 2330.2 | 2328.1 | +3.4 % | **+0.1 %** |
+| cube | 3251.0 | 3307.6 | −1.2 % | −1.7 % |
+| sphere | 4919.7 | 4990.3 | −0.43 % | −1.4 % |
+
+The torus's band is gone with it: the worst layer is z = 1.6 at +7.4 mm³ instead of +18.3, and the
+median layer is −0.08 mm³. The cube and sphere get slightly *worse*, because extra perimeters were
+masking a real deficit on their stepped layers — which is a useful correction in itself: the honest
+panel under held-equal settings is cube −1.7 %, sphere −1.4 %, torus +0.1 %.
+
+`scripts/oracle.py` now carries a `HELD_EQUAL` table and forces `extra_perimeters = 0` on every run,
+so this cannot recur silently.
+
+**Open decision, not a bug:** whether this engine should keep defaulting `extra_perimeters` to `true`.
+It fills sloping walls better than the reference does, and it also means a user's print differs from
+anything the reference would produce unless they set it. The panel is now honest either way, because
+the oracle pins it; the default is a product question and is recorded as one.
 ## `ensure_vertical_shell_thickness = enabled` — measured, rule recovered, fixed
 
 **Measured 2026-12-06. The last known gap on the panel, and the rule behind it is now known.**
@@ -847,37 +879,5 @@ The reference's header for the first row says `infill_anchor = 600%`, `infill_an
 | PrusaSlicer, anchor at 600 % / 50 mm | 858.95 mm | |
 | PrusaSlicer, anchor 0 | 858.95 mm | **0 mm** |
 
-**This engine's anchor deposits 149.8 mm of plastic on a torus; the reference's, at the same nominal
-setting, deposits nothing.** That is a real difference in how the anchor is applied, and it is the
-torus's whole +9.4 %. It is not a comparison artefact — an earlier reading of this entry said it
-was, and the follow-up above corrected it.
 
-**Where it goes wrong, arithmetically.** 149.8 mm of filament is 4 499 mm of path, over 40 layers =
-112 mm a layer, against 207 mm of sparse infill a layer: the anchor adds **54 % on top of the infill
-it anchors**. The torus has ~2.4 infill lines a layer, so that is ~47 mm of extra path per line, which
-is more than half the line itself. An anchor segment at 2.4 mm per end could not produce that. The
-suspect is therefore not the anchor's length but the **linking** that carries it — `link_zigzag` in
-`crates/infill/src/lib.rs`, whose reach is `1.6 * spacing` and whose gate is `ip.anchor_length()`,
-so the whole joining path between consecutive infill lines is charged to the anchor and disappears
-when the anchor is switched off. **Next step: count the anchor's moves on one torus layer and separate
-"the stub into the wall" from "the join to the next line".**
-
-The anchor itself stays — an infill line that is not anchored at its end curls up at the wall. The
-question is why joining two lines costs 47 mm here and nothing upstream.
-
-**Also still true, and cheaper than all of the above:** the list this entry grew out of — cube
-−9.2 %, torus +29.2 %, the flow, the spacing, the line count — has had three of its four parts
-eliminated by measurement: the spacing is exact (2.666 mm), the flow is correct (its 12 % is
-cancelled by the reference's narrower bead), and the line count follows from the anchor.
-## Sparse infill is extruded 12 % heavier than walls of the same nominal width
-
-**Measured 2026-12-06, and it is the torus's +9.4 %.** The class split said the excess is sparse
-infill (+29.2 % on that class, walls +3.6 %, solid −9.3 %). A synthetic bar says the same thing on
-15 lines instead of 40 layers: `6.5 × 40 × 1.0 mm`, no walls, no skin, 15 % rectilinear — this
-engine's steady layers are 4.53–4.65 mm of filament against PrusaSlicer's 4.25, **+9.4 %**.
-
-The mechanism is not the line count. It is the **extrusion rate**, measured move by move on one
-file, at z = 5.0 of `fixtures/cube.stl`:
-
-
-[Showing lines 1-839 of 879 (50.0KB limit). Use offset=840 to continue.]
+[Showing lines 1-849 of 883 (50.0KB limit). Use offset=850 to continue.]
