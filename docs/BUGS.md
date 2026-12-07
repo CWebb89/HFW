@@ -835,5 +835,193 @@ plastic, and 27 % of the total is what 12 % more plastic plus a denser solid-cla
 
 ---
 
-*The three entries below were destroyed by a line-number splice in commit c07755b and restored verbatim from a78df7e on 2026-12-06. The splice replaced a range of lines that had shifted since the numbers were taken; the register is edited by matching text now, not by position.*
+*The three entries below were destroyed by a line-number splice in commit `c07755b` and restored verbatim from `cb1e592` on 2026-12-06. The splice replaced a range of lines that had shifted since the numbers were taken — the first recovery attempt then quoted `a78df7e`, which is one commit too new and does not have them, which is why the note appeared before the entries did. The register is edited by matching text now, never by position.*
+
+## `ensure_vertical_shell_thickness = enabled` prints the `partial` result
+
+**Measured 2026-12-06.** This is what the sphere's −10.7 % against libslic3r actually is. The
+symptom was "the sphere deposits 10.7 % less plastic than PrusaSlicer", and the per-class split
+pointed at "skin", which is a classifier artefact: ORACLE.md already warns that a line's class
+differs by design between slicers. Per **layer**, HFW and PrusaSlicer agree to 0.1 % on a sphere's
+middle (layer 12.00: 15.92 mm against 15.90 mm) and disagree by 3–5 mm on the layers where
+PrusaSlicer emits a class HFW never emits — `solid infill` on a layer that is not a top surface.
+
+The cause is one setting. PrusaSlicer 2.9's `ensure_vertical_shell_thickness` takes
+`disabled` / `partial` / `enabled`, and on a sphere:
+
+| slice | filament |
+| --- | --- |
+| PrusaSlicer, `ensure_vertical_shell_thickness = enabled` (its default) | 2074.72 mm |
+| PrusaSlicer, `= partial` | **1854.62 mm** |
+| HFW, setting left at its default (`enabled`) | **1842.00 mm** |
+
+So HFW's `enabled` is 11.2 % light against the reference's `enabled`, and 0.7 % light against the
+reference's **`partial`** — which is the semantics it actually implements. `crates/infill` says so
+in its own words: `VerticalShell::Partial` and `VerticalShell::Enabled` both return
+`(top_layers, bottom_layers)` from `window()`; only `Disabled` differs. The surface's row already
+declares `"status": "partial"` and explains why, and `docs/ROADMAP.md` §4 already lists this as one
+of the seven remaining ledger rows. **What was missing was the number**, and this is it.
+
+`enabled` upstream means: fill solid wherever the shell above a layer is not yet `top_solid_layers`
+thick, region by region — a decision that needs the layers above, not just whether the next one is
+empty. On a dome that makes most of the shell solid; HFW's window test leaves it sparse.
+
+The same configuration makes the **torus** the other way round: against `partial` HFW lays 939.5 mm
+where PrusaSlicer lays 858.95 (+9.4 %), so a thin curved section is over-filled. That is a second
+defect and it is now the largest deviation in this comparison, so it should not be hidden behind
+the sphere's.
+
+Reproduce:
+
+```
+cd ~/dev/HFW
+sed 's/^flow *=.*/flow = 1.0/' profiles/voron_klipper.cfg > /tmp/oracle_profile.cfg
+./target/release/hfw-cli fixtures/sphere.stl --profile /tmp/oracle_profile.cfg --walls 3 \
+    --layer-height 0.2 --density 0.15 --skin-top 5 --skin-bottom 4 --pattern rectilinear \
+    --gcode /tmp/hfw.gcode
+prusa-slicer --export-gcode --output /tmp/prusa.gcode --layer-height 0.2 \
+    --first-layer-height 0.2 --fill-density 15% --fill-pattern rectilinear --perimeters 3 \
+    --top-solid-layers 5 --bottom-solid-layers 4 --extrusion-width 0.4 \
+    --first-layer-extrusion-width 0.4 --skirts 0 --brim-width 0 --ensure-vertical-shell-thickness 0 \
+    fixtures/sphere.stl
+```
+
+
+## Engraved text removes less than a millimetre of filament (open, pre-existing)
+
+**Found 2026-12-06** because it fails the workspace tests on `main`:
+
+```
+cd ~/dev/HFW
+cargo test --release -p hfw-capi --test abi text_crosses_the_abi
+```
+
+```
+engraving 3 letters removed 0.6 mm of filament from 1144.3 mm
+panicked at crates/capi/tests/abi.rs:1819: engraved text removed nothing
+```
+
+The test slices a cube, then adds a text prism as a **negative volume**, and requires at least
+1.0 mm less filament. 0.6 mm is less, and it is not zero — so the engraving reaches the plate and
+removes something, just not the amount the three letters should take from a 20 mm cube's top face.
+Two candidate causes, neither measured yet: the negative volume is being thinned by the region
+boolean before it reaches the planner, or the top solid layers are re-laid over the engraving (a
+0.2 mm deep pocket in a 1 mm solid shell leaves the skin pass one layer of material to put back).
+Confirmed not caused by DECISION-17: the same 0.6 mm reproduces with that change stashed.
+
+**Re-measured 2026-12-06 while running the gate for a documentation commit, and the sign flipped:**
+
+```
+engraving 3 letters removed -0.4 mm of filament from 1144.3 mm
+panicked at crates/capi/tests/abi.rs:1819:
+  engraved text removed nothing: 1144.3272 mm before, 1144.7717 mm after
+```
+
+So the engraving now *adds* 0.44 mm, where the entry above records it removing 0.6 mm. Nothing in
+the engraving path changed between the two runs; the infill's join walk did (that commit is in this
+same session). The swing is 1.0 mm on 1144.3 mm — 0.09 % — which means the quantity this test
+calls "what the engraving removed" **is inside the noise of the infill walk**, and neither 0.6 nor
+−0.4 is a measurement of the engraving. The test is right to fail; its diagnosis is not "0.6 mm is
+too little", it is "the difference between two whole-plate filament totals is the wrong instrument".
+The next step for this bug is to measure the engraving directly — the pocket's volume off the
+planned toolpaths, or `--svg` of the layer that crosses the text — not two totals subtracted.
+
+
+## The bar table was too coarse: four widths mis-filled, and the fix is per-vertex
+
+**Found and fixed 2026-12-06.** The fix is `DECISION-17`; the numbers below are the record of what
+it closed.
+
+**Found 2026-12-06** while looking for the next wall defect. The pinned test sweeps eight widths
+(0.46, 0.8, 1.0, 1.1, 1.2, 1.4, 2.0, 2.4) and all eight pass. A finer sweep — 0.46 to 3.2 mm in
+0.1 mm steps — finds four that do not:
+
+```
+cd ~/dev/HFW
+cargo test --release -p hfw-walls --test field_beads -- --ignored --nocapture what_each_mode_covers_on_a_bar
+```
+
+| bar | holds | `Mode::Hfw` lays | ratio | what it means |
+| --- | --- | --- | --- | --- |
+| 1.5 mm | 60.00 mm² | 63.84 | **106.4 %** | 1.6 mm of bead in 1.5 mm of wall |
+| 1.7 mm | 68.00 mm² | 64.16 | **94.4 %** | 0.1 mm strip left unprinted |
+| 2.2 mm | 88.00 mm² | 95.52 | **108.5 %** | 0.19 mm of double material |
+| 3.2 mm | 128.00 mm² | 119.94 | **93.7 %** | 0.2 mm strip left unprinted |
+
+The other sixteen widths are within 1.2 %. `every_bar_is_covered_by_its_own_beads` pins the eight
+that happen to be right, which is why the rule it enforces passed while the rule itself was wrong:
+the test was pinned to the widths that had been fixed, not swept across the widths a wall can be.
+The ignored diagnostic now sweeps all twenty, so the next session sees them at once.
+
+**Two coupled causes, both measured.**
+
+1. **A loop is emitted where its bead does not fit.** The drop test uses
+   `room = w_max - width` (0.2 mm at 0.4 mm beads) on the eroded ring's fold test. A loop's bead
+   is one width centred on the eroded boundary, so two loops facing each other across a strip
+   overlap exactly when the strip is narrower than **one bead**. A 1.5 mm bar erodes to a 0.3 mm
+   strip that survives a 0.2 mm floor, so both sides print 0.4 mm beads into it: 1.6 mm of bead,
+   +6.4 %. The correct test is `strip < width`, and the strip is the eroded ring's own width —
+   measurable as twice the largest inset the ring survives.
+2. **Dropping the loop is not enough, because the gap pass does not pick up what is left.**
+   Implemented as an experiment, the strict test fixed 2.2 mm (108.5 % → 99.7 %) and broke four
+   others: 0.8 mm 100 % → 73 %, 1.5 mm 106.4 % → 92.8 %, 1.6 mm 100 % → 86.8 %, 2.4 mm 100 % →
+   91.6 %. What is left behind is a strip of 0.6–0.8 mm, which is the case the entry above already
+   records ("A wall between whole beads was over-filled…"): one gap strand covers at most
+   `w_max` = 0.6 mm and the lane pass only splits a piece wider than that, so a 0.7 mm strip is
+   printed as 0.6 mm and 0.1 mm of wall is lost. **The two changes have to land together**; either
+   alone trades over-fill for under-fill. That is why the experiment was reverted, not shipped.
+
+**The fix, in the shape that closes all four.** Not the loop drop alone: give the innermost loop on
+each side a bead width that meets its opposite number exactly. If the eroded strip is `h` and the
+nominal width is `w`, the two beads overlap by `w - h`, so each should be `(w + h) / 2`:
+
+| bar | h | beads per side | total |
+| --- | --- | --- | --- |
+| 1.5 mm | 0.3 | 0.4 + (0.4+0.3)/2 = 0.4 + 0.35 | 1.5 exactly |
+| 1.7 mm | 0.5 | 0.4 + 0.45 | 1.7 exactly |
+| 2.2 mm | 1.0, capped at `w` | 0.4 + 0.4 + 0.4 | 2.4 > 2.2: needs the drop, not the widening |
+| 3.2 mm | 0.8 | 0.4·3 + 0.6 | 3.2 exactly |
+
+`Line.width` is already per-vertex and the writer already interpolates flow along it, so the
+output side needs nothing. `h` must be measured **per vertex, not per ring**: a ring's narrowest
+point is not the whole ring's width, and using it would shrink an entire loop because one corner of
+it is tight — which is why the ring-level version of this experiment was reverted too. That is
+Arachne's `Distributed` strategy, and it is the same missing piece `docs/WALLS-SKELETON.md` phase 4
+names — reached this time from a measurement rather than from the design document.
+
+**Cost, if it is done as one change**: the pinned test's bar list becomes the sweep (20 widths);
+the gap pass's lane floor has to accept two lanes down to `w_max`; and every number that carries a
+pinned value — Benchy 3614.6 mm, cube 1138.6 mm, the three fixture ratios (1.0070 / 1.0037 /
+1.0151), the Benchy's z = 10.8 wall vertex count (504) — is re-measured in the same commit.
+
+### Fixed: all three landed together
+
+`poly::bead_widths` measures the eroded strip at every vertex of every offset ring and gives the
+bead `(w + h) / 2` wherever that strip is narrower than the gap pass can print; the gap pass now
+keeps a measurement up to two beads instead of capping it at one, so a 0.6–0.8 mm remainder gets
+two lanes; and a ring whose whole strip is under the printable floor goes to the gap pass instead
+of printing two beads thinner than the profile allows. `DECISION-17` is the reasoning.
+
+| bar | before | after |
+| --- | --- | --- |
+| 1.5 mm (60.00 mm²) | 63.84 (106.4 %) | **59.94 (99.9 %)** |
+| 1.7 mm (68.00) | 64.16 (94.4 %) | **68.10 (100.1 %)** |
+| 2.2 mm (88.00) | 95.52 (108.5 %) | **87.89 (99.9 %)** |
+| 3.2 mm (128.00) | 119.94 (93.7 %) | **127.28 (99.4 %)** |
+
+The pinned test is now the sweep — 0.46 to 3.2 mm in 0.1 mm steps, 28 widths — and the worst error
+anywhere in it is 1.2 % (0.46 mm, at 98.8 %). `a_wall_a_whole_number_of_beads_thick_does_not_print_one_twice`
+and the rest of `field_beads`'s eleven tests still pass.
+
+Every pinned number was re-measured in the same change and none moved: Benchy 3614.6 mm
+(240 layers), cube 1138.6 mm, the three oracle totals (−1.7 % / −3.3 % / −10.7 % against
+PrusaSlicer, so the ratios are unchanged), and the Benchy's z = 10.8 plan at 504 wall vertices and
+7 gap strands. Slice CPU on the Benchy is 7.465 s (median of five `time` user runs) against the
+7.32 s recorded after the previous change, +2.0 % and inside the 10 % budget — the extra work is
+one segment index and one ray per ring vertex per loop.
+
+`cargo test --release --workspace` is **705 passed, 1 failed**; the failure is
+`hfw-capi --test abi::text_crosses_the_abi_and_engraving_removes_material`, which reproduces with
+this change stashed (it wants 1.0 mm of filament removed by engraving and measures 0.6 mm), so it
+is a separate live defect and is left open here.
 
