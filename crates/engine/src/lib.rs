@@ -2169,6 +2169,107 @@ mod tests {
         assert!((region.area() - 632.0).abs() < 1e-6);
     }
 
+    /// A square, counter-clockwise (material) or clockwise (hole), at an offset.
+    fn square_at(side: f64, x0: f64, y0: f64, ccw: bool) -> Contour {
+        let mut contour = Contour::new(vec![
+            Point2::from_mm(x0, y0).unwrap(),
+            Point2::from_mm(x0 + side, y0).unwrap(),
+            Point2::from_mm(x0 + side, y0 + side).unwrap(),
+            Point2::from_mm(x0, y0 + side).unwrap(),
+        ])
+        .unwrap();
+        contour.normalize_winding(ccw);
+        contour
+    }
+
+    /// The layer's material is decided by the winding *of the whole soup*, not by each
+    /// contour on its own: an island inside a hole has positive winding of its own and
+    /// survives. This is the defect that cost the Benchy 2 mm of the stern hatch rim
+    /// (docs/BUGS.md, B-2), and the four tests that follow are its contract.
+    #[test]
+    fn a_solid_island_inside_a_hole_is_material() {
+        // 30 x 30 shell, a 20 x 20 hole in it, and a 10 x 10 island standing in the hole.
+        let shell = square_at(30.0, 0.0, 0.0, true);
+        let hole = square_at(20.0, 5.0, 5.0, false);
+        let island = square_at(10.0, 10.0, 10.0, true);
+        let region = region_from_contours(&[shell, hole, island]);
+        assert_eq!(region.rings.len(), 3, "shell, hole, island");
+        assert!(
+            (region.area() - (900.0 - 400.0 + 100.0)).abs() < 1e-6,
+            "the island must be in the area, got {}",
+            region.area()
+        );
+        // And it is an island: its centre is material, the gap between it and the hole is air.
+        assert!(region.contains(hfw_kernel::V2::new(15.0, 15.0)));
+        assert!(!region.contains(hfw_kernel::V2::new(7.0, 15.0)));
+    }
+
+    #[test]
+    fn four_levels_of_nesting_alternate_cleanly() {
+        // shell 30, hole 24, island 16, hole in the island 8: 900 - 576 + 256 - 64.
+        let region = region_from_contours(&[
+            square_at(30.0, 0.0, 0.0, true),
+            square_at(24.0, 3.0, 3.0, false),
+            square_at(16.0, 7.0, 7.0, true),
+            square_at(8.0, 11.0, 11.0, false),
+        ]);
+        assert_eq!(region.rings.len(), 4);
+        assert!(
+            (region.area() - (900.0 - 576.0 + 256.0 - 64.0)).abs() < 1e-6,
+            "got {}",
+            region.area()
+        );
+        // The island's own band (x 7..11) is material; the hole inside it (x 11..19) is air.
+        assert!(!region.contains(hfw_kernel::V2::new(15.0, 15.0)));
+        assert!(region.contains(hfw_kernel::V2::new(9.0, 15.0)));
+    }
+
+    /// The rule is FillRule::Positive: a counter-clockwise contour adds, a clockwise one
+    /// removes, and a clockwise contour with nothing around it removes from nothing. That is
+    /// the documented contract and the behaviour the old union-then-subtract code had, so it
+    /// is what the resolver keeps; NonZero would print such a ring as material, which is a
+    /// different policy for inverted input, not a repair (DECISION-26).
+    #[test]
+    fn a_lone_clockwise_contour_is_air() {
+        let region = region_from_contours(&[square_at(20.0, 0.0, 0.0, false)]);
+        assert_eq!(region.rings.len(), 0, "a clockwise ring adds no material");
+        assert!(region.is_empty());
+    }
+
+    /// The real case, at the height it was found: the stern hatch rim is an island standing
+    /// in a tube's bore, and before the resolver change the plan had two rings where the
+    /// layer has three.
+    #[test]
+    fn the_island_fixture_keeps_its_pillar() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/island_in_hole.stl");
+        let mesh = Mesh::load_stl(&path).expect("the island fixture loads");
+        let (slice, region) = slice_plane(&mesh, 5.0).expect("the fixture slices");
+        assert_eq!(slice.contours.len(), 3, "tube, bore, pillar in the slice");
+        assert_eq!(region.rings.len(), 3, "and in the region");
+        // pi*(18^2 - 10^2) + 10*10, sampled by 96-gons: 703.5 + 100.
+        assert!(
+            (region.area() - 803.5).abs() < 1.5,
+            "the pillar must be in the area, got {}",
+            region.area()
+        );
+        let pillar = region
+            .rings
+            .iter()
+            .filter(|ring| hfw_kernel::ring_signed_area(ring) > 0.0)
+            .filter(|ring| {
+                let xs: Vec<f64> = ring.iter().map(|p| p.x).collect();
+                let ys: Vec<f64> = ring.iter().map(|p| p.y).collect();
+                let width = xs.iter().cloned().fold(f64::MIN, f64::max)
+                    - xs.iter().cloned().fold(f64::MAX, f64::min);
+                let depth = ys.iter().cloned().fold(f64::MIN, f64::max)
+                    - ys.iter().cloned().fold(f64::MAX, f64::min);
+                (width - 10.0).abs() < 0.01 && (depth - 10.0).abs() < 0.01
+            })
+            .count();
+        assert_eq!(pillar, 1, "one 10 x 10 ring is the pillar");
+    }
+
     fn cracked_plates() -> Mesh {
         let left = Mesh::box_mm(10.0, 10.0, 10.0).expect("left plate");
         let right = Mesh::box_mm(10.0, 10.0, 10.0)

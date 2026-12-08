@@ -1114,3 +1114,48 @@ and the test says so.
 **And the gate is green for the first time in this repository's recorded history**: `fish
 scripts/test-hfw.fish` exits 0 with *ALL HFW ENGINE CHECKS PASSED*, 713 tests (713 passed, 13
 skipped) and 89 verified shell checks.
+
+## DECISION-26: a layer is resolved by the winding of the whole contour soup, with the positive fill rule
+
+The layer's material used to be assembled by sorting contours into "counter-clockwise adds" and
+"clockwise removes", unioning each group and subtracting one from the other. That algebra cannot
+express a **solid island inside a hole**, and the 3DBenchy's stern hatch rim is exactly that: on
+every layer from z = 8.6 to z = 10.6 it was deleted from the plan, so the walls above it began 2 mm
+in the air (`docs/BUGS.md`, B-2).
+
+The resolver is now one pass over the soup, in `hfw_kernel::resolve_rings`:
+
+    shapes.overlay(&empty, OverlayRule::Subject, FillRule::Positive)
+
+**Why `Positive` and not `NonZero`.** They differ on exactly one input: a clockwise contour with
+nothing around it. Under `Positive` its winding is −1 and it fills nothing; under `NonZero` −1 is
+non-zero and it fills. `Positive` is therefore the rule that keeps the contract the old code had and
+`region_from_contours` documented — "every counter-clockwise contour adds material and every
+clockwise one removes it" — including its behaviour on a fully inverted mesh, which produces nothing
+under either rule today: the old code's "solid" group was empty and its "hole" group subtracted from
+nothing. Adopting `NonZero` would be a deliberate new policy for inverted input, with its own
+measurement on a mesh whose normals are wrong; it is not part of this fix and is not smuggled in with
+it. `crates/engine/src/lib.rs` pins the difference with `a_lone_clockwise_contour_is_air`.
+
+**The contract, as tests.** `docs/BUGS.md` B-2 links here. Four tests, each asserting area and
+occupancy rather than contour ordering:
+
+| test | case | area |
+| --- | --- | ---: |
+| `a_counter_clockwise_shell_inside_another_stays_material` | a shell drawn inside another with the same winding | 400 |
+| `two_overlapping_shells_are_united` | two shells that overlap print their union | 632 |
+| `the_bridge_subtracts_a_clockwise_contour_as_a_hole` | a clockwise ring is a hole | 375 |
+| `a_solid_island_inside_a_hole_is_material` | shell − hole + island (the defect) | 600 |
+| `four_levels_of_nesting_alternate_cleanly` | shell − hole + island − hole | 516 |
+| `a_lone_clockwise_contour_is_air` | the `Positive`/`NonZero` difference | empty |
+| `the_island_fixture_keeps_its_pillar` | `fixtures/island_in_hole.stl` at z = 5, three rings | 803.5 |
+
+The last one is the regression: it fails with the old union-then-subtract assembly (two rings,
+703.5 mm², the pillar gone) and passes now. The first three predate this decision and were checked to
+still hold under the new rule, which is what makes the change a replacement of the algebra and not a
+change of contract.
+
+**What this does not decide**: `Region::new` re-winds every ring by nesting depth a second time, so a
+resolver that returned the right rings in the wrong order would still come out right; that is a
+safety net, not a second opinion, and the tests above assert area and occupancy so that neither
+mechanism can hide the other's failure.

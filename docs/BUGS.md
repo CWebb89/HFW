@@ -72,7 +72,9 @@ nothing to stand on, which is why the walls were labelled overhang and started i
 in one pass by winding number (`i_overlay`, `OverlayRule::Subject` + `FillRule::Positive`), and
 `region_from_contours` is that one call. Each ring adds its own winding, so an island inside a
 hole keeps positive winding and survives, while "two overlapping shells print their union" and
-"a clockwise ring is a hole" both still hold.
+"a clockwise ring is a hole" both still hold. **`DECISION-26` records the rule, the
+`Positive`-versus-`NonZero` difference and the seven tests that pin the contract** — four of them
+new, including `the_island_fixture_keeps_its_pillar`, which fails against the old assembly.
 
 **Measured after** (`hfw-cli`, `--layer-height 0.2 --walls 3 --density 0.1 --width 0.4`, before →
 after):
