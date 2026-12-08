@@ -432,6 +432,14 @@ pub const START_PLACEHOLDERS: &[&str] = &[
     "first_layer_print_max",
     "print_bed_max",
     "max_print_height",
+    // The layer shape, which a vendor start G-code tests to pick a pressure advance, a
+    // fan speed or a prime length, and the output file's own name, which it prints on
+    // the display. Without these the block went out with its {if} markers intact.
+    "layer_height",
+    "initial_layer_print_height",
+    "first_layer_height",
+    "input_filename_base",
+    "total_layer_count",
 ];
 
 /// The writer's placeholders that only a per-layer hook can carry.
@@ -533,7 +541,9 @@ fn fill_placeholders(config: &mut PrinterConfig, preset: &Preset, report: &mut I
                     // A conditional is decided by the writer, which knows the layer
                     // height this one does not; naming it here would report the
                     // profile's own control flow as a typo.
-                    if !crate::expression::deferred(token) {
+                    if !crate::expression::deferred(token)
+                        && !crate::expression::writer_supplied(name)
+                    {
                         record_unresolved(&mut unresolved, name);
                     }
                     filled.push(open);

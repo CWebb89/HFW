@@ -186,6 +186,38 @@ fn arc_length(x0: f64, y0: f64, x1: f64, y1: f64, i: f64, j: f64, clockwise: boo
 /// number, or stop at an unknown command, with a full plate already down. Only a
 /// template-shaped token counts, so a comment or a display string may keep its
 /// brackets.
+/// The I and J offsets of an arc written with `R` instead of a centre.
+///
+/// `R` names the radius and leaves the centre implicit: the minor arc is the one with
+/// a positive radius and the major arc the one with a negative radius, and the side the
+/// centre falls on follows from the turn direction. Returns offsets from the start point,
+/// which is the form the rest of this file works in.
+fn radius_arc_offsets(
+    from: (f64, f64),
+    to: (f64, f64),
+    radius: f64,
+    clockwise: bool,
+) -> Option<(f64, f64)> {
+    let (x0, y0) = from;
+    let (x1, y1) = to;
+    let (dx, dy) = (x1 - x0, y1 - y0);
+    let chord = (dx * dx + dy * dy).sqrt();
+    let r = radius.abs();
+    if chord <= 1e-12 || r + 1e-9 < 0.5 * chord {
+        // A radius shorter than half the chord describes no circle at all.
+        return None;
+    }
+    let half = (r * r - 0.25 * chord * chord).max(0.0).sqrt();
+    let (perpendicular_x, perpendicular_y) = (-dy / chord, dx / chord);
+    let side = if clockwise != (radius < 0.0) {
+        1.0
+    } else {
+        -1.0
+    };
+    let centre_x = 0.5 * (x0 + x1) + side * perpendicular_x * half;
+    let centre_y = 0.5 * (y0 + y1) + side * perpendicular_y * half;
+    Some((centre_x - x0, centre_y - y0))
+}
 fn unsubstituted(line: &str) -> Option<String> {
     let code = line.split(';').next().unwrap_or("");
     if takes_free_text(code) {
@@ -198,11 +230,26 @@ fn unsubstituted(line: &str) -> Option<String> {
             continue;
         };
         let name = &after[..end];
-        let shaped = !name.is_empty()
+        // A bare setting name is a placeholder, and so is any expression: a conditional
+        // block that survived substitution reads `if layer_height<0.075` inside its
+        // braces, and testing only for identifier characters let exactly that through -
+        // the most likely residue of all, because a start G-code's {if} is the part a
+        // missing setting breaks.
+        let identifier = !name.is_empty()
             && name
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '[' || c == ']');
-        if shaped {
+        let expression = !name.is_empty()
+            && name.chars().any(|c| "<>=!&|+-*/%?:,()".contains(c))
+            && name.chars().all(|c| {
+                c.is_ascii_alphanumeric()
+                    || c == '_'
+                    || c == '['
+                    || c == ']'
+                    || c.is_whitespace()
+                    || "<>=!&|+-*/%?:,()\"'.".contains(c)
+            });
+        if identifier || expression {
             return Some(code[at..=at + end + 1].to_owned());
         }
     }
@@ -520,8 +567,19 @@ pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
                 }
                 let moved_xy = previous.0.is_finite() && previous.1.is_finite();
                 let arc = if c.code == "G2" || c.code == "G3" {
-                    match (get(&c, 'I'), get(&c, 'J')) {
-                        (Some(i), Some(j)) if moved_xy => {
+                    // Marlin takes I and J separately - an offset that is not written is
+                    // zero - and takes R instead of either. This demanded both I and J, so
+                    // a vendor prime of the form `G3 X0 Y-130 I150` was refused as
+                    // malformed although a Marlin printer runs it.
+                    let offsets = match (get(&c, 'I'), get(&c, 'J'), get(&c, 'R')) {
+                        (None, None, Some(radius)) => {
+                            radius_arc_offsets(previous, (x, y), radius, arc_is_clockwise(c.code))
+                        }
+                        (None, None, None) => None,
+                        (i, j, _) => Some((i.unwrap_or(0.0), j.unwrap_or(0.0))),
+                    };
+                    match offsets {
+                        Some((i, j)) if moved_xy => {
                             match arc_length(
                                 previous.0,
                                 previous.1,
@@ -533,14 +591,26 @@ pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
                             ) {
                                 Some(length) => Some(length),
                                 None => {
-                                    push(
-                                        &mut r,
-                                        max_errors,
-                                        format!(
-                                            "line {number}: arc endpoints are not on one circle about I{i} J{j}"
-                                        ),
-                                    );
-                                    Some(0.0)
+                                    // A Marlin printer runs this: it takes the centre as
+                                    // written and interpolates to the endpoint, so a radius
+                                    // that does not quite close costs a little speed and
+                                    // nothing else. A vendor prime line of the shape
+                                    // `G3 X0 Y-130 I150` from (-150, 0) is exactly that, and
+                                    // refusing the file over it blocked a preset this engine
+                                    // otherwise prints. Worth saying, not worth stopping for.
+                                    r.warnings.push(format!(
+                                        "line {number}: arc endpoints are not on one circle about I{i} J{j}; a Marlin printer interpolates to the endpoint anyway"
+                                    ));
+                                    arc_length(
+                                        previous.0,
+                                        previous.1,
+                                        x,
+                                        y,
+                                        i,
+                                        j,
+                                        arc_is_clockwise(c.code),
+                                    )
+                                    .or(Some(0.0))
                                 }
                             }
                         }
@@ -548,7 +618,7 @@ pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
                             push(
                                 &mut r,
                                 max_errors,
-                                format!("line {number}: an arc needs both I and J"),
+                                format!("line {number}: an arc needs I, J or R"),
                             );
                             Some(0.0)
                         }

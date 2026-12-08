@@ -210,6 +210,93 @@ fn every_placeholder_the_writer_owns_is_substituted_where_it_is_emitted() {
 }
 
 #[test]
+fn a_vendor_start_gcode_conditional_is_decided_not_printed() {
+    // FLSun's Super Racer start G-code, as shipped: the layer height picks a flow
+    // percentage, and the display line names the output file. Both reached the printer
+    // as literal template text - `M221 S{if layer_height<0.075}100{else}95{endif}` is a
+    // Marlin error that stops a print before the first move, and the verifier waved the
+    // file through because its residue check only looked for identifier characters
+    // inside the braces.
+    let vendor = "M140 S[first_layer_bed_temperature]\n\
+                  M117 Print [input_filename_base]\n\
+                  M221 S{if layer_height<0.075}100{else}95{endif}\n\
+                  M221 S{if layer_height>=0.075}90{else}80{endif}";
+    let mut cfg = voron();
+    cfg.start_gcode = vendor.to_owned();
+    let (gcode, _) = make("cube.stl", &cfg);
+    let head = &gcode.text[..gcode.text.find("G90").expect("the first move")];
+    assert!(!head.contains('{'), "a conditional survived: {head}");
+    assert!(
+        !head.contains('['),
+        "a bracket placeholder survived: {head}"
+    );
+    // `make` hands the writer the object name "part", which is what the display line
+    // carries: the point is that the name arrived, not which name it was.
+    assert!(
+        head.contains("M117 Print part"),
+        "the file name is on the display: {head}"
+    );
+    // A 0.2 mm layer takes the else branch of the first and the then branch of the second.
+    assert!(
+        head.contains("M221 S95"),
+        "the first conditional's else branch: {head}"
+    );
+    assert!(
+        head.contains("M221 S90"),
+        "the second conditional's then branch: {head}"
+    );
+    let report = verify(&gcode.text, &cfg);
+    assert!(report.ok(), "{:?}", report.errors);
+    let mut thin = voron();
+    thin.layer_height = 0.05;
+    thin.first_layer_height = 0.05;
+    thin.start_gcode = "M221 S{if layer_height<0.075}100{else}95{endif}".to_owned();
+    let (low, _) = make("cube.stl", &thin);
+    let head = &low.text[..low.text.find("G90").unwrap_or(low.text.len())];
+    assert!(
+        head.contains("M221 S100"),
+        "a 0.05 mm layer takes the then branch: {head}"
+    );
+}
+
+#[test]
+fn an_arc_written_with_one_offset_or_a_radius_is_not_malformed() {
+    // Marlin takes I and J separately - an offset that is not written is zero - and
+    // takes R instead of either. Demanding both I and J refused real vendor prime
+    // lines of the form `G3 X0 Y-130 I150`, which a Marlin printer runs.
+    let mut cfg = voron();
+    cfg.start_gcode = "G28\n\
+                      G1 X10 Y10 Z0.4\n\
+                      G3 X30 Y10 I10 E1\n\
+                      G3 X50 Y10 I10 J0\n\
+                      G3 X70 Y10 R10\n\
+                      G3 X90 Y10 R-10"
+        .to_owned();
+    let (gcode, _) = make("cube.stl", &cfg);
+    let report = verify(&gcode.text, &cfg);
+    assert!(
+        !report
+            .errors
+            .iter()
+            .any(|error| error.contains("needs I, J or R") || error.contains("malformed")),
+        "a legal arc was refused: {:?}",
+        report.errors
+    );
+    // An arc with no centre information at all is still refused.
+    let mut bad = voron();
+    bad.start_gcode = "G28\nG1 X10 Y10 Z0.4\nG3 X30 Y10 E1".to_owned();
+    let (gcode, _) = make("cube.stl", &bad);
+    let report = verify(&gcode.text, &bad);
+    assert!(
+        report
+            .errors
+            .iter()
+            .any(|error| error.contains("needs I, J or R")),
+        "an arc with no centre passed: {:?}",
+        report.errors
+    );
+}
+#[test]
 fn a_placeholder_left_in_the_file_fails_verification() {
     // A machine preset's macro that receives the word `[bed_temperature]` instead of
     // a number is how a print starts wrong, and a file carrying one must not be

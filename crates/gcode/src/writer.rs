@@ -3428,8 +3428,41 @@ pub fn generate_with_extras(
         cfg.bed_shape.iter().map(|p| p.0).fold(cfg.bed_x, f64::max),
         cfg.bed_shape.iter().map(|p| p.1).fold(cfg.bed_y, f64::max),
     );
+    // The layer shape a machine's start G-code tests: vendor blocks pick a pressure
+    // advance, a fan speed or a prime length from the layer height, and without these
+    // the block reached the printer with its {if} markers intact. The nominal height is
+    // a full layer's - the first layer may be taller, which is its own value.
+    let first_layer_height = layers
+        .first()
+        .map(|layer| layer.print_z - layer.bottom_z)
+        .unwrap_or(0.0);
+    let layer_height = layers
+        .iter()
+        .skip(1)
+        .map(|layer| layer.print_z - layer.bottom_z)
+        .find(|height| *height > 1e-9)
+        .unwrap_or(first_layer_height);
+    // `input_filename_base` is the name the reference dialects put in a display
+    // message: the output file without its extension.
+    let input_filename_base = object_name
+        .map(|name| name.trim())
+        .filter(|name| !name.is_empty())
+        .map(|name| name.rsplit('/').next().unwrap_or(name).to_owned())
+        .map(|name| {
+            name.rsplit_once('.')
+                .map_or(name.clone(), |(stem, _)| stem.to_owned())
+        })
+        .unwrap_or_else(|| "output".to_owned());
     let extra = [
         ("{total_layers}", layer_count.to_string()),
+        ("{total_layer_count}", layer_count.to_string()),
+        ("{layer_height}", format!("{layer_height:.4}")),
+        (
+            "{initial_layer_print_height}",
+            format!("{first_layer_height:.4}"),
+        ),
+        ("{first_layer_height}", format!("{first_layer_height:.4}")),
+        ("{input_filename_base}", input_filename_base),
         (
             "{first_layer_print_min}",
             format!("{:.3},{:.3}", print_min.0, print_min.1),

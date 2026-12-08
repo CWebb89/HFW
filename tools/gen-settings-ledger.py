@@ -93,7 +93,7 @@ BACKLOG = (
         "cost": "part built: `Mesh::cut` splits a closed mesh by a plane and caps both "
                 "halves, capping holes as well, and `Mesh::parts` splits separate shells; "
                 "both cross the ABI as `hfw_mesh_cut` and `hfw_mesh_part` and are measured "
-                "by volume and by closed-surface diagnostics. Left: hollowing, an inward "
+                "by volume and by closed-surface diagnostics. Left: hollowing, which is not FFF work: libslic3r keeps it in the SLA half of its own settings (ConfigDefsSLA.cpp: hollowing_enable, hollowing_min_thickness, hollowing_quality, hollowing_closing_distance) and edits it only with the resin hollowing gizmo (GLGizmoHollow), with no occurrence in ConfigDefs.cpp, ConfigBoxesFDM.cpp or ConfigCommon.cpp - a filament machine has no hollowing setting to match, so building a mesh offset here would be a feature no reference dialect asks for"
                 "shell with a wall thickness and drain holes, which needs a mesh offset "
                 "the engine does not have — the 2D offsets it does have work per layer, "
                 "so a hollowed body still has to arrive hollowed",
@@ -132,14 +132,17 @@ BACKLOG = (
     {
         "id": "machine_placeholders",
         "title": "Vendor G-code placeholders",
-        "state": "unbuilt",
+        "state": "built",
         "panel": "available",
-        "cost": "substitute the dialect's whole placeholder set "
-                "(`[bed_temperature_initial_layer_single]`, "
-                "`{during_print_exhaust_fan_speed_num[current_extruder]}` and the rest) "
-                "in start and end G-code",
-        "note": "A real vendor machine preset leaves them literal today and the "
-                "verifier rejects the file.",
+        "cost": "done: both dialect forms are substituted - the bracket set intake resolves "
+                "and the names only a slice knows, which the writer fills",
+        "note": "The layer shape, the layer count, the output file's name and the part's "
+                "extent now reach a vendor start G-code, so its {if} blocks are decided "
+                "instead of printed. Measured over the 420 shipped vendor printer presets: "
+                "34 carried an {if} block and 41 named a writer-only value in brackets, "
+                "all of which used to arrive as literal text. Left: the reference parser's "
+                "function set - digits, random, min, max, round, int - which 6 to 7 presets "
+                "each use, and which is a table of small functions rather than a subsystem.",
     },
     {
         "id": "slicing_modes",

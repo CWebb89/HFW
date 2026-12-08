@@ -97,7 +97,63 @@ pub(crate) fn expand(text: &str, lookup: Lookup<'_>) -> (String, Vec<String>) {
         rest = &after[end + 1..];
     }
     out.push_str(rest);
-    (out, unknown)
+    // The dialects write two placeholder forms, and this pass only followed the braced
+    // one: `[input_filename_base]`, `[layer_z]`, `[total_layer_count]` and the rest of
+    // the bracket family reached the printer as literal text because nothing here looked
+    // for them. Intake resolves the ones a preset already carries; these are the ones
+    // only the writer knows.
+    let bracketed = substitute_brackets(&out, lookup, &mut unknown);
+    (bracketed, unknown)
+}
+
+/// Replaces `[name]` and `[expression]` the way [`expand`] replaces `{…}`.
+///
+/// An expression this cannot judge is left exactly as written, so the verifier still
+/// sees it and says which line carries it.
+fn substitute_brackets(text: &str, lookup: Lookup<'_>, unknown: &mut Vec<String>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('[') {
+        // `fan[current_extruder]` is an index on a name, not a placeholder: only a
+        // bracket that opens a word is the dialect's `[setting]` form. Substituting the
+        // index would turn the name into garbage - `(missing[0] ? 1 : 0)` became
+        // `(missing0 ? 1 : 0)` before this guard.
+        let joined = rest[..at]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+        let index = joined
+            && rest[at + 1..]
+                .split_once(']')
+                .is_some_and(|(inner, _)| inner.trim().parse::<usize>().is_ok());
+        // A G-code parameter letter may sit right against a placeholder - `P[nozzle_diameter]`
+        // is the PrusaSlicer M862.1 line - so only an integer counts as a name's index.
+        if index {
+            out.push_str(&rest[..at + 1]);
+            rest = &rest[at + 1..];
+            continue;
+        }
+        let after = &rest[at + 1..];
+        let Some(end) = after.find(']') else {
+            break;
+        };
+        let token = &after[..end];
+        match evaluate(token, lookup) {
+            Some(value) => {
+                out.push_str(&rest[..at]);
+                out.push_str(&value);
+            }
+            None => {
+                out.push_str(&rest[..at + end + 2]);
+                if !token.trim().is_empty() && !unknown.iter().any(|seen: &String| seen == token) {
+                    unknown.push(token.to_owned());
+                }
+            }
+        }
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Whether `pattern` matches anywhere in `text`.
@@ -248,6 +304,37 @@ pub(crate) fn deferred(token: &str) -> bool {
         || token == "else"
         || token == "endif"
         || token.starts_with("interpolate_table(")
+}
+
+/// Whether the writer fills this placeholder, so intake should not call it unknown.
+///
+/// These are values that only exist once a plate is sliced: the layer shape, the
+/// layer index, the output file's name, the totals. Intake reports a placeholder it
+/// cannot resolve because a typo in the profile is worth knowing about; a name the
+/// writer owns is not a typo, and reporting it as one made a working vendor preset
+/// look broken.
+pub(crate) fn writer_supplied(name: &str) -> bool {
+    matches!(
+        name,
+        "input_filename_base"
+            | "output_filename"
+            | "layer_z"
+            | "layer_num"
+            | "layer_height"
+            | "initial_layer_print_height"
+            | "first_layer_height"
+            | "total_layers"
+            | "total_layer_count"
+            | "first_layer_print_min"
+            | "first_layer_print_max"
+            | "first_layer_print_min_x"
+            | "first_layer_print_min_y"
+            | "first_layer_print_max_x"
+            | "first_layer_print_max_y"
+            | "print_bed_max"
+            | "max_print_height"
+            | "extruded_weight_total"
+    )
 }
 
 /// The straight line through \p points, read at \p x, held flat past either end.
@@ -804,7 +891,10 @@ mod tests {
     #[test]
     fn an_expression_picks_the_branch_its_condition_names() {
         let (text, unknown) = rendered("M862.1 P[nozzle_diameter] A{(has_fan ? 1 : 0)}");
-        assert_eq!(text, "M862.1 P[nozzle_diameter] A0");
+        // Both placeholder forms resolve here now: the bracket form used to be intake
+        // alone, so a writer-time value written as a bracket had no pass that could fill
+        // it and reached the printer as literal text.
+        assert_eq!(text, "M862.1 P0.4 A0");
         assert!(unknown.is_empty(), "{unknown:?}");
     }
 
