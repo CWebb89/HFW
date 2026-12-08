@@ -114,12 +114,20 @@ ORCA_PROCESS_PRESET = {
     "seam_position": "nearest",
 }
 
+# The three writers name the same material differently, and a label missing from these
+# sets is not "no class" - it is silently filed under "other", which is how this engine's
+# own "Overhang wall" and "Bridge" came to be counted outside every class while the total
+# still included them. Every label the engine can emit, Orca emits and Prusa emits has a
+# home here; "support", "ironing" and "custom" are deliberately not material classes.
 WALL = {"outer wall", "inner wall", "perimeter", "external perimeter",
-        "internal perimeter", "overhang perimeter"}
+        "internal perimeter", "overhang perimeter", "overhang wall"}
 SKIN = {"solid infill", "internal solid infill", "top solid infill",
-        "top surface", "bottom surface", "bridge infill", "internal bridge"}
+        "top surface", "bottom surface", "bridge infill", "internal bridge", "bridge"}
 SPARSE = {"sparse infill", "internal infill"}
-THIN = {"gap infill", "thin wall"}
+# "Gap fill" is PrusaSlicer's spelling and "Gap infill" is Orca's and this engine's; the
+# bucket knew only the latter, so 632 mm3 of the Benchy's gap fill - and the whole thin
+# column in every Prusa row - was filed under "other" and reported as Prusa emitting none.
+THIN = {"gap infill", "gap fill", "thin wall"}
 
 # Fixtures where a reference is known to be the outlier, with the reason and the
 # tolerance that still applies. A sub-width wall is the case this engine exists
@@ -580,7 +588,9 @@ def compare(results, tolerance, model):
     difference as a bug. The deposited total is comparable, and that is what the
     tolerance applies to.
     """
-    order = ["wall", "skin", "sparse", "thin"]
+    # "other" is printed when it is non-zero, because a table of classes that does not add
+    # up to its own total is a table a reader cannot check.
+    order = ["wall", "skin", "sparse", "thin", "other"]
     rows = []
     for kind in order:
         values = {name: r.get(kind, 0.0) for name, r in results.items()}
@@ -599,9 +609,32 @@ def compare(results, tolerance, model):
     if len(refs) == 2 and max(refs) > 0:
         references_agree = abs(refs[0] - refs[1]) / max(refs)
     status = "NONE" if not refs else ("PASS" if abs(delta) <= tolerance else "FAIL")
+    # Two different questions, and the difference matters. The tolerance above is a
+    # symmetric band around the reference mean; "between the references" is the stricter
+    # question of whether this engine's number lies inside the interval the two of them
+    # bound. A run can pass the first and fail the second (a number just under both), so
+    # both are printed and neither is called the other.
+    hfw_total = total.get("hfw", 0.0)
+    if len(refs) < 2:
+        placement = "one reference only"
+    elif min(refs) < hfw_total < max(refs):
+        placement = "between the two references"
+    elif hfw_total <= min(refs):
+        placement = "below both references"
+    else:
+        placement = "above both references"
     # The count travels with the spread: 0.0 % from a single reference is not agreement,
     # it is one number compared with itself, and it used to be printed as if it were.
-    return rows, total, delta * 100.0, abs(delta), status, references_agree, len(refs)
+    return (
+        rows,
+        total,
+        delta * 100.0,
+        abs(delta),
+        status,
+        references_agree,
+        len(refs),
+        placement,
+    )
 
 
 def layer_rows(produced, order=("hfw", "orca", "prusa")):
@@ -748,13 +781,14 @@ def main():
         times = {name: parse_time(path) for name, path in produced.items()}
         reason, tolerance = EXPECTED.get(
             os.path.basename(models[0]) if len(models) == 1 else "", (None, args.tolerance))
-        rows, total, total_delta, worst, status, agreement, reference_count = compare(
-            results, tolerance, label)
+        rows, total, total_delta, worst, status, agreement, reference_count, placement = (
+            compare(results, tolerance, label))
         spread_text = (
             f"reference spread {agreement * 100:.1f}%"
             if reference_count >= 2
             else "one reference: no spread to report"
         )
+        where_text = f"hfw {placement}"
         if reference_count < 2:
             print(
                 "  warning: only one reference came back, so the deviation is against it"
@@ -773,7 +807,7 @@ def main():
             if time_row:
                 print(time_row.replace("  ", "| ", 1))
             print(f"\n`{status}` total deviation {total_delta:+.1f}% "
-                  f"(tolerance {tolerance * 100:.0f}%), " + spread_text
+                  f"(tolerance {tolerance * 100:.0f}%), " + spread_text + f", {where_text}"
                   + (f" — expected divergence: {reason}" if reason else "") + "\n")
         else:
             print(f"  {'feature':8s} {'hfw':>10s} {'Orca':>10s} {'Prusa':>10s} {'vs mean':>9s}")
@@ -785,7 +819,7 @@ def main():
             if time_row:
                 print(time_row)
             print(f"  {status}: total deviation {total_delta:+.1f}% "
-                  f"(tolerance {tolerance * 100:.0f}%), " + spread_text)
+                  f"(tolerance {tolerance * 100:.0f}%), " + spread_text + f", {where_text}")
             if reason:
                 print(f"  expected divergence: {reason}")
             if args.seams:
@@ -793,8 +827,10 @@ def main():
                 for name, path in produced.items():
                     n, med, avg = seam_stats(path)
                     print(f"  {name:8s} {n:7d} {med:11.2f}mm {avg:9.2f}mm")
-            if args.layers:
-                report_layers(produced)
+        # Both output modes carry the per-layer table: `--markdown --layers` used to print
+        # the total table and silently drop it, which read as "the mode does not work".
+        if args.layers:
+            report_layers(produced)
         log.close()
         if status != "PASS":
             failures += 1
