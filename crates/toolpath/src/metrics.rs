@@ -402,4 +402,38 @@ mod tests {
         assert!((w - 10.0 * bead_area(0.6, 0.2)).abs() < 1e-9);
         assert_eq!(i, 0.0);
     }
+
+    /// The section the `E` values use, stated where the inverse lives.
+    ///
+    /// A perimeter bead is a rectangle less the four corners it does not fill — the term both reference
+    /// slicers subtract, 10.7 % of 0.4 x 0.2 — and `bead_width` is its exact inverse. Skin and infill
+    /// beads merge into their neighbours and keep the rectangle, which is why a solid surface is not
+    /// 11 % short. This is the arithmetic behind
+    /// `the_width_comment_names_the_bead_the_e_values_deposit` in `crates/gcode/tests/gcode.rs`.
+    #[test]
+    fn a_wall_bead_loses_its_corners_and_a_skin_bead_does_not() {
+        let (w, h) = (0.4, 0.2);
+        let corners = h * h * (1.0 - std::f64::consts::FRAC_PI_4);
+        assert!(
+            (bead_area(w, h) - (w * h - corners)).abs() < 1e-12,
+            "the wall section is the rectangle less h^2(1 - pi/4)"
+        );
+        assert!(
+            (corners / (w * h) - 0.1073).abs() < 1e-3,
+            "the corner term is 10.7 % of 0.4 x 0.2, got {:.4}",
+            corners / (w * h)
+        );
+        assert!(
+            (bead_width(bead_area(w, h), 1.0, h) - w).abs() < 1e-12,
+            "bead_width must invert bead_area, or the verifier cannot name a width from E"
+        );
+        assert!(
+            (section_area(Kind::Solid, w, h) - w * h).abs() < 1e-12,
+            "a solid bead is the rectangle: its corners are its neighbours'"
+        );
+        assert!(
+            (section_area(Kind::Side(0), w, h) - bead_area(w, h)).abs() < 1e-12,
+            "a perimeter bead loses its corners"
+        );
+    }
 }

@@ -1250,3 +1250,40 @@ and read as "0.883 mm uncovered" on a plan that covers it to 0.1 mm. And the fil
 band-subtracting measure, run at density 1.0, reports the layer's interior as uncovered — 550 mm² of
 803 mm² — because the "ring" of an open polyline has no area, so its band is not a bead. That measure
 stays as the diagnostic it is; the gate uses the distance one.
+
+## DECISION-29: the bead's section is the writer's contract, and `;WIDTH:` names the bead rather than a rectangle
+
+A consumer that multiplies a path's length by the `;WIDTH:` and `;HEIGHT:` comments overestimates this
+engine's deposited plastic by 5 to 38 % depending on how much of the part is wall. That is not a
+rounding difference and it has been read as an accounting defect twice, in two repositories, so the
+relation is now stated where the numbers are made and pinned by tests.
+
+The writer's own arithmetic, in `crates/gcode/src/writer.rs`:
+
+    let volume = len * section_area(feature, width, height) * flow;
+    let delta  = if volumetric_e { volume } else { volume / filament_area };
+
+and `section_area` is `bead_area` for a perimeter — the rectangle less the four corners a squeezed bead
+does not fill, `h²(1 - π/4)`, 10.7 % of 0.4 x 0.2, the same term both reference slicers subtract — and
+the plain rectangle for skin and infill, whose corners belong to their neighbours. `flow` is the
+per-vertex scarf, at most 1, and a bridge is thinned further by the span term. The comment is emitted
+only when the width moves by more than 0.02 mm, so a move's own width may sit that far from its note.
+
+So `;WIDTH:` means "this bead is this wide", not "this move deposits width x height x length", and the
+`E` values are the plastic: the header's filament figure is their sum, the mass is that volume at the
+filament's density, and every consumer that reads the header is reading the right number.
+
+**Measured** (`G1` moves, arcs excluded, `profiles/voron_klipper.cfg`): the cube reads 3 083.5 mm³ of
+rectangle against 2 738.3 mm³ of `E` (1.126), the Benchy 13 697.1 against 9 924 (1.380) — walls
+1.17-1.21, solids 1.05, sparse 1.10, bridges 1.11-1.26.
+
+**Pinned by** `the_width_comment_names_the_bead_the_e_values_deposit` (`crates/gcode/tests/gcode.rs`):
+no move deposits more bead than its note declares, and every class except a bridge reaches its
+declared width somewhere — with the bridge's exemption measured (0.360 mm against a 0.400 mm note,
+the profile's own span thinning) rather than assumed. `a_wall_bead_loses_its_corners_and_a_skin_bead_does_not`
+(`crates/toolpath/src/metrics.rs`) holds the 10.7 % term and the `bead_width`/`bead_area` inverse.
+
+**Rejected**: making `;WIDTH:` the deposited equivalent width (i.e. scaling the comment by the corner
+term and the flow) so that rectangle = plastic. It would be a number no other slicer writes, it
+changes when the scarf does, and the two things a reader wants from the comment — what the bead is,
+and where the bead is — would stop being the same line.

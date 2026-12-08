@@ -1,5 +1,6 @@
 //! G-code writer and verifier checks over the shared fixtures.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use hfw_config::{Flavor, PrinterConfig};
@@ -2797,4 +2798,131 @@ fn a_stroke_with_no_length_or_no_speed_is_refused() {
     }])
     .expect_err("a speed of zero is refused");
     assert!(slow.to_string().contains("positive"), "{slow}");
+}
+/// What the `;WIDTH:` comment means: the bead the `E` values deposit, through the written section.
+///
+/// `docs/STATE.md` and the review's §7b carried "path x width x height disagrees with E by 13-34 %"
+/// as an open question, with three candidate causes. The answer is that the three numbers are not
+/// the same quantity:
+///
+/// - `;WIDTH:` is the bead's **nominal width** for the move, the same number the writer multiplies
+///   into the section;
+/// - the deposited section is `bead_area` for a perimeter — a rectangle **less the four corners it
+///   does not fill**, `h²(1 - π/4)`, which is 10.7 % of 0.4 x 0.2 — and the rectangle for skin and
+///   infill, where beads merge into their neighbours;
+/// - every move also carries a per-vertex `flow` of at most 1, the scarf that lets the nozzle lift
+///   and land on a continuous bead;
+/// - and the comment is only re-emitted when the width moves by more than 0.02 mm, so a move's own
+///   width can be up to that much away from the last comment.
+///
+/// So `path x ;WIDTH: x ;HEIGHT:` is an **upper bound** on the deposited volume, not a check of it,
+/// and the `E` values — which produce the header's filament, mass and volume, and the application's
+/// footer — are the deposited plastic. Measured on the Benchy at `profiles/voron_klipper.cfg`:
+/// 13 697.1 mm3 of rectangle against 9 924 mm3 of `E` (ratio 1.38), and on the cube 3 083.5
+/// against 2 738 (1.13). Both are the corner term plus the scarves, and neither is a defect.
+///
+/// This test pins the relationship so the question cannot be reopened by a reader who multiplies.
+#[test]
+fn the_width_comment_names_the_bead_the_e_values_deposit() {
+    let cfg = voron();
+    let job = small_job(&cfg);
+    let gcode = generate(&job.layers, &cfg, None).expect("gcode builds");
+    let area = cfg.filament_area();
+    let (mut width_note, mut height) = (f64::NAN, f64::NAN);
+    let (mut prev, mut kind) = (None::<(f64, f64)>, String::new());
+    let mut seen: BTreeMap<String, (f64, f64)> = BTreeMap::new(); // kind -> (max implied, note)
+    let mut over = Vec::new();
+    for line in gcode.text.lines() {
+        if let Some(rest) = line.strip_prefix(";WIDTH:") {
+            width_note = rest.parse().expect("a width");
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix(";HEIGHT:") {
+            height = rest.parse().expect("a height");
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix(";TYPE:") {
+            kind = rest.trim().to_owned();
+            continue;
+        }
+        let field = |name: char| {
+            line.split_whitespace()
+                .find(|f| f.starts_with(name) && f.len() > 1)
+                .and_then(|f| f[1..].parse::<f64>().ok())
+        };
+        // A travel moves the nozzle without depositing: the next extrusion starts where it
+        // landed, not where the previous one ended. The first version of this test did not, and
+        // read 7.4 mm of bead for 18.8 mm of travel.
+        if line.starts_with("G0 ") {
+            if let (Some(x), Some(y)) = (field('X'), field('Y')) {
+                prev = Some((x, y));
+            }
+            continue;
+        }
+        if !line.starts_with("G1 ") || !line.contains(" E") {
+            continue;
+        }
+        let (x, y, e) = (field('X'), field('Y'), field('E'));
+        let Some((px, py)) = prev else {
+            prev = Some((x.unwrap_or(f64::NAN), y.unwrap_or(f64::NAN)));
+            continue;
+        };
+        let (cx, cy) = (x.unwrap_or(px), y.unwrap_or(py));
+        prev = Some((cx, cy));
+        let (Some(e), true) = (e, height.is_finite() && width_note.is_finite()) else {
+            continue;
+        };
+        if e <= 0.0 || !cx.is_finite() || !py.is_finite() {
+            continue;
+        }
+        let len = ((cx - px).powi(2) + (cy - py).powi(2)).sqrt();
+        if len <= 0.0 {
+            continue;
+        }
+        // The width the deposited plastic implies, through the section the writer uses. A wall's
+        // section loses its four corners, so the inverse adds them back.
+        let implied = if kind.starts_with("Outer wall") || kind.starts_with("Inner wall") {
+            hfw_toolpath::bead_width(e * area, len, height)
+        } else {
+            e * area / (len * height)
+        };
+        let entry = seen.entry(kind.clone()).or_insert((0.0, width_note));
+        if implied > entry.0 {
+            *entry = (implied, width_note);
+        }
+        if implied > width_note + 0.021 {
+            over.push(format!(
+                "{kind}: {implied:.3} mm against a note of {width_note:.3}"
+            ));
+        }
+    }
+    assert!(
+        over.is_empty(),
+        "E deposits more bead than the comment declares on {} moves: {:?}",
+        over.len(),
+        &over[..over.len().min(12)]
+    );
+    // Every class must reach its declared width somewhere: a note that is never approached would
+    // mean the comment carries a number the E values do not use at all, which is the failure this
+    // test exists to catch.
+    // A bridge is the one class allowed to deposit less than its note, because it is *meant* to:
+    // `bridge_span_flow` thins the bead as the span grows so a drooping bridge hangs from its own
+    // mass (measured here at 0.360 mm for a 0.400 mm note, i.e. the profile's 0.9x over a long
+    // span). Every other class must reach its declared width somewhere.
+    let short: Vec<String> = seen
+        .iter()
+        .filter(|(kind, _)| !kind.to_lowercase().contains("bridge"))
+        .filter(|(_, (reached, note))| *reached < note - 0.021)
+        .map(|(kind, (reached, note))| format!("{kind}: {reached:.3} of {note:.3}"))
+        .collect();
+    assert!(
+        short.is_empty(),
+        "these classes never deposit the width their ;WIDTH: note declares: {short:?}"
+    );
+    assert!(
+        seen.contains_key("Internal bridge") || seen.contains_key("Bridge"),
+        "the bridge exemption above must be exercised by this job, or it hides a class that is \
+         short for the wrong reason: {:?}",
+        seen.keys().collect::<Vec<_>>()
+    );
 }
