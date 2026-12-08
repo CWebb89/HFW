@@ -1171,15 +1171,18 @@ test "$routed" -lt "$straight"
 # not have to make. Bisected to `630b073` ("extra_perimeters defaults off"). The check keeps its
 # point (routing must cut crossings substantially, and a cube must be untouched) at the floor the
 # shipped default actually reaches.
-# A tenth. The cut here is 127 -> 108, 15.0 %, and the router is at its ceiling on this part:
+# An eighth. The cut is 127 -> 104, 18.1 %, from two mechanisms: the router routes a travel
+# round a wall (14.2 % on its own), and the order of the layer's own paths puts a move that
+# must cross where the wall is already behind it (113 from the order alone, for 26 mm more
+# travel in 6 648). The router is at its ceiling on this part:
 # scripts/test-hfw.fish's own measurements (2026-12-08) show a bigger detour budget buys one
 # crossing (109 at 3 mm, 108 at 6 mm and at unlimited) and a bigger graph buys none (-1, and
 # 1.5x slower per layer). The residual 108 are moves into the torus's enclosed interior, which
 # cross the wall whichever entry point is chosen. Cutting those is travel *ordering*, and the
 # bar sits below the ceiling rather than at it so a geometry change does not turn this red for
 # a reason that is not about routing.
-test (math "$routed * 10") -le (math "$straight * 9")
- or fail "routing should cut the torus crossings by a tenth at least: $straight -> $routed"
+test (math "$routed * 8") -le (math "$straight * 7")
+ or fail "routing and ordering should cut the torus crossings by an eighth at least: $straight -> $routed"
 set detoured (grep -c '^G0 X' "$tmp/route.gcode")
 set plain (grep -c '^G0 X' "$tmp/route-off.gcode")
 test "$detoured" -gt "$plain"
