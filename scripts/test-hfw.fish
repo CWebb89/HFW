@@ -1531,7 +1531,15 @@ for name in rectilinear grid line triangle cubic
     if test $pattern_first -eq 0
         set pattern_first $filament
     else
-        test (math "$filament - $pattern_first") -lt 60 -a (math "$pattern_first - $filament") -lt 60
+        # 2.5 % of the rectilinear total. The band used to be a flat 60 mm^3, which is
+        # 1.6 % of this part - tighter than the references themselves are: on the corpus
+        # gear at 50 % density Orca  grid deposits 1.7 % less than its rectilinear and
+        # PrusaSlicer 1.1 % less, and on a 15 % sphere both are within 1 %. A
+        # multi-direction pattern shares its crossings, so a couple of per cent below one
+        # family is the geometry; adding plastic is the defect, and that is what the upper
+        # side of this band is for.
+        set band (math "$pattern_first * 0.025")
+        test (math "$filament - $pattern_first") -lt $band -a (math "$pattern_first - $filament") -lt $band
          or fail "$name deposits $filament mm^3 against $pattern_first for rectilinear: a pattern must rearrange plastic, not add it"
     end
     set pattern_filament $pattern_filament + $filament

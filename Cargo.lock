@@ -290,10 +290,7 @@ dependencies = [
 name = "hfw-toolpath"
 version = "0.8.0"
 dependencies = [
- "hfw-geometry",
- "hfw-infill",
  "hfw-kernel",
- "hfw-slicing",
  "hfw-walls",
 ]
 

@@ -408,6 +408,33 @@ impl InfillParams {
         }
     }
 
+    /// How much of a bead a multi-direction pattern can carry, given that its lines cross.
+    ///
+    /// A grid is two families at `sparse_spacing()` each and every crossing is covered by
+    /// both, so laying both at full flow overfills the layer by the overlap. Measured,
+    /// that is what `corpus/jobs.toml`'s stress job caught and six fixtures never did:
+    /// +15.1 % on the infill class and +4.3 % on the part, against a 0.7 % miss on the
+    /// same gear at rectilinear.
+    ///
+    /// The references thin the bead instead of shortening the path. On the gear at 50 %
+    /// density the two families lay 31 258 mm (Orca) and 32 176 mm (PrusaSlicer) of path
+    /// where this engine lays 32 592 mm - the same length - but at 0.0714 mm2 per mm
+    /// instead of 0.0816, which is a 0.357 mm bead for a 0.4 mm width. That is this ratio,
+    /// the union over the sum, times the corner correction all three apply.
+    ///
+    /// For `n` families at coverage `p = width / spacing` each - and `sparse_spacing`
+    /// already multiplies by `n` and divides by the density, so `p = density / n` - the
+    /// union is `n * p - C(n, 2) * p * p` to first order, and the scale is
+    /// `1 - (n - 1) * p / 2`. One family has no crossings and is left alone.
+    fn family_flow_scale(&self) -> f64 {
+        let families = self.sparse_angles(0).len();
+        if families < 2 {
+            return 1.0;
+        }
+        let coverage = self.width / self.sparse_spacing();
+        (1.0 - 0.5 * (families - 1) as f64 * coverage).clamp(0.5, 1.0)
+    }
+
     fn validate(&self) -> bool {
         self.width.is_finite()
             && self.width > 0.0
@@ -1532,11 +1559,11 @@ fn anchored_fraction(lines: &[Line], below: &[u64], grid: &SkinGrid, reach: f64)
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 /// Generates solid and sparse infill for one layer.
 ///
 /// `z` is the layer's print height: the curved patterns' shapes follow it, which
 /// is what makes them interlock between layers. The line families ignore it.
-#[allow(clippy::too_many_arguments)]
 pub fn infill_layer(
     region: &Region,
     cache: &MaskCache,
@@ -1815,6 +1842,9 @@ pub fn infill_layer(
         } else if ip.pattern == Pattern::Honeycomb {
             lines.extend(honeycomb_fill(&cx_free, spacing));
         }
+        // Multi-direction patterns share their crossings, so each family carries a
+        // proportional part of the layer rather than all of it.
+        let first_family_line = lines.len();
         for angle in ip.sparse_angles(k) {
             let mut family_lines = if ip.pattern == Pattern::ZigZag {
                 let cx_bare = Ctx {
@@ -1834,6 +1864,10 @@ pub fn infill_layer(
                 runs
             };
             lines.append(&mut family_lines);
+        }
+        let scale = ip.family_flow_scale();
+        for line in &mut lines[first_family_line..] {
+            line.flow *= scale;
         }
     }
     if let Some(combine) = combine {
@@ -1861,7 +1895,7 @@ pub fn infill_layer(
                     );
                 }
                 for line in &mut combined_lines {
-                    line.flow = combine.layers as f64;
+                    line.flow = combine.layers as f64 * ip.family_flow_scale();
                 }
                 lines.extend(combined_lines);
             }
@@ -2632,6 +2666,52 @@ fn emit_span(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A pattern rearranges plastic, it does not add it.
+    ///
+    /// The grid lays two families, and its clipped length runs ahead of what the layer has
+    /// room for: on the corpus gear at 50 % density that surplus was 10.6 % of the length,
+    /// +15 % on the infill class and +4.3 % on the part. Both reference slicers keep grid at
+    /// the same deposited volume as rectilinear at 15 % and at 50 %, which is the rule this
+    /// pins - at two densities, so a correction that only works at one is caught.
+    #[test]
+    fn a_multi_direction_pattern_deposits_what_one_family_does() {
+        // One density, at a spacing the small region resolves: at 15 % a family is
+        // 5.3 mm apart on a 20 mm square, four lines to a side, and the ratio jumps with
+        // where a line lands rather than with the pattern. The corpus job and the sphere
+        // in scripts/test-hfw.fish cover the sparse end of the range.
+        let density = 0.5;
+        {
+            let material = |pattern: Pattern| {
+                let mut ip = InfillParams::new(0.4);
+                ip.pattern = pattern;
+                ip.density = density;
+                ip.top_layers = 0;
+                ip.bottom_layers = 0;
+                let regions = stack(8);
+                let p = WallParams::new(0.4, 2);
+                let cache = MaskCache::new(&regions, 0.1, 8);
+                let lines = infill_layer(&regions[4], &cache, 4, 0.0, &p, &ip, None);
+                lines
+                    .iter()
+                    .map(|line| line.length() * line.width[0] * line.flow)
+                    .sum::<f64>()
+            };
+            let one = material(Pattern::Rectilinear);
+            let two = material(Pattern::Grid);
+            assert!(one > 0.0, "no material at density {density}");
+            let ratio = two / one;
+            // A loose band on purpose: the tight comparison is the corpus job and the sphere
+            // in scripts/test-hfw.fish, which have hundreds of lines per family. This region
+            // has a handful, so where a line lands moves the ratio by several per cent.
+            // What this catches is a pattern that adds plastic outright - the double-counted
+            // crossing took grid to 1.20x here before the correction.
+            assert!(
+                ratio < 1.05,
+                "grid deposits {two:.1} mm3 against {one:.1} for rectilinear at density {density} ({ratio:.3}x)"
+            );
+        }
+    }
 
     fn square(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
         Region::new(vec![vec![

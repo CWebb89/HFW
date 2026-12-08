@@ -24,14 +24,13 @@ density = 0.15
 walls = 3
 pattern = "rectilinear"
 
-# `band` overrides the corpus tolerance for one job, and only for one that measures a
-# known open defect: grid infill deposits 4.4 % more than the same job at rectilinear,
-# where this engine sits 0.7 % from the reference mean. The two references deposit 0.7 %
-# and 0.5 % LESS with grid, so the crossing area is being paid twice here. Recorded, not
-# hidden: the number is in corpus/baseline.json and moves when the defect is fixed.
+# This job measured the grid infill's over-deposit: +4.3 % of the total, +15.1 % of the
+# infill class, against a 0.7 % miss on the same gear at rectilinear. The two families
+# cross, so laying both at full flow pays the crossing area twice; the fix scales each
+# family by the union-over-sum ratio and the job now sits at -1.5 % (sparse +0.7 %), inside
+# the references' own 1.7 % spread. No band: it is held to the corpus tolerance.
 [[job]]
 name = "stress-pattern"
-band = 0.06
 models = ["fixtures/stress_gear.stl"]
 layer_height = 0.2
 density = 0.5
