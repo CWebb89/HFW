@@ -408,6 +408,18 @@ impl InfillParams {
         }
     }
 
+    // Measured open item, kept here because this is where the next person will look:
+    // both references carry a sparse bead of 0.0714 mm2 per millimetre of path on
+    // *rectilinear* too, at 15 % density on a sphere - the same 0.357 mm as their grid,
+    // so it is their sparse bead and not a property of any pattern. This engine runs
+    // 0.0802 there, 12 % wide, and its sparse path is 9 % short at the same time: it
+    // covers 418 mm2 of each layer where they cover 457 and 462, so its sparse region is
+    // inset further than theirs (about 0.5 mm, from 418/457 = (1 - d/12)^2 on a 12 mm
+    // radius). The two errors nearly cancel - +2.0 % of material - which is why the
+    // bead alone must not be changed here: with this engine's shorter path the
+    // references' bead would measure -9.2 % instead. The sparse inset is the first of
+    // the two to fix, and the corpus job `sphere-0.2` records where it stands.
+
     /// How much of a bead a multi-direction pattern can carry, given that its lines cross.
     ///
     /// A grid is two families, and a crossing is covered by both, so laying both at full

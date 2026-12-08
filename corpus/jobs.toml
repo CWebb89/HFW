@@ -16,6 +16,12 @@ density = 0.15
 walls = 3
 pattern = "rectilinear"
 
+# The job that measures the sparse inset. Its rectilinear gap is +2.0 % of material, but
+# that is two larger errors cancelling: this engine's sparse bead is 12 % wide (0.0802
+# mm2 per mm against the references' 0.0714) and its sparse path is 9 % short, covering
+# 418 mm2 of each layer where they cover 457 and 462. Changing the bead alone would read
+# -9.2 %. The inset is the first of the two to fix; see the note above
+# `InfillParams::family_share`.
 [[job]]
 name = "sphere-0.2"
 models = ["fixtures/sphere.stl"]
