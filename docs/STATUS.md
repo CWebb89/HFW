@@ -3,7 +3,9 @@
 Written to be read in two minutes, by someone who does not work on this code.
 Every number here is measured, and the command that measures it is named.
 
-Updated 2026-12-06 (fourteenth pass: the application it feeds is now
+Updated 2026-12-08 (fifteenth pass: the arranger turns a part diagonally, a vendor's
+placeholders and functions are decided rather than printed, and hollowing is not an FFF
+feature of the reference - it lives in the SLA half of libslic3r). The previous pass, 2026-12-06 (fourteenth pass: the application it feeds is now
 `~/dev/NextLayer-rust`, not the frozen Qt one; the wall generator is the bead generator and
 the medial-axis decomposition is the open piece; `docs/START-HERE.md` carries the stale-fact
 corrections).
@@ -147,7 +149,12 @@ Two more that matter when deciding whether to trust the output:
   in `crates/plate/src/arrange.rs`, used by the command line and by the ABI alike;
   it packs unpositioned objects on a MaxRects layout and leaves objects a project
   file positioned where they are. A part that does not fit is refused with its size
-  rather than dropped.
+  rather than dropped. Each part is offered four orientations in a fixed preference
+  order - upright, quarter turn, then the two diagonals - so a 200 x 30 mm part on a
+  170 mm bed is placed on the diagonal (162.6 mm) instead of refused; a diagonal
+  footprint is (w + h) / sqrt(2) in both directions, which cannot overlap another part
+  because it contains the turned box. Concave interlocking is still refused: the packer
+  never looks inside a bounding box.
 - Undo is a snapshot, not a copy: `Plate::snapshot` / `Plate::restore` (across the ABI,
   `hfw_plate_snapshot` / `hfw_plate_restore` / `hfw_snapshot_free`) keep the whole
   document — objects with their ids, timeline, in-layer strokes, the caller's bytes and
@@ -332,7 +339,13 @@ Then the last of the intake work: a machine preset's templated start G-code.
   preset or from the configuration; the part's extent, the layer number and the
   layer count are left for the writer, which is the only place they are known. A
   preset that keeps such a token now fails verification with the token named,
-  instead of printing the word. `--intake-json` works for a bundle job too: it was
+  instead of printing the word. Both dialect forms are handled at write time, not only
+  by intake: `{layer_height}`, `{initial_layer_print_height}`, `{input_filename_base}`
+  and the totals come from the planned layers, and the reference parser's function set
+  (round, ceil, int, abs, digits, zdigits, random) is evaluated - `random(low, high)`
+  returns the lower bound so a profile produces the same file twice. Measured over the
+  420 vendor printer presets the application ships: 34 carried an {if} block and 41 named
+  a writer-only value, all of which used to reach the printer as literal text. `--intake-json` works for a bundle job too: it was
   written before the bundle resolved, so the report a caller needs to prove no
   setting vanished could not be produced on the path that needed it.
 
