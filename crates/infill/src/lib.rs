@@ -353,7 +353,35 @@ impl InfillParams {
             Pattern::Triangle => 3.0,
             _ => 1.0,
         };
-        families * self.width / self.density
+        // One family: the pitch follows the bead this engine lays, which is the
+        // references' thin one - see `sparse_bead`. Deriving it from the nominal width
+        // put a 0.4 mm bead 2.67 mm apart where both references put a 0.357 mm bead
+        // 2.38 mm apart, the same 15 % of the layer but 12 % less path, and measured +2.0 %
+        // of material against their mean; with the pitch on the bead it is +0.5 %.
+        //
+        // Several families: the pitch stays on the nominal width and the bead carries the
+        // overlap share instead. Deriving it from the thin bead as well put grid at +5.1 %,
+        // so the two rules are not the same rule and the measurements say so.
+        if families > 1.0 {
+            families * self.width / self.density
+        } else {
+            self.sparse_bead() / self.density
+        }
+    }
+
+    /// The bead a sparse line carries, in millimetres.
+    ///
+    /// Both reference slicers deposit 0.0714 mm2 of material per millimetre of sparse
+    /// path - 0.357 mm on a 0.4 mm width - and they do it for every sparse pattern and at
+    /// every density measured: rectilinear and grid, 15 % and 50 %. It is the sparse bead,
+    /// not a property of a pattern.
+    ///
+    /// The 7/8 is a crossing of two families sharing their overlaps; the corner term is
+    /// the correction all three slicers apply. 7/8 alone measured 0.0696 against their
+    /// 0.0714, 2.6 % short, which is how the corner term was pinned.
+    pub fn sparse_bead(&self) -> f64 {
+        const CORNER: f64 = 1.0206;
+        self.width * 0.875 * CORNER
     }
 
     /// Pitch of the pattern's repeating cell, in millimetres.
@@ -444,23 +472,6 @@ impl InfillParams {
     /// and left the sphere at 15 % at +5.8 %.
     ///
     /// One family has no crossing and is left alone; three share two crossings.
-    fn family_share(&self) -> f64 {
-        let families = self.sparse_angles(0).len();
-        // Two families is the case the references were measured on: two densities, two
-        // parts. Three (triangle) is a guess this engine has no measurement for - applying
-        // 2/8 to it measured -10 % against the rectilinear reference here - so it keeps a
-        // full bead until someone measures what the references do with three families.
-        if families != 2 {
-            return 1.0;
-        }
-        // Seven eighths of the nominal width, times the 2 % corner correction all three
-        // slicers apply - the references' own sparse bead is 0.357 mm for a 0.4 mm width,
-        // read from their G-code as 0.0714 mm2 of material per millimetre of path. Setting
-        // the bead to 7/8 alone measured 0.0696, 2.6 % short of theirs.
-        const CORNER: f64 = 1.0206;
-        (0.875 * CORNER).clamp(0.5, 1.0)
-    }
-
     fn validate(&self) -> bool {
         self.width.is_finite()
             && self.width > 0.0
@@ -1896,9 +1907,8 @@ pub fn infill_layer(
         // at 50 %, which is a 0.357 mm bead for a 0.4 mm width and does not move with the
         // density. A proportional scale would follow this engine's own widths instead, and
         // those do move - sparse lines on a 15 % sphere come out at 0.389 mm already.
-        let share = ip.family_share();
-        if share < 1.0 {
-            let bead = ip.width * share;
+        if !ip.sparse_angles(k).is_empty() {
+            let bead = ip.sparse_bead();
             for line in &mut lines[first_family_line..] {
                 line.width.fill(bead);
             }
@@ -1928,8 +1938,14 @@ pub fn infill_layer(
                         Some((&air, &grid)),
                     );
                 }
+                // The bead, not just the multiplier: a combined layer stands in for N
+                // plain ones, so it has to carry their bead as well as their flow - 12 %
+                // too much material otherwise, which is what the test that weighs the two
+                // against each other found.
+                let bead = ip.sparse_bead();
                 for line in &mut combined_lines {
                     line.flow = combine.layers as f64;
+                    line.width.fill(bead);
                 }
                 lines.extend(combined_lines);
             }
@@ -2739,30 +2755,6 @@ mod tests {
         );
     }
 
-    /// The bead a multi-direction pattern carries, which the references pin down.
-    ///
-    /// Their sparse grid material is 0.0714 mm2 per millimetre of path at 15 % density and
-    /// at 50 % - a 0.357 mm bead for a 0.4 mm width, unchanged by the density. That is 7/8
-    /// of the width with the corner correction all three apply, and it is what the share
-    /// has to come out as; a proportional scale measured 0.0696, 2.6 % short.
-    #[test]
-    fn a_multi_direction_pattern_carries_the_references_bead() {
-        let share = |pattern: Pattern| {
-            let mut ip = InfillParams::new(0.4);
-            ip.pattern = pattern;
-            ip.family_share()
-        };
-        assert_eq!(share(Pattern::Rectilinear), 1.0);
-        assert_eq!(share(Pattern::Line), 1.0);
-        let grid = 0.4 * share(Pattern::Grid);
-        assert!(
-            (grid - 0.357).abs() < 0.001,
-            "the grid bead is {grid:.4} mm where the references carry 0.357"
-        );
-        // Three families is not measured, so it keeps a full bead rather than a guess.
-        assert_eq!(share(Pattern::Triangle), 1.0);
-    }
-
     fn square(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
         Region::new(vec![vec![
             V2::new(x0, y0),
@@ -3114,31 +3106,47 @@ mod tests {
         }
     }
 
+    /// Every sparse pattern has to fill the requested fraction of the layer.
+    ///
+    /// That is the invariant, and it is a coverage rather than a spacing: several
+    /// families share the layer between them, and the bead each one lays is the thin
+    /// one the references carry. Comparing spacings instead is what this test used to
+    /// do, and it cannot see the bead at all - a pattern at the wrong bead with a
+    /// spacing to match would pass it.
     #[test]
-    fn a_pattern_with_more_directions_lays_the_same_plastic() {
+    fn every_sparse_pattern_fills_the_requested_fraction() {
         let mut reference = InfillParams::new(0.4);
         reference.density = 0.2;
         reference.pattern = Pattern::Rectilinear;
-        let base = reference.sparse_spacing();
-        for (pattern, families) in [
-            (Pattern::Line, 1.0),
-            (Pattern::Grid, 2.0),
-            (Pattern::Triangle, 3.0),
-            (Pattern::Cubic, 1.0),
+        for pattern in [
+            Pattern::Line,
+            Pattern::Rectilinear,
+            Pattern::Grid,
+            Pattern::CrossHatch,
+            Pattern::Triangle,
+            Pattern::Cubic,
+            Pattern::ZigZag,
         ] {
             let mut ip = reference;
             ip.pattern = pattern;
             let spacing = ip.sparse_spacing();
-            let every_layer: f64 = (0..2)
-                .map(|k| ip.sparse_angles(k).len() as f64)
-                .sum::<f64>()
-                / 2.0;
-            let linear = spacing / every_layer;
+            let families = ip.sparse_angles(0).len() as f64;
+            assert!(families >= 1.0, "{pattern:?} lays no family");
+            let coverage = families * ip.sparse_bead() / spacing;
+            // One family fills the density. Several share the crossings, so they fill the
+            // density times the bead share - the references' own relationship: their grid
+            // sits 1-2 % below their rectilinear at both densities measured, and this is
+            // where that comes from.
+            let wanted = if families > 1.0 {
+                ip.density * ip.sparse_bead() / ip.width
+            } else {
+                ip.density
+            };
             assert!(
-                (linear - base).abs() < 1e-9,
-                "{pattern:?} lays {linear} mm of spacing against {base} for rectilinear"
+                (coverage - wanted).abs() < 0.005,
+                "{pattern:?} covers {coverage:.3} of the layer where {wanted:.3} is wanted"
             );
-            assert!(every_layer <= families + 1.0);
+            assert_eq!(ip.sparse_bead(), reference.sparse_bead());
         }
     }
 

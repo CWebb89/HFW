@@ -3,7 +3,7 @@
  "jobs": [
   {
    "band": 0.1,
-   "gap_percent": -1.303,
+   "gap_percent": -1.745,
    "job": "cube-0.2",
    "models": [
     "fixtures/cube.stl"
@@ -21,12 +21,12 @@
      "layers": 100,
      "mm3": {
       "skin": 577.628,
-      "sparse": 1059.482,
+      "sparse": 1044.96,
       "thin": 0.0,
       "wall": 1611.144
      },
-     "seconds": 953.0,
-     "total": 3248.255
+     "seconds": 955.0,
+     "total": 3233.733
     },
     "orca": {
      "layers": 100,
@@ -54,7 +54,7 @@
   },
   {
    "band": 0.1,
-   "gap_percent": -0.175,
+   "gap_percent": -0.739,
    "job": "sphere-0.2",
    "models": [
     "fixtures/sphere.stl"
@@ -72,12 +72,12 @@
      "layers": 150,
      "mm3": {
       "skin": 790.832,
-      "sparse": 1884.799,
+      "sparse": 1856.981,
       "thin": 0.0,
       "wall": 2249.815
      },
-     "seconds": 1419.0,
-     "total": 4925.828
+     "seconds": 1424.0,
+     "total": 4898.01
     },
     "orca": {
      "layers": 150,
@@ -196,7 +196,7 @@
   },
   {
    "band": 0.06,
-   "gap_percent": -4.594,
+   "gap_percent": -5.654,
    "job": "overhang-support",
    "models": [
     "fixtures/overhang_tall.stl"
@@ -214,12 +214,12 @@
      "layers": 220,
      "mm3": {
       "skin": 965.34,
-      "sparse": 1236.887,
+      "sparse": 1161.198,
       "thin": 0.0,
       "wall": 1784.827
      },
-     "seconds": 2269.0,
-     "total": 6810.396
+     "seconds": 2273.0,
+     "total": 6734.707
     },
     "orca": {
      "layers": 286,
