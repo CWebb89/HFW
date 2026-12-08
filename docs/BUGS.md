@@ -45,14 +45,24 @@ with the bead on, which is why `profiles/voron_klipper.cfg` keeps `thick_bridges
    threshold at 1.0 mm drops the torus and the sphere and keeps bridge30 — and leaves the coupon
    over-thickened, which is the shape the total cannot afford.
 
-**What the remaining difference is, and the instrument that has to be fixed first.** The coupon's tag
-should not survive past the layer that first spans the gap: once a bridge is printed, the layer above
-rests on *it*. The obvious measure of that is the air under the bridged region, and the probe for it
-is broken: `bridged ∩ air_below_bits(k)` reads **0 cells on every layer of every shape**, including
-bridge30's deck, where a 30 mm gap must be air. Until that intersection reads sensibly (it is a plain
-bitwise AND in `crates/infill/src/lib.rs`, so the fault is in what `bits(k-1)` holds for the layer
-under a bridge, not in the arithmetic), the rule cannot be written — a threshold fitted to four
-shapes without it would be the constant this file has refused twice.
+**Where the tag actually lands, measured.** `HFW_BRIDGE_PROBE=1` prints, per layer, the bridged cell
+count, the cells of the layer with nothing underneath, and whether the depth test accepted them.
+bridge30's plate starts at layer 80 (z = 16.0) and the legs stop there:
+
+| layer | cells over air | bridged cells | depth test |
+| ---: | ---: | ---: | --- |
+| 80 (the first plate layer) | **30 000** | 2 102 | **rejected** |
+| 81 | 0 | 5 504 | accepted |
+| 82 | 0 | 5 504 | accepted |
+| 83 | 0 | 5 504 | accepted |
+
+**The layer with air under it is the one that is refused, and the three that rest on the plate below
+it are the ones that are tagged.** That is the defect, and it explains the over-deposit exactly: the
+bead is thickened on three layers of ordinary solid plate and not on the layer that spans anything.
+So the instrument is not broken — the air mask reads 30 000 cells on layer 80 and 0 on 81 — the *tag*
+is one layer late and the depth test is measuring the wrong region. The next step is that test, on
+these four layers, and `crates/infill/src/lib.rs`'s `sparse_below_bits` is where to look: it is the
+mask the classifier calls "resting on sparse fill".
 
 **Reproduce.**
 
