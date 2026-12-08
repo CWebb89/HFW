@@ -8,6 +8,61 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 
 
+## B-2 — a solid island inside a hole was dropped from every layer (cause found 2026-12-08)
+
+**Symptom.** From the window, on `~/downloads/3DBenchy.stl`: the stern hatch's rim reads as
+floating — its walls first appear at z = 10.8, about 2 mm above the deck they stand on, coloured
+"Overhang wall" because the engine agrees nothing is under them. The plan looks like it has a
+hole where the rim should be. Reported repeatedly as "the bottom of the cabin is still floating".
+
+**Measurement.** Three independent readers of the same model, same placement, layer z = 9.0:
+
+| reader | the rim is in the layer |
+| --- | --- |
+| the STL itself (triangle/plane intersection) | yes — a 158.8 mm² loop at x −17.6..−1.8, y −7.6..7.6 |
+| OrcaSlicer 2.5.3 (`3DBenchy_PLA_39m45s.gcode`, z = 9.0) | yes — its walls are drawn |
+| PrusaSlicer 2.9 (`prusa-slicer --export-gcode --layer-height 0.2`, z = 8.55) | yes — `Perimeter` walks the rim from (−17.7, 4.55) round with rounded corners |
+| this engine (`hfw-cli … --z 9.0`) | **no** — 5 contours sliced, 3 rings in the region, 6 wall paths |
+
+**Cause.** `region_from_contours` partitioned the contours into "counter-clockwise adds material"
+and "clockwise removes it", unioned each group and subtracted one from the other. That algebra
+cannot express a **solid island inside a hole**, and the rim is exactly that: it stands inside the
+boat's open interior. Either the rim's loop joins the solid union — which swallows it, because it
+lies inside the hull's outline — and the interior hole then subtracts it, or it joins the hole
+union and disappears into the interior. Both routes delete the feature. The layer above then had
+nothing to stand on, which is why the walls were labelled overhang and started in mid air.
+
+**Fix.** `hfw_kernel::resolve_rings` resolves the whole contour soup
+in one pass by winding number (`i_overlay`, `OverlayRule::Subject` + `FillRule::Positive`), and
+`region_from_contours` is that one call. Each ring adds its own winding, so an island inside a
+hole keeps positive winding and survives, while "two overlapping shells print their union" and
+"a clockwise ring is a hole" both still hold.
+
+**Measured after** (`hfw-cli`, `--layer-height 0.2 --walls 3 --density 0.1 --width 0.4`, before →
+after):
+
+- one layer, z = 9.0: **6 → 11** wall paths (the rim is planned); z = 10.2: 6 → 11.
+- the whole Benchy: walls 1 702 → 1 765 paths, skin 9 392 → 10 021, middle 914 → 948,
+  extrusion **130 687.2 → 133 222.6 mm (+1.9 %)**.
+
+That +1.9 % is the size of the Benchy row's "−2.0 % against the reference mean" in
+`../NextLayer-rust/docs/STATE.md`, which is where this has to be re-measured: the gap was a
+missing feature, not a bead-width difference. The skin count moving 6.7 % also re-opens the
+top-surface / internal-bridge naming split recorded in this file's 2026-12-07 entry.
+
+**Reproduce.** `hfw-cli ~/downloads/3DBenchy.stl --z 9.0 --svg /tmp/l.svg` and read
+"Planned N paths: M walls" — 6 before, 11 after; the SVG draws the rim in the after run and the
+deck with a hole in it before.
+
+**Gate and oracle, after.** `fish scripts/test-hfw.fish` exit 0, 0 failures, corpus PASS. The
+Benchy against the references, same machine, same revision, before → after: wall 5 535.2 → 5 708.5
+mm³ (−3.2 % → −0.2 % of the mean), total 10 008.1 → 10 194.5 (−2.2 % → −0.4 %), and the two
+references disagree by 6.0 %, so the total moved from outside their band to inside it.
+
+**Not yet done.** NextLayer-rust still pins the revision before this one, so the window still shows
+the defect until the pin is bumped; the bump needs this commit on the remote, which has not been
+pushed.
+
 ## B-1 — `contact_nodes` panics on a hook-shaped support patch (fixed 2026-12-06)
 
 **Symptom.** Slicing a plate with supports on panicked the worker thread:

@@ -88,6 +88,31 @@ pub fn closing(rings: &[Vec<V2>], radius: f64, arc_tol: f64, join: Join) -> Vec<
     lattice(rings, radius, -radius, arc_tol, join)
 }
 
+/// Resolves a soup of rings into a region by winding number.
+///
+/// Every ring keeps its own winding and adds it to the plane; what is left is
+/// the part of the plane with positive winding. This is the operation a sliced
+/// layer needs: a solid island *inside* a hole — the Benchy's foredeck rim,
+/// standing in the boat's open interior — has positive winding of its own, so it
+/// survives, where union-then-subtract loses it because the union swallows it and
+/// the hole then removes it.
+pub fn resolve_rings(rings: &[Vec<V2>]) -> Vec<Vec<V2>> {
+    if rings.is_empty() {
+        return Vec::new();
+    }
+    let origin = centre(rings);
+    let shapes = snap(rings, origin);
+    if shapes.is_empty() {
+        return Vec::new();
+    }
+    let empty: IntShapes<i32> = IntShapes::new();
+    unsnap(
+        shapes.overlay(&empty, OverlayRule::Subject, FillRule::Positive),
+        origin,
+        true,
+    )
+}
+
 /// Combines two ring sets into the part of the plane where both have material.
 ///
 /// Set operations have to run on the same lattice as the offsets, for the same

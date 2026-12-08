@@ -599,35 +599,14 @@ pub fn region_from_contours(contours: &[Contour]) -> Region {
             .map(|xy| hfw_kernel::V2::new(xy[0], xy[1]))
             .collect()
     };
-    let mut solid: Vec<Vec<hfw_kernel::V2>> = Vec::new();
-    let mut holes: Vec<Vec<hfw_kernel::V2>> = Vec::new();
-    for contour in contours {
-        if contour.is_ccw() {
-            solid.push(mm_ring(contour));
-        } else {
-            holes.push(mm_ring(contour));
-        }
-    }
-    let mut merged: Vec<Vec<hfw_kernel::V2>> = Vec::new();
-    for ring in solid {
-        merged = if merged.is_empty() {
-            vec![ring]
-        } else {
-            hfw_kernel::union_rings(&merged, std::slice::from_ref(&ring))
-        };
-    }
-    let mut cut: Vec<Vec<hfw_kernel::V2>> = Vec::new();
-    for ring in holes {
-        cut = if cut.is_empty() {
-            vec![ring]
-        } else {
-            hfw_kernel::union_rings(&cut, std::slice::from_ref(&ring))
-        };
-    }
-    let mut rings = merged;
-    for hole in cut {
-        rings = hfw_kernel::difference_rings(&rings, std::slice::from_ref(&hole));
-    }
+    // Every contour adds its own winding to the plane and the layer is the part with
+    // positive winding. Partitioning into "solids" and "holes" and then unioning each
+    // group cannot express a solid island *inside* a hole: the union swallows the
+    // island (it lies within the outer ring) and the hole then subtracts it, so the
+    // feature is not planned at all. The Benchy's foredeck rim is exactly that shape,
+    // and the walls above it therefore started two millimetres in the air.
+    let rings: Vec<Vec<hfw_kernel::V2>> = contours.iter().map(mm_ring).collect();
+    let rings = hfw_kernel::resolve_rings(&rings);
     if rings.is_empty() {
         Region::default()
     } else {

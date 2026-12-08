@@ -15,6 +15,6 @@ pub mod offset;
 pub use geom::{ring_contains, ring_signed_area, seg_closest, Bounds, Region, V2};
 pub use index::{Hit, PointIndex, RegionIndex, SegIndex};
 pub use offset::{
-    closing, difference_rings, intersect_rings, offset_rings, union_rings, without_folds_within,
-    without_micro_edges, without_runs_narrower_than, Join, MIN_SEGMENT_MM,
+    closing, difference_rings, intersect_rings, offset_rings, resolve_rings, union_rings,
+    without_folds_within, without_micro_edges, without_runs_narrower_than, Join, MIN_SEGMENT_MM,
 };
