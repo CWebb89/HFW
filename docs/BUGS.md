@@ -8,66 +8,52 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 
 
-## B-4 — the thick bridge bead is right and the bridge *tag* is wrong (measured 2026-12-08, open)
+## B-4 — the thick bridge bead is right and the bridge *tag* was landing on the wrong layers (tag fixed 2026-12-08, bead still off)
 
-**The half that works.** With `thick_bridges = 1` the bridge coupon deposits like both references: a
-bridge line one nozzle tall instead of one layer. Measured with `scripts/oracle.py
-fixtures/bridge30.stl --markdown --profile <voron_klipper.cfg + "thick_bridges = 1">`:
+**The bead.** One nozzle diameter of material per bridge line instead of one layer height is what both
+references print — their own G-code says `;HEIGHT:0.4` on every bridge line — and it is 1.79x the
+plastic of a layer-height bead, which is most of bridge30's −5.3 %.
 
-| | off | on |
+**The tag was landing one layer late, and the probe shows it.** `bridged` was `solid ∩ sparse_below`,
+and `sparse_below_bits` masked **layer k−1's** cells while being compared against **layer k's** solid
+fill. On bridge30's plate (legs stop at z = 16.0, plate above):
+
+| layer | cells with nothing underneath | cells the tag saw as unsupported |
+| ---: | ---: | ---: |
+| 80, the first plate layer over the 30 mm gap | **30 000** | **4 598** |
+| 81–83, resting on that plate | 0 | 8 000 each |
+
+So the layer that spans air was refused and the three above it were tagged. Fixed: the mask is now
+this layer's cells (`bits(k) ∩ !solid(k−1)`), and the classifier asks two different questions, because
+"resting on not-solid" is two claims:
+
+- **over sparse fill** — the lines below support the layer in principle, which is what an internal
+  bridge is, and every layer of a 15 % interior qualifies. Tagged as before.
+- **over air** — the layer spans a gap, and a gap must be **anchored on two opposite sides**
+  (`anchored_both_sides`). A cantilever's underside is over air too and rests on one side only; the
+  references print that as an overhang, not a bridge.
+
+**Measured after, `profiles/voron_klipper.cfg`, thick bead off:**
+
+| shape | before | after |
 | --- | ---: | ---: |
-| bridge30 total | 2 199.9 (−5.3 %) | **2 326.4 (+0.1 %)** |
-| its deck layer, skin | 894.0 | 1 020.5 (references 946.9 … 1 057.4) |
+| bridge30 | 2 199.9 (−5.3 %) | **2 236.8 (−3.8 %)** |
+| torus | 2 312.9 (+1.2 %) | 2 312.9 (+1.2 %) |
+| overhang coupon | 2 449.5 (−1.6 %) | 2 449.5 (−1.6 %) |
 
-**The half that stops it.** The same switch also thickens layers the references do not treat as
-bridges at all. Counted per layer from all three files' `;TYPE:` comments, same commands:
+The tag now sits on the layer that spans (bridge30's skin 894.0 → 930.9, still −7.1 % of the reference
+mean, which is the missing nozzle-tall bead) and the cantilever is no longer called a bridge.
 
-| shape | layers this engine tags as a bridge | Orca | Prusa | total with the bead on |
-| --- | ---: | ---: | ---: | ---: |
-| bridge30 | 5 | ~5 | ~5 | **+0.1 %** |
-| sphere | 1 | 2 | 2 | +1.4 % (was −0.7 %) |
-| **torus** | **4** | **0** | **0** | **+7.7 %** (was +1.2 %) |
-| **overhang coupon** | **5** | **2** | **2** | **+8.2 %** (was −1.6 %) |
-
-So the coupon's deck and the torus's inner surface are "solid fill resting on something that is not
-solid" here, and *bridges* there. Mean absolute deviation across the four goes from 2.4 % to 4.4 %
-with the bead on, which is why `profiles/voron_klipper.cfg` keeps `thick_bridges = 0`.
-
-**Three discriminators tried, each measured and each rejected.**
-
-1. **A plate rather than a ring on the same layer** (apply the 1.5-bead depth test per connected
-   component instead of per layer): all four shapes' numbers came out **byte-identical**, so the rings
-   that get thickened pass the depth test on their own.
-2. **Anchor score** (the fraction of a bridge line's ends landing on material below, already computed
-   to choose the bridge angle): **1.000 on every shape**, so it carries no information.
-3. **Depth alone** as the threshold (`interior_depth`, printed per tagged layer by
-   `HFW_BRIDGE_PROBE`): torus 0.20-0.28 mm, sphere 0.10-0.20, bridge30 **1.70**, coupon **2.60**. A
-   threshold at 1.0 mm drops the torus and the sphere and keeps bridge30 — and leaves the coupon
-   over-thickened, which is the shape the total cannot afford.
-
-**Where the tag actually lands, measured.** `HFW_BRIDGE_PROBE=1` prints, per layer, the bridged cell
-count, the cells of the layer with nothing underneath, and whether the depth test accepted them.
-bridge30's plate starts at layer 80 (z = 16.0) and the legs stop there:
-
-| layer | cells over air | bridged cells | depth test |
-| ---: | ---: | ---: | --- |
-| 80 (the first plate layer) | **30 000** | 2 102 | **rejected** |
-| 81 | 0 | 5 504 | accepted |
-| 82 | 0 | 5 504 | accepted |
-| 83 | 0 | 5 504 | accepted |
-
-**The layer with air under it is the one that is refused, and the three that rest on the plate below
-it are the ones that are tagged.** That is the defect, and it explains the over-deposit exactly: the
-bead is thickened on three layers of ordinary solid plate and not on the layer that spans anything.
-So the instrument is not broken — the air mask reads 30 000 cells on layer 80 and 0 on 81 — the *tag*
-is one layer late and the depth test is measuring the wrong region. The next step is that test, on
-these four layers, and `crates/infill/src/lib.rs`'s `sparse_below_bits` is where to look: it is the
-mask the classifier calls "resting on sparse fill".
+**Why the bead is still off.** It follows the whole `InternalBridge` class, and that class now holds
+both kinds. With it on: bridge30 **+3.6 %**, torus **+7.7 %**, coupon **+8.2 %** — the thick bead lands
+on the sparse-resting layers the references print at one layer. The remaining step is one kind for the
+air span (which is what the references thicken) and one for the sparse-resting bridge; that is a writer
+change as well as a classifier one, so it is named here rather than half-done.
 
 **Reproduce.**
 
-    HFW_BRIDGE_PROBE=1 target/release/hfw-cli fixtures/torus.stl --profile profiles/voron_klipper.cfg --gcode /tmp/t.gcode
-    python3 scripts/oracle.py fixtures/bridge30.stl fixtures/torus.stl fixtures/overhang.stl --markdown --profile /tmp/thick.cfg
+    python3 scripts/oracle.py fixtures/bridge30.stl fixtures/torus.stl fixtures/overhang.stl --markdown
+    HFW_BRIDGE_PROBE=1 target/release/hfw-cli fixtures/bridge30.stl --profile profiles/voron_klipper.cfg --gcode /tmp/b.gcode
 
 ## B-3 — a 10 mm pillar was filled solid where the references leave sparse (cause found and fixed 2026-12-08)
 

@@ -748,8 +748,15 @@ impl<'a> MaskCache<'a> {
         }
         let (top, bottom) = ip.window();
         let solid = self.solid_bits(below, top, bottom);
+        // **This layer's** cells that the layer below does not print solid under. Masking with
+        // layer k-1 instead - which is what this did until 2026-12-08 - drops every cell that has
+        // *nothing* below it, because a cell with nothing there is absent from `bits(k-1)` rather
+        // than "not solid": measured on bridge30's plate, the first layer over a 30 mm gap reported
+        // 4 598 unsupported cells where the gap is 30 000, and the layer *above* the gap reported
+        // 8 000. The classifier then bridged the three layers resting on the plate and refused the
+        // one over the air (docs/BUGS.md, B-4).
         let mut out: Vec<u64> = self
-            .bits(below)
+            .bits(k)
             .iter()
             .zip(&solid)
             .map(|(own, s)| own & !s)
@@ -757,7 +764,7 @@ impl<'a> MaskCache<'a> {
         // Islands under the area threshold are solid too, and they are solid on
         // every layer they appear on.
         if ip.solid_below_area > 0.0 && ip.density > 0.0 {
-            let inset = inset_region(&self.regions[below], ip.inner_offset(p));
+            let inset = inset_region(&self.regions[k], ip.inner_offset(p));
             if let Some(small) = small_island_bits(&inset, &self.grid, ip.solid_below_area) {
                 for (word, bits) in out.iter_mut().zip(&small) {
                     *word &= !*bits;
@@ -1965,9 +1972,32 @@ pub fn infill_layer(
     // A layer printed solid for its own reasons is not bridging across anything: it
     // is solid from edge to edge, and the reference does not treat it as a bridge
     // either.
+    // A solid line resting on sparse fill has nothing continuous under it: at 15 % the beads
+    // below are 2.7 mm apart, so the reference prints that layer as a bridge. The class is what
+    // carries the bridge speed and fan; the plastic is a separate change.
     let over_sparse = cache.sparse_below_bits(k, ip, p);
     if !all_solid && !forced_solid && over_sparse.iter().any(|w| *w != 0) {
-        let bridged: Vec<u64> = solid.iter().zip(&over_sparse).map(|(s, o)| s & o).collect();
+        // Two kinds of "solid over something that is not solid", and they are not the same claim:
+        // over *sparse fill* the lines below do support the layer in principle, which is what an
+        // internal bridge is, and every layer of a 15 %% interior qualifies; over *air* the layer
+        // spans a gap, and a gap must be anchored on two opposite sides or it is a cantilever's
+        // underside - an overhang, which the references print as plain solid.
+        let air = cache.air_below_bits(k);
+        let over_air: Vec<u64> = solid.iter().zip(&air).map(|(s, a)| s & a).collect();
+        let below = cache.below_bits(k);
+        let spans = anchored_both_sides(&over_air, &below, &grid.grid);
+        let over_sparse_only: Vec<u64> = solid
+            .iter()
+            .zip(&over_sparse)
+            .zip(&air)
+            .map(|((s, o), a)| s & o & !a)
+            .collect();
+        let bridged: Vec<u64> = spans
+            .iter()
+            .zip(&over_sparse_only)
+            .map(|(a, b)| a | b)
+            .collect();
+
         // A bridge needs a gap to cross. A one-bead ring resting on sparse fill has one
         // anchor and no span, and the references print it as plain solid infill; a plate
         // over a void does span, and they bridge it. The depth of the region is what tells
@@ -2079,6 +2109,79 @@ fn interior_depth(mask: &[u64], g: &Grid) -> f64 {
         }
     }
     d.iter().fold(0.0f64, |a, b| a.max(*b)) * g.h
+}
+
+/// The components of `mask` that are anchored on **two opposite sides**.
+///
+/// A bridge is a span: both ends rest on something, and the middle is over air. A cantilever's
+/// underside is over air too, and it rests on one side only - which is the difference the references
+/// draw between a bridge and an overhang. Measured on the three overhang fixtures with the thick
+/// bridge bead on, the "solid over air" test alone picked the whole cantilever underside (44 000
+/// cells, 440 mm² on the coupon) and put those shapes at +7.2 %, +7.7 % and +2.6 % of the reference
+/// mean, against -1.6 %, -1.0 % and -2.1 % before (docs/BUGS.md, B-4).
+///
+/// The test is a box test: material below must be present just outside the component's bounding box
+/// on both sides of one axis. A diagonal span can defeat it, and no fixture has one yet.
+fn anchored_both_sides(mask: &[u64], below: &[u64], g: &Grid) -> Vec<u64> {
+    let (nx, ny) = (g.nx, g.ny);
+    let mut out = vec![0u64; mask.len()];
+    if nx == 0 || ny == 0 {
+        return out;
+    }
+    let set = |ix: i64, iy: i64| {
+        ix >= 0 && iy >= 0 && (ix as usize) < nx && (iy as usize) < ny && cell_set(mask, g, ix, iy)
+    };
+    let under = |ix: i64, iy: i64| {
+        ix >= 0 && iy >= 0 && (ix as usize) < nx && (iy as usize) < ny && cell_set(below, g, ix, iy)
+    };
+    let mut seen = vec![false; nx * ny];
+    let mut stack: Vec<usize> = Vec::new();
+    let mut cells: Vec<usize> = Vec::new();
+    for start in 0..nx * ny {
+        if seen[start] || !set((start % nx) as i64, (start / nx) as i64) {
+            continue;
+        }
+        seen[start] = true;
+        stack.push(start);
+        cells.clear();
+        let (mut x0, mut x1, mut y0, mut y1) = (usize::MAX, 0usize, usize::MAX, 0usize);
+        while let Some(i) = stack.pop() {
+            cells.push(i);
+            let (ix, iy) = (i % nx, i / nx);
+            x0 = x0.min(ix);
+            x1 = x1.max(ix);
+            y0 = y0.min(iy);
+            y1 = y1.max(iy);
+            for (dx, dy) in [(-1i64, 0i64), (1, 0), (0, -1), (0, 1)] {
+                let (jx, jy) = (ix as i64 + dx, iy as i64 + dy);
+                if set(jx, jy) {
+                    let j = jy as usize * nx + jx as usize;
+                    if !seen[j] {
+                        seen[j] = true;
+                        stack.push(j);
+                    }
+                }
+            }
+        }
+        let mut left = false;
+        let mut right = false;
+        let mut low = false;
+        let mut high = false;
+        for y in y0..=y1 {
+            left |= under(x0 as i64 - 1, y as i64);
+            right |= under(x1 as i64 + 1, y as i64);
+        }
+        for x in x0..=x1 {
+            low |= under(x as i64, y0 as i64 - 1);
+            high |= under(x as i64, y1 as i64 + 1);
+        }
+        if (left && right) || (low && high) {
+            for &i in &cells {
+                out[i / 64] |= 1u64 << (i % 64);
+            }
+        }
+    }
+    out
 }
 
 /// True when a line's midpoint falls on a set cell.
@@ -2917,6 +3020,47 @@ mod tests {
         assert_eq!(
             solid_inside, 0,
             "the island's taper put {solid_inside} cells of skin inside a cube that has none"
+        );
+    }
+
+    /// A span is anchored on two sides; a cantilever is anchored on one.
+    ///
+    /// The thick bridge bead is applied where `anchored_both_sides` keeps the region, so this is the
+    /// rule that decides whether a printed bridge spans or sags (docs/BUGS.md, B-4). A plate over a
+    /// gap between two supports is a bridge; the underside of a cantilever, with material under only
+    /// its inboard edge, is an overhang and the references print it at one layer.
+    #[test]
+    fn a_span_is_anchored_both_sides_and_a_cantilever_is_not() {
+        let square = |x: f64, y: f64, w: f64, h: f64| {
+            Region::new(vec![vec![
+                V2::new(x, y),
+                V2::new(x + w, y),
+                V2::new(x + w, y + h),
+                V2::new(x, y + h),
+            ]])
+        };
+        // The unsupported part is the gap between two supports; the supports themselves are below it
+        // and sit just outside its box.
+        let gap = square(4.0, 0.0, 12.0, 6.0);
+        let left = square(0.0, 0.0, 4.0, 6.0);
+        let right = square(16.0, 0.0, 4.0, 6.0);
+        let grid = SkinGrid::new(&[gap.clone(), left.clone(), right.clone()], 0.2);
+        let mask = grid.packed(&gap);
+        let both = grid.packed(&left);
+        let right_bits = grid.packed(&right);
+        let two_sides: Vec<u64> = both.iter().zip(&right_bits).map(|(a, b)| a | b).collect();
+        let one_side = both.clone();
+        assert!(
+            anchored_both_sides(&mask, &two_sides, &grid.grid)
+                .iter()
+                .any(|w| *w != 0),
+            "a plate between two supports is a span"
+        );
+        assert!(
+            !anchored_both_sides(&mask, &one_side, &grid.grid)
+                .iter()
+                .any(|w| *w != 0),
+            "a plate with material under one edge only is a cantilever"
         );
     }
 
