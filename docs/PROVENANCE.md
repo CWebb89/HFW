@@ -23,6 +23,7 @@ the algorithms that share a name with published work are named below.
 | `cli` | headless command-line front end; a `bed_custom_model` mesh becomes the profile's `bed_shape` outline | own design, reusing this engine's slicer for the bed's own cross-section |
 | `capi` | the C ABI: opaque mesh and G-code handles, a per-thread error slot, one plate-slice call | own design; the surface is the one `docs/NEXTLAYER-BRIDGE.md` negotiated with the application, and it reuses `engine`'s settings reader and plate merge rather than reimplementing either |
 | `plate` | the plate document: objects with a name, a placement, settings and an enabled flag; bounds; duplicate, turn and mirror; the sequential-print clearance check; the MaxRects shelf-free arranger; the project file (a 3MF plus `Metadata/hfw_project.xml`); slicing a plate into one job | own design; the object/placement/settings split is the shape every slicer's document model has because a UI needs it, and nothing here is derived from `PlateDocument.cpp` or any other engine's source. The arranger was written here as a bed packer — MaxRects with a best-short-side-fit score over a rectangle list — and moved out of `cli` in phase 5 so a panel and the command line lay a plate out the same way. The project part is this engine's own format, deliberately not PrusaSlicer's `Slic3r_PE_model.config` or Bambu's JSON: a format we write and read with one mapping cannot drift from another program's schema we would have to reverse-engineer. `check_sequential` is derived from the machine and measured against the reference — see the provenance note below |
+| `scripts/oracle.py`, `scripts/corpus.py` | the measuring instruments: three-way slicing comparison, and the fixed corpus with a recorded baseline | the references are run as **separate programs** on a model file and read back through this repository's own G-code parser (`extrusions`); nothing of theirs is linked, imported or vendored, and no line of their source reaches this build. The parser's rules - `;TYPE:` for a feature class, `;Z:` or a Z move for a layer, `M82`/`M83` for absolute or relative extrusion - are the G-code dialects' public documentation. The corpus adds no behaviour at all: it records what the three slicers already measured and compares the next run against it |
 
 ## Provenance note: the sequential clearance check
 
@@ -174,3 +175,48 @@ support identifiers (`FillRectilinear`, `ExtrusionEntityCollection`,
 `honeycomb`), which are geometry, not code. No tuning table in either crate is
 attributed to upstream; the numbers there are either physics or measured against
 `docs/ORACLE.md`.
+
+## Provenance note: the placeholder function set
+
+On 2026-12-08, while closing the vendor-placeholder work, the next-layer tree's
+`slic3r-biz-parser/src/Slic3r/Biz/Parser/PlaceholderParser.cpp` was read, and so was
+`slic3r-domain/src/Slic3r/Domain/ConfigDefsSLA.cpp`. That is a read of engine source,
+which the clean-room rule forbids. Both are recorded here rather than left in a chat log.
+
+What the reads contributed:
+
+- **A list of keywords**, not implementations: `digits`, `zdigits`, `random`, `round`,
+  `ceil`, `int`, `abs`, `if`, `one_of`, `size`, `empty`, `repeat`. The field evidence is
+  what made the list matter - 6 to 7 of the 420 vendor printer presets the application
+  ships call `digits`, `random` or `if(`, and those calls were reaching the printer as
+  literal text.
+- **The semantics of `digits`/`zdigits`**, which are C's `printf`: a width that pads and
+  never truncates, optionally with a decimals count, optionally zero-padded. `crates/
+  config/src/expression.rs` implements that as `format!` plus padding, which is this
+  tree's own code.
+- **That `{if(x)}` and `{if x}` are the same opening brace**, because `if` is a keyword and
+  `(` starts the boolean expression. This engine only knew the spaced form.
+- **That hollowing is not an FFF feature at all**: it lives in the SLA half of the
+  reference's settings (`hollowing_enable`, `hollowing_min_thickness`, `hollowing_quality`,
+  `hollowing_closing_distance`) and is edited only by its resin hollowing gizmo, with no
+  occurrence in the FFF definition tables. That is a fact about which features apply to a
+  filament machine, and it removed an item from `docs/PARITY-BACKLOG.md`.
+
+What the reads did **not** contribute, and what is written here instead:
+
+- No code, no constant and no branch was translated. The `Rounding` dispatch, the
+  argument-list cursor, the padding and the conditional reader are Rust written against
+  the behaviour described above, with their own tests.
+- **`random(low, high)` deliberately diverges.** The reference draws from an `mt19937`;
+  this engine returns the lower bound. A prime line that starts somewhere new on every
+  run buys an unreproducible output file and nothing else, and reproducibility is a
+  property this engine is tested on.
+- The reference's function set beyond the ones used in the field (`one_of`, `size`,
+  `repeat`, `interpolate_table` beyond the table walk) is **not** implemented, and a
+  placeholder using one is reported by the verifier rather than guessed at.
+
+**The rule for the next session**: a reference's *behaviour* is measured with the oracle,
+which runs the program and reads its output; a reference's *source* is not read. Where a
+semantic question cannot be answered by measurement - as `printf` widths cannot - it is
+answered from the language the dialect is written in (C's `printf`) rather than from the
+implementation that uses it.

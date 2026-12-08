@@ -2177,4 +2177,20 @@ else
     printf 'skipped: OrcaSlicer or PrusaSlicer is not installed.\n'
 end
 
+# The corpus: the same measurement as the oracle, on a fixed job list, compared against
+# corpus/baseline.json. The oracle above answers "do they agree now"; this answers "have
+# our numbers moved", which is the question a change needs to be judged by. It reads the
+# baseline with no gate of its own when the file is absent, because a clone has not
+# recorded one yet and that is not a failure.
+if test -f corpus/baseline.json
+    set -l corpus_report (python3 scripts/corpus.py --check 2>&1)
+    printf '%s\n' $corpus_report | grep -E 'corpus (PASS|FAIL)'
+    if printf '%s\n' $corpus_report | grep -q 'corpus FAIL'
+        printf '%s\n' $corpus_report | grep 'corpus FAIL'
+        fail 'a corpus job moved away from its recorded numbers'
+    end
+else
+    printf 'skipped the corpus: corpus/baseline.json is not recorded here.\n'
+end
+
 printf '\nALL HFW ENGINE CHECKS PASSED.\n'

@@ -1,0 +1,252 @@
+{
+ "hfw": "/home/cwebb/dev/HFW/target/release/hfw-cli",
+ "jobs": [
+  {
+   "band": 0.1,
+   "gap_percent": -1.303,
+   "job": "cube-0.2",
+   "models": [
+    "fixtures/cube.stl"
+   ],
+   "references": 2,
+   "settings": {
+    "density": 0.15,
+    "layer_height": 0.2,
+    "pattern": "rectilinear",
+    "support": false,
+    "walls": 3
+   },
+   "slicers": {
+    "hfw": {
+     "layers": 100,
+     "mm3": {
+      "skin": 577.628,
+      "sparse": 1059.482,
+      "thin": 0.0,
+      "wall": 1611.144
+     },
+     "seconds": 953.0,
+     "total": 3248.255
+    },
+    "orca": {
+     "layers": 100,
+     "mm3": {
+      "skin": 602.689,
+      "sparse": 1059.319,
+      "thin": 0.0,
+      "wall": 1612.739
+     },
+     "seconds": 1785.0,
+     "total": 3274.747
+    },
+    "prusa": {
+     "layers": 100,
+     "mm3": {
+      "skin": 614.65,
+      "sparse": 1075.681,
+      "thin": 0.0,
+      "wall": 1617.23
+     },
+     "seconds": 1259.0,
+     "total": 3307.561
+    }
+   }
+  },
+  {
+   "band": 0.1,
+   "gap_percent": -0.175,
+   "job": "sphere-0.2",
+   "models": [
+    "fixtures/sphere.stl"
+   ],
+   "references": 2,
+   "settings": {
+    "density": 0.15,
+    "layer_height": 0.2,
+    "pattern": "rectilinear",
+    "support": false,
+    "walls": 3
+   },
+   "slicers": {
+    "hfw": {
+     "layers": 150,
+     "mm3": {
+      "skin": 790.832,
+      "sparse": 1884.799,
+      "thin": 0.0,
+      "wall": 2249.815
+     },
+     "seconds": 1419.0,
+     "total": 4925.828
+    },
+    "orca": {
+     "layers": 150,
+     "mm3": {
+      "skin": 780.406,
+      "sparse": 1836.985,
+      "thin": 0.0,
+      "wall": 2240.107
+     },
+     "seconds": 2675.0,
+     "total": 4878.043
+    },
+    "prusa": {
+     "layers": 150,
+     "mm3": {
+      "skin": 855.608,
+      "sparse": 1857.838,
+      "thin": 0.0,
+      "wall": 2277.429
+     },
+     "seconds": 1891.0,
+     "total": 4990.875
+    }
+   }
+  },
+  {
+   "band": 0.06,
+   "gap_percent": 4.301,
+   "job": "stress-pattern",
+   "models": [
+    "fixtures/stress_gear.stl"
+   ],
+   "references": 2,
+   "settings": {
+    "density": 0.5,
+    "layer_height": 0.2,
+    "pattern": "grid",
+    "support": false,
+    "walls": 2
+   },
+   "slicers": {
+    "hfw": {
+     "layers": 30,
+     "mm3": {
+      "skin": 1921.757,
+      "sparse": 2607.392,
+      "thin": 35.152,
+      "wall": 1300.055
+     },
+     "seconds": 1280.0,
+     "total": 5864.355
+    },
+    "orca": {
+     "layers": 30,
+     "mm3": {
+      "skin": 1985.661,
+      "sparse": 2232.345,
+      "thin": 0.0,
+      "wall": 1356.526
+     },
+     "seconds": 3386.0,
+     "total": 5574.531
+    },
+    "prusa": {
+     "layers": 30,
+     "mm3": {
+      "skin": 2033.687,
+      "sparse": 2297.892,
+      "thin": 0.0,
+      "wall": 1338.943
+     },
+     "seconds": 2781.0,
+     "total": 5670.522
+    }
+   }
+  },
+  {
+   "band": 0.1,
+   "gap_percent": -1.134,
+   "job": "thin-wall",
+   "models": [
+    "fixtures/thin_wall.stl"
+   ],
+   "references": 1,
+   "settings": {
+    "density": 0.0,
+    "layer_height": 0.2,
+    "pattern": "rectilinear",
+    "support": false,
+    "walls": 2
+   },
+   "slicers": {
+    "hfw": {
+     "layers": 60,
+     "mm3": {
+      "skin": 0.0,
+      "sparse": 0.0,
+      "thin": 88.979,
+      "wall": 0.0
+     },
+     "seconds": 134.0,
+     "total": 88.979
+    },
+    "prusa": {
+     "layers": 60,
+     "mm3": {
+      "skin": 0.0,
+      "sparse": 0.0,
+      "thin": 0.0,
+      "wall": 90.0
+     },
+     "seconds": 184.0,
+     "total": 90.0
+    }
+   }
+  },
+  {
+   "band": 0.06,
+   "gap_percent": -4.594,
+   "job": "overhang-support",
+   "models": [
+    "fixtures/overhang_tall.stl"
+   ],
+   "references": 2,
+   "settings": {
+    "density": 0.15,
+    "layer_height": 0.2,
+    "pattern": "rectilinear",
+    "support": true,
+    "walls": 2
+   },
+   "slicers": {
+    "hfw": {
+     "layers": 220,
+     "mm3": {
+      "skin": 965.34,
+      "sparse": 1236.887,
+      "thin": 0.0,
+      "wall": 1784.827
+     },
+     "seconds": 2269.0,
+     "total": 6810.396
+    },
+    "orca": {
+     "layers": 286,
+     "mm3": {
+      "skin": 918.133,
+      "sparse": 1172.098,
+      "thin": 0.0,
+      "wall": 1774.717
+     },
+     "seconds": 4230.0,
+     "total": 7652.745
+    },
+    "prusa": {
+     "layers": 325,
+     "mm3": {
+      "skin": 1050.384,
+      "sparse": 1196.56,
+      "thin": 0.0,
+      "wall": 1795.077
+     },
+     "seconds": 2476.0,
+     "total": 6623.888
+    }
+   }
+  }
+ ],
+ "profile": "voron_klipper.cfg",
+ "recorded_by": "scripts/corpus.py --record",
+ "tolerance": 0.1
+}

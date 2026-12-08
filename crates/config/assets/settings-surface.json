@@ -76,11 +76,11 @@
   },
   {
    "id": "differential_slice",
-   "title": "A gated corpus against libslic3r",
-   "state": "unbuilt",
-   "panel": "available",
-   "cost": "drive libslic3r through its own API on a fixed corpus and diff the toolpaths, rather than comparing exported G-code on six fixtures",
-   "note": "`scripts/oracle.py` is the fixture-level version of this."
+   "title": "A gated corpus against the references",
+   "state": "built",
+   "panel": "unavailable",
+   "cost": "done: `corpus/jobs.toml` fixes the jobs, `scripts/corpus.py --record` writes `corpus/baseline.json`, and `--check` slices the corpus again and fails when a job moves more than 1 % from its recorded total or its recorded gap",
+   "note": "Five jobs over the fixtures, each sliced by this engine and both references and read by one parser, so a disagreement is about plastic rather than bookkeeping: cube, sphere, a 50 %-grid gear, a thin wall and a supported overhang. The baseline is committed, so a change that helps shows as a smaller gap and a change that hurts fails the check. Its first run found what six fixtures never did: the same gear at 50 % density is -0.7 % on rectilinear infill and +4.3 % on grid, so the crossing area is paid twice here while both references deposit slightly less with grid than without. Left: more models, and per-feature bands once the label policies settle."
   },
   {
    "id": "tool_paint",
