@@ -8,6 +8,70 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 
 
+## B-5 — an internal bridge is one layer height here and one nozzle diameter there, and the bead cannot move until the tag does
+
+**The symptom.** On the cube, one layer carries more than half of the shape's whole deficit: z = 19.20
+reads **77.86 mm³** against the reference mean **106.22**, while all 99 other layers are within 1.6 %
+(`scripts/oracle.py fixtures/cube.stl --layers`). That layer is the first of the five top-skin layers,
+and it is the one layer of the cube that this engine prints as `Internal bridge` instead of solid fill.
+
+**The reference bead, measured off their own G-code** (`--keep` writes both files):
+
+| slicer | filament per millimetre of an internal bridge line | section |
+| --- | ---: | ---: |
+| PrusaSlicer | 0.0534 mm | 0.1284 mm³/mm |
+| OrcaSlicer | 0.0522 mm | 0.1256 mm³/mm |
+| this engine (layer height, flow 1.0) | 0.0333 mm | **0.0800 mm³/mm** |
+
+So both references squash an internal bridge to a nozzle-diameter bead, exactly like an external one.
+This engine prints it one layer height tall, which is 63 % of their section.
+
+**And that is where it stops being a one-line change.** With the internal bridge squashed too
+(`bridge_height` for every bridge, `bridge_flow = 0.785` for every bridge):
+
+| shape | this engine, layer-height internal bridges | squashed internal bridges |
+| --- | ---: | ---: |
+| cube | 3 220.5 (−2.1 %) | **3 268.9 (−0.7 %)** — skin +0.7 % |
+| sphere | 4 875.7 (−1.2 %) | **4 958.0 (+0.5 %)** |
+| torus | 2 281.0 (−0.2 %) | **2 397.5 (+4.9 %)** |
+| overhang coupon | 2 453.5 (−1.4 %) | **2 588.8 (+4.0 %)** |
+| overhang_span | 4 859.9 (+3.3 %) | **5 109.0 (+8.6 %)** |
+| the Benchy | 10 191.1 (−0.4 %) | **10 651.3 (+4.1 %)** |
+
+It fixes the shape whose layer is genuinely a bridge and breaks four shapes that do not have one.
+
+**Why: the tag fires where the references do not.** Counting blocks in the G-code (`--keep`, then
+`grep ';TYPE:'`), on the torus:
+
+| | layers with a bridge block |
+| --- | --- |
+| this engine | **4** (32, 33, 34, 35) |
+| PrusaSlicer | **0** |
+| OrcaSlicer | **0** |
+
+Their layers 32–35 are `Internal solid infill` / `Solid infill`; ours are `Internal bridge` over
+`Sparse infill`. The solid area there is a **shell band about 1 mm deep** riding down the torus's top;
+the cube's layer 95 is a solid area about 7 mm deep. Both are "solid fill resting on sparse fill", so
+the existing rule tags both, and only one of them is a span the references squash.
+
+**What is ruled out.** The mask layer (B-4), the anchor test, and the bead section are each measured and
+none of them is what differs here: with the internal bead squashed the cube's layer closes to within
+5 % of the reference while four other shapes swing the other way. The defect is the **tag**, and the
+bead change is correct but cannot land before it.
+
+**The next question, stated so it can be settled by measurement.** What separates a span from a shell
+band: depth (1 mm against 7 mm), whether the region is contiguous with sparse fill on the same layer, or
+the distance to the perimeter (PrusaSlicer's `infill_anchor_max` is 12 mm and would exclude a 1 mm
+band wholesale). The measurement that settles it is the same one that produced the table above: run
+`--keep` on the torus and the cube and compare the tagged region's depth against the references'
+`;TYPE:` blocks.
+
+**Reproduce.**
+
+    python3 scripts/oracle.py fixtures/cube.stl --layers      # the one short layer
+    python3 scripts/oracle.py fixtures/torus.stl --keep       # the four spurious blocks
+    grep -c ';TYPE:Bridge infill' /tmp/hfw-oracle-*/prusa.gcode
+
 ## B-4 — the bridge tag landed one layer late and the thick bead followed the wrong class (both fixed 2026-12-08)
 
 **Three defects, and the third explains why "turn the thick bead on" never closed bridge30.**
