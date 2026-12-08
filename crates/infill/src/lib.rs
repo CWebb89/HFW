@@ -178,7 +178,11 @@ pub struct InfillParams {
     pub bottom_pattern: SkinPattern,
     /// Force the interior solid every Nth layer; zero leaves it sparse.
     pub solid_every: usize,
-    /// Layers whose whole area is below this print solid, in square millimetres.
+    /// An island whose fillable area is below this prints solid, in square millimetres.
+    ///
+    /// 64.75 is the reference dialect's 70 mm² expressed in this engine's inset: the
+    /// threshold is a *size*, and the two engines measure the area at different
+    /// distances from the boundary (docs/BUGS.md, B-3; DECISION-27).
     pub solid_below_area: f64,
     /// Overlap between infill endpoints and the perimeter shell.
     pub overlap: f64,
@@ -245,7 +249,7 @@ impl InfillParams {
             top_pattern: SkinPattern::Monotonic,
             bottom_pattern: SkinPattern::Monotonic,
             solid_every: 0,
-            solid_below_area: 70.0,
+            solid_below_area: 64.75,
             overlap: 0.1 * w,
             skin_res: w / 4.0,
             step: w / 4.0,
@@ -2933,6 +2937,38 @@ mod tests {
         }
         assert!(top > 0.0, "a cone of slope 1.5 needs skin");
         assert!(top >= bottom, "5 layers of skin reach at least as far as 4");
+    }
+
+    /// The small-island threshold is a *size*, and it is stated in this engine's units.
+    ///
+    /// The dialect's 70 mm2 is measured at the perimeter's edge; this engine's area is
+    /// measured at the fillable region, half a bead plus the overlap further in, so the
+    /// same body leaves less area here and the same number would fill a larger island
+    /// solid. A 10 x 10 pillar in a bore sat exactly between the two and printed solid
+    /// where both references leave it sparse (docs/BUGS.md, B-3; DECISION-27).
+    #[test]
+    fn the_small_island_threshold_is_a_size_stated_in_this_engines_units() {
+        let ip = InfillParams::new(0.4);
+        let p = WallParams::new(0.4, 2);
+        let inset = ip.inner_offset(&p);
+        assert!(
+            (inset - 0.96).abs() < 1e-9,
+            "the fillable inset moved to {inset}, so the conversion below is stale"
+        );
+        // The reference's widest solid island, carried through both insets.
+        let dialect = 70.0_f64;
+        let widest = dialect.sqrt() + 2.0 * 0.80;
+        let ours = (widest - 2.0 * inset).powi(2);
+        assert!(
+            (ours - ip.solid_below_area).abs() < 0.01,
+            "the threshold is {} mm2, but the same size here is {ours:.2} mm2",
+            ip.solid_below_area
+        );
+        // And the fixture's pillar sits just above it, which is the whole point.
+        assert!(
+            (10.0 - 2.0 * inset).powi(2) > ip.solid_below_area,
+            "a 10 x 10 body must stay sparse"
+        );
     }
 
     #[test]

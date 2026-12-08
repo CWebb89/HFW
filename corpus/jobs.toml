@@ -75,16 +75,19 @@ support = true
 # present in this engine against +262.5 for the references, i.e. all three plan the same
 # walls - and without the pillar the same job reads -1.1 % of the reference mean.
 #
-# The band is the *other* difference this fixture measures, and it is not the island:
-# a 10 x 10 x 10 pillar is filled solid here (skin +967.4 mm3) where the references fill
-# it with sparse (+139.3 and +165.0), so the total sits at +10.3 % while the wall class
-# agrees to +0.1 %. That is the vertical-shell rule on a thin vertical feature, open in
-# docs/BUGS.md, and it is banded rather than hidden: the drift check still compares every
-# class, so a resolver that drops the pillar again moves the wall class by 20.9 % and
-# fails even though the total stays inside this band.
+# The second thing it measures is the small-island threshold, and that is now closed
+# (docs/BUGS.md, B-3): a 10 x 10 pillar used to be filled solid - skin +696.3 mm3 where
+# the references keep it sparse (+139.3 and +165.0) - putting the total at +10.3 % while
+# the wall class agreed to +0.1 %. The cause was not the vertical shell but
+# solid_infill_below_area, which this engine compares against the fillable area and the
+# dialect against the area at the perimeter's edge: 70 mm2 there is a body 9.97 mm across,
+# and this fixture's 10.00 mm pillar sat on the step. The threshold is now 64.75 mm2, the
+# same size in this engine's units (DECISION-27), and the job is at -0.7 % with no band.
+#
+# No band means the drift check compares every class at 1 %, so a resolver that drops the
+# pillar again moves the wall class by 20.9 % and fails, which is what the fixture is for.
 [[job]]
 name = "island-in-hole"
-band = 0.12
 models = ["fixtures/island_in_hole.stl"]
 layer_height = 0.2
 density = 0.15

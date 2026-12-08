@@ -608,6 +608,16 @@ pub struct PrinterConfig {
     /// A small island in the middle of a part gets one or two sparse lines and
     /// nothing to land on. The dialect's default of 70 fills anything a thumb
     /// could cover.
+    ///
+    /// **The number is a size, and the two engines measure it differently.** This one
+    /// compares the *fillable* area, which its inset puts half a bead plus the overlap
+    /// inside the perimeter's ink: 0.96 mm from the boundary at 0.4 mm beads and two
+    /// walls. The dialect compares the area at the perimeter's edge, 0.80 mm in. So its
+    /// 70 mm² is a body 9.97 mm across (sqrt(70) + 1.60) and the same body here leaves
+    /// (9.97 - 1.92)^2 = **64.75 mm²** of fill, which is why the default is not 70: at
+    /// 70 a 10 x 10 pillar standing in a bore printed solid where both references
+    /// leave it sparse, and the fixture that found it was
+    /// `fixtures/island_in_hole.stl` (docs/BUGS.md, B-3; DECISION-27).
     pub solid_infill_below_area: f64,
     /// Hard ceiling on the volumetric flow of this filament, in mm³/s; 0 off.
     ///
@@ -1260,7 +1270,7 @@ impl Default for PrinterConfig {
             top_fill_pattern: "monotonic".to_owned(),
             bottom_fill_pattern: "monotonic".to_owned(),
             solid_infill_every_layers: 0,
-            solid_infill_below_area: 70.0,
+            solid_infill_below_area: 64.75,
             filament_max_volumetric_speed: 0.0,
             filament_infill_max_speed: 0.0,
             filament_infill_max_crossing_speed: 0.0,

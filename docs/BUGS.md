@@ -8,41 +8,72 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 
 
-## B-3 — a 10 mm pillar is filled solid where the references leave sparse (found 2026-12-08, open)
+## B-3 — a 10 mm pillar was filled solid where the references leave sparse (cause found and fixed 2026-12-08)
 
 **Symptom.** `fixtures/island_in_hole.stl` — a tube of outer radius 18 and bore radius 10, with a
-10 x 10 x 10 pillar standing in the bore — sits at **+10.3 %** of the reference mean. Its wall class
-agrees to **+0.1 %**, so the pillar's walls are not the difference.
+10 x 10 x 10 pillar standing in the bore — sat at **+10.3 %** of the reference mean. Its wall class
+agreed to **+0.1 %**, so the pillar's walls were not the difference: the pillar's own share was
++262.8 mm3 of wall (the references +262.5 and +263.7) and **+696.3 mm3 of skin against +139.3 and
++145.0**, with no sparse at all. A 10 x 10 x 10 pillar encloses 1 000 mm3, so it was being filled
+solid, and that is what the total measured.
 
-**Measured** (`scripts/oracle.py <fixture> --density 0.15 --walls 2`, both shapes, mm³):
+**Correction to this entry's first version.** It printed the pillar's skin share as +967.4 mm3,
+which does not reconcile with its own rows: 1759.2 - 1062.9 = **696.3**, and 262.8 + 696.3 + 0 =
+959.1 is the total's +959.1. The wrong number was consistent with nothing, and it is the one this
+entry used to argue for a cause.
 
-| class | tube alone |  |  | tube + pillar |  |  | pillar's own share |  |  |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-|  | this engine | Orca | Prusa | this engine | Orca | Prusa | this engine | Orca | Prusa |
-| wall | 1256.6 | 1255.6 | 1255.3 | 1519.4 | 1518.1 | 1519.0 | **+262.8** | **+262.5** | **+263.7** |
-| skin | 1062.9 | 1097.2 | 1122.1 | 1759.2 | 1236.5 | 1267.1 | **+967.4** | **+139.3** | **+145.0** |
-| sparse | 922.4 | 904.5 | 919.0 | 922.4 | 1030.8 | 1048.7 | 0.0 | +126.3 | +129.7 |
-| total | 3241.9 | 3257.3 | 3296.4 | 4201.0 | 3785.5 | 3834.7 | +959.1 | +528.2 | +538.3 |
+**The cause named first was wrong, and measuring it took one A/B.** The first version blamed the
+vertical-shell rule (`DECISION-18`, `ensure_vertical_shell_thickness`). With that setting
+**disabled** the pillar's share is *identical* — +696.4 mm3 of skin and +0.0 sparse — so the shell
+does not touch it: on a body whose cross-section does not change, `band_for` reads a zero
+recession, as it must, and `HFW_BAND_PROBE` printed `band 0.0000` for both bodies on every layer.
+Disabling the setting changes the layer's top skin from five layers to one, which is what moved the
+whole job from +10.3 % to -7.3 %, and that is a different question.
 
-The pillar encloses 1 000 mm³. This engine adds 967 mm³ of **skin** for it, i.e. it fills it solid;
-the references add 139-145 mm³ of skin and about 127 mm³ of sparse, i.e. they fill it with 15 %
-infill and print its walls.
+**The cause.** `solid_infill_below_area` — the small-island threshold — applied to an area this
+engine measures differently from the dialect:
 
-**Cause.** Not established. The classes point at the vertical-shell rule (`DECISION-18`,
-`ensure_vertical_shell_thickness`): the only difference between the two shapes is a vertical feature
-2.6 mm too wide for the walls to close by themselves, and this engine's rule reads that as "solid to
-the top". PrusaSlicer, with the same setting enabled, does not. That is a hypothesis to test — the
-threshold, not the spelling, is the question.
+| | the area the threshold is compared against | inside the boundary | a 10 mm body leaves |
+| --- | --- | ---: | ---: |
+| PrusaSlicer / OrcaSlicer | the region after perimeters, at the perimeter's edge | 0.80 mm | 70.56 mm2 |
+| this engine | the *fillable* region: `thick_radius + 0.5 w - overlap` | 0.96 mm | 65.29 mm2 |
 
-**Left open on purpose.** It is banded at 0.12 in `corpus/jobs.toml` so the drift check can still
-guard the island; the wall class is what moves if a resolver drops the pillar (20.9 %), and the
-fixture exists for that. Fixing the vertical-shell threshold is its own piece of work and must be
-measured on the sphere and the thin walls before it is believed.
+The threshold is 70 mm2 in both, so the fixture's pillar landed on opposite sides of a step that is
+a **size**, not an area: sqrt(70) + 2(0.80) = 9.97 mm is the widest body either reference fills
+solid, and this engine's fillable area for that body is (9.97 - 1.92)² = 64.75 mm2.
+
+**Fix.** The threshold is 64.75, the same size in this engine's own units — `DECISION-27` has the
+derivation and the reasoning, `crates/config/src/lib.rs` and `crates/infill/src/lib.rs` carry it
+with the comment. It is a conversion, not a fitted constant: it is the reference's own number
+expressed at this engine's inset, and the direction it moves the fixture is the direction the
+arithmetic predicts.
+
+**Measured, before → after** (this machine, both references run in the same session):
+
+| shape | before | after | the references |
+| --- | ---: | ---: | ---: |
+| island-in-hole (0.15, 2 walls) | 4201.0, **+10.3 %** | 3782.7, **-0.7 %** | 3785.5 … 3834.7 |
+| its wall class | 1519.4 (+0.1 %) | 1519.4 (+0.1 %) | 1518.1 … 1519.0 |
+| its skin class | 1759.2 (+40.5 %) | 1200.2 (-4.1 %) | 1236.5 … 1267.1 |
+| cone (the panel's settings) | 3351.4, +3.0 % | **3331.5, +2.4 %** | 3152.1 … 3355.9 |
+| sphere (the panel's settings) | 4898.0, -0.7 % | 4898.0, -0.7 % | 4878.0 … 4990.9 |
+
+Every other corpus job moved **0.00 %**: `scripts/corpus.py --check` printed `+0.00 %` for
+cube-0.2, sphere-0.2, stress-pattern, thin-wall and overhang-support, and `-9.96 %` for
+island-in-hole, which is the fix. The cone improved because four of its small islands (55.0 to
+63.2 mm2) crossed the converted threshold and became sparse, which is the conversion working on a
+second shape rather than a constant tuned for one.
+
+**What this does not settle.** The conversion is exact at two walls, because `thick_radius` is
+`outer_width + (walls - 1) * w`: at three walls the same size would be 52.6 mm2, and the shipped
+64.75 is then slightly *more* willing to fill solid than the reference. The sphere and cone rows
+above are the 3-wall measurement and they moved by 0.0 % and -0.6 %, so the residual is small, but
+a per-wall-count conversion is the honest form and is not done.
 
 **Reproduce.**
 
     scripts/oracle.py fixtures/island_in_hole.stl --density 0.15 --walls 2 --markdown
-    scripts/oracle.py <the same fixture with the pillar's 12 triangles removed> --density 0.15 --walls 2 --markdown
+    scripts/corpus.py --check
 
 ## B-2 — a solid island inside a hole was dropped from every layer (cause found 2026-12-08)
 

@@ -1159,3 +1159,43 @@ change of contract.
 resolver that returned the right rings in the wrong order would still come out right; that is a
 safety net, not a second opinion, and the tests above assert area and occupancy so that neither
 mechanism can hide the other's failure.
+
+## DECISION-27: the small-island threshold is a size, and this engine states it in its own units
+
+`solid_infill_below_area` decides whether an island prints solid instead of sparse. The dialects
+that publish it compare the **region after perimeters** — the area bounded at the perimeter's ink,
+0.80 mm inside the boundary at 0.4 mm beads and two walls. This engine compares the **fillable**
+region, inset by `thick_radius + 0.5 * width - overlap`, which is 0.96 mm. The number is therefore a
+*size*, and the same number means a different size in the two geometries:
+
+| | inset | the widest body 70 mm2 fills solid |
+| --- | ---: | ---: |
+| the dialect | 0.80 mm | 9.97 mm (sqrt(70) + 1.60) |
+| this engine, at 70 | 0.96 mm | 10.29 mm (sqrt(70) + 1.92) |
+
+A 10 x 10 body sits between the two, which is why `fixtures/island_in_hole.stl`'s pillar printed
+solid here and sparse in both references (`docs/BUGS.md`, B-3). The engine's default is now
+**64.75 mm2**, which is the dialect's 70 at this engine's inset: (9.97 - 1.92)² = 64.75.
+
+**Why the reference's number is not kept.** Keeping 70 in our geometry is not "matching the
+reference", it is matching its number while changing its meaning — the same mistake as reading a
+speed in the wrong units. The threshold's purpose is "an island this small has nothing to anchor
+to"; the size that expresses it is the comparable quantity, and it is the one both engines can agree
+on.
+
+**Measured, and not a fit to one shape.** The change moves the island from +10.3 % to -0.7 % of the
+reference mean, improves the cone from +3.0 % to +2.4 % (four of its islands, 55.0 to 63.2 mm2,
+cross the converted threshold), and leaves the sphere at 4898.0 mm3 exactly; every other corpus job
+reads `+0.00 %` drift. A constant chosen to make one row pass would have had no reason to do the
+second and third of those.
+
+**The residual, stated so it is not re-litigated.** The conversion is exact at two walls, because
+`thick_radius` is `outer_width + (walls - 1) * w`: at three walls the equivalent number is 52.6 mm2,
+so the shipped 64.75 fills slightly more readily there than the reference. A per-wall-count
+conversion is the honest form and is not implemented; the panel's 3-wall rows (sphere 0.0 %, cone
+-0.6 %, and the other six unchanged) bound what it costs today.
+
+**What a corpus band had been hiding.** `corpus/jobs.toml` carried `band = 0.12` on the
+island-in-hole job to keep its +10.3 % from failing the check. The band is gone: the job is at
+-0.7 % and every class is compared at 1 % again, so a resolver that drops the pillar still fails on
+the wall class (20.9 %).
