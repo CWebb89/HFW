@@ -300,10 +300,29 @@ fn consumed(pieces: &[Piece], text: &[char]) -> Option<usize> {
 /// function of the layer height, both of which the writer knows and this does not.
 pub(crate) fn deferred(token: &str) -> bool {
     let token = token.trim();
-    token.starts_with("if ")
+    if_condition(token).is_some()
         || token == "else"
         || token == "endif"
         || token.starts_with("interpolate_table(")
+}
+
+/// The condition of an `{if}` block, in either spelling the dialect accepts.
+///
+/// The reference parser reads `if` as a keyword and then a boolean expression, so
+/// `{if x > 1}` and `{if(x > 1)}` are the same opening brace. This engine only knew the
+/// spaced form, which left the parenthesised one - what a vendor profile writes - as
+/// literal text in the file.
+fn if_condition(token: &str) -> Option<&str> {
+    let token = token.trim();
+    let rest = token.strip_prefix("if")?;
+    if rest.starts_with(|c: char| c.is_alphanumeric() || c == '_') {
+        return None;
+    }
+    let condition = rest.trim();
+    if condition.is_empty() {
+        return None;
+    }
+    Some(condition)
 }
 
 /// Whether the writer fills this placeholder, so intake should not call it unknown.
@@ -383,7 +402,7 @@ fn expand_conditions(text: &str, lookup: Lookup<'_>) -> (String, Vec<String>) {
         if live {
             out.push_str(&rest[..at]);
         }
-        if let Some(condition) = token.trim().strip_prefix("if ") {
+        if let Some(condition) = if_condition(token) {
             // A condition this cannot judge reads a per-layer value such as
             // `layer_z`, which the writer knows and this does not. The block goes
             // through whole, markers and all, so the writer decides it one layer at
@@ -440,6 +459,15 @@ pub(crate) fn evaluate(expr: &str, lookup: Lookup<'_>) -> Option<String> {
         return None;
     }
     Some(value.print())
+}
+
+/// How `round`, `ceil`, `int` and `abs` treat their one argument.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Rounding {
+    Round,
+    Ceil,
+    Truncate,
+    Abs,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -719,8 +747,105 @@ impl Cursor {
             "min" => self.aggregate(lookup, true),
             "is_nil" => self.is_nil(lookup),
             "max" => self.aggregate(lookup, false),
+            // The rest of the reference parser's function set: the numeric rounders and
+            // the two formatters a vendor block uses to lay out a comment or a bed probe.
+            "round" => self.round(lookup, Rounding::Round),
+            "ceil" => self.round(lookup, Rounding::Ceil),
+            "int" => self.round(lookup, Rounding::Truncate),
+            "abs" => self.round(lookup, Rounding::Abs),
+            "digits" => self.digits(lookup, false),
+            "zdigits" => self.digits(lookup, true),
+            "random" => self.random(lookup),
             _ => None,
         }
+    }
+
+    /// The arguments of a call, one expression each.
+    ///
+    /// The cursor is left on the closing parenthesis, so a caller that wants a
+    /// different number of arguments says so by counting rather than by re-parsing.
+    fn arguments(&mut self, lookup: Lookup<'_>) -> Option<Vec<Value>> {
+        if !matches!(self.peek(), Some(Token::Open)) {
+            return None;
+        }
+        self.at += 1;
+        let mut values = Vec::new();
+        if matches!(self.peek(), Some(Token::Close)) {
+            self.at += 1;
+            return Some(values);
+        }
+        loop {
+            values.push(self.ternary(lookup)?);
+            if self.eat(",") {
+                continue;
+            }
+            if matches!(self.peek(), Some(Token::Close)) {
+                self.at += 1;
+                return Some(values);
+            }
+            return None;
+        }
+    }
+
+    /// `round(x)`, `ceil(x)`, `int(x)` and `abs(x)`, which the dialect writes with one
+    /// argument and reads as a number.
+    fn round(&mut self, lookup: Lookup<'_>, how: Rounding) -> Option<Value> {
+        let values = self.arguments(lookup)?;
+        if values.len() != 1 {
+            return None;
+        }
+        let number = values[0].number()?;
+        let rounded = match how {
+            Rounding::Round => number.round(),
+            Rounding::Ceil => number.ceil(),
+            Rounding::Truncate => number.trunc(),
+            Rounding::Abs => number.abs(),
+        };
+        Some(Value::Number(rounded))
+    }
+
+    /// `digits(value, width[, decimals])` and its zero-padded spelling `zdigits`.
+    ///
+    /// The reference writes the value the way C's `printf` does, width included:
+    /// `digits(v, 3)` is `%3d`, `zdigits(v, 3)` is `%03d`, and a third argument makes it
+    /// `%w.dlf`. A width pads and never truncates, so a number wider than the field keeps
+    /// all its digits.
+    fn digits(&mut self, lookup: Lookup<'_>, leading_zeros: bool) -> Option<Value> {
+        let values = self.arguments(lookup)?;
+        if values.len() < 2 || values.len() > 3 {
+            return None;
+        }
+        let value = values[0].number()?;
+        let width = values[1].number()?.trunc().clamp(0.0, 64.0) as usize;
+        let text = match values.get(2) {
+            Some(decimals) => {
+                let decimals = decimals.number()?.trunc().clamp(0.0, 64.0) as usize;
+                format!("{value:.decimals$}")
+            }
+            None => format!("{}", value.round() as i64),
+        };
+        let pad = width.saturating_sub(text.len());
+        let filler = if leading_zeros { '0' } else { ' ' };
+        let padded: String = std::iter::repeat_n(filler, pad).collect::<String>() + &text;
+        Some(Value::Text(padded))
+    }
+
+    /// `random(a, b)`: a value between the two, decided here rather than by a die.
+    ///
+    /// The reference draws from a generator. This engine writes the lower bound instead,
+    /// so the same profile and the same model produce the same G-code twice - a prime
+    /// line that starts somewhere different every run is not worth an unrepeatable
+    /// output file, and the reference's own randomness has no other effect.
+    fn random(&mut self, lookup: Lookup<'_>) -> Option<Value> {
+        let values = self.arguments(lookup)?;
+        if values.len() != 2 {
+            return None;
+        }
+        let low = values[0].number()?;
+        // The lower bound, with the type it was written in: `random(2, 8)` is an integer,
+        // `random(1.5, 2.5)` a real.
+        let _ = low;
+        Some(values[0].clone())
     }
 
     /// `is_nil(x)`: 1 when `x` names a setting the profile leaves unset, 0 when it
@@ -898,6 +1023,40 @@ mod tests {
         assert!(unknown.is_empty(), "{unknown:?}");
     }
 
+    #[test]
+    fn the_reference_parsers_functions_are_evaluated() {
+        // Each of these is a keyword in libslic3r's own placeholder grammar, and a vendor
+        // start G-code uses them to lay out a comment and to pick a flow percentage.
+        assert_eq!(rendered("{min(3, 7)}").0, "3");
+        assert_eq!(rendered("{max(3, 7)}").0, "7");
+        assert_eq!(rendered("{round(2.5)}").0, "3");
+        assert_eq!(rendered("{ceil(2.1)}").0, "3");
+        assert_eq!(rendered("{int(2.9)}").0, "2");
+        assert_eq!(rendered("{abs(0 - 4)}").0, "4");
+        // `digits` writes what C's printf writes, width and all: a field pads and never
+        // truncates, and `zdigits` pads with zeros.
+        assert_eq!(rendered("{digits(7, 3)}").0, "  7");
+        assert_eq!(rendered("{zdigits(7, 3)}").0, "007");
+        assert_eq!(rendered("{digits(1234, 2)}").0, "1234");
+        assert_eq!(rendered("{digits(1.5, 0, 2)}").0, "1.50");
+        assert_eq!(rendered("{zdigits(1.5, 5, 2)}").0, "01.50");
+        // `random` is decided here, so a profile produces the same file twice.
+        assert_eq!(rendered("{random(2, 8)}").0, "2");
+        assert_eq!(rendered("{random(2, 8)}").0, rendered("{random(2, 8)}").0);
+    }
+
+    #[test]
+    fn a_parenthesised_condition_opens_a_block() {
+        // `{if(x)}…{endif}` is the spelling the reference parser accepts alongside
+        // `{if x}`: `if` is a keyword and `(` starts the boolean expression.
+        let (text, _) = rendered("{if(nozzle_diameter[0] == 0.4)}wide{else}narrow{endif}");
+        assert_eq!(text, "wide");
+        let (text, _) = rendered("{if(1 > 2)}yes{else}no{endif}");
+        assert_eq!(text, "no");
+        // A name that merely starts with `if` is a setting, not a conditional.
+        let (text, _) = rendered("{ifdef_note}");
+        assert_eq!(text, "{ifdef_note}");
+    }
     #[test]
     fn a_conditional_block_emits_only_the_branch_taken() {
         let (text, _) = rendered("{if nozzle_diameter[0] == 0.4}M900 K0.05{else}M900 K0.08{endif}");
