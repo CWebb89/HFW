@@ -24,6 +24,18 @@ use hfw_kernel::V2;
 /// One bead of centre-to-centre distance from the wall's own line puts the route
 /// clear of the bead's edge with room for the machine to land on it, so a route
 /// that grazes a wall at exactly one bead is the tightest useful one.
+///
+/// What this route can and cannot do, measured on the torus the gate uses:
+/// `scripts/test-hfw.fish` holds the crossing count down, and against 127 unrouted
+/// crossings it cuts to 109 at the shipped `avoid_crossing_perimeters_max_detour` of
+/// 3 mm, 108 at 6 mm, and 108 at no limit - and raising the two graph caps below to
+/// 64 and 600 made it worse (110) while costing 1.5x the planning time per layer.
+///
+/// So neither the detour budget nor the graph size is what stops this. The remaining
+/// crossings are the ones the module's own note describes: a move into an enclosed
+/// interior crosses the wall that encloses it whichever entry point is chosen. Cutting
+/// those is travel *ordering* - not putting a move that has to cross between two that
+/// do not - and it is not done here.
 const CLEARANCE_IN_BEADS: f64 = 0.6;
 
 /// Most vertices one loop may contribute to the graph.
