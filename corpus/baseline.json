@@ -105,7 +105,7 @@
   },
   {
    "band": 0.1,
-   "gap_percent": -1.496,
+   "gap_percent": -0.66,
    "job": "stress-pattern",
    "models": [
     "fixtures/stress_gear.stl"
@@ -123,12 +123,12 @@
      "layers": 30,
      "mm3": {
       "skin": 1921.757,
-      "sparse": 2281.465,
+      "sparse": 2328.464,
       "thin": 35.152,
       "wall": 1300.055
      },
      "seconds": 1280.0,
-     "total": 5538.428
+     "total": 5585.427
     },
     "orca": {
      "layers": 30,
