@@ -8,6 +8,42 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 
 
+## B-3 — a 10 mm pillar is filled solid where the references leave sparse (found 2026-12-08, open)
+
+**Symptom.** `fixtures/island_in_hole.stl` — a tube of outer radius 18 and bore radius 10, with a
+10 x 10 x 10 pillar standing in the bore — sits at **+10.3 %** of the reference mean. Its wall class
+agrees to **+0.1 %**, so the pillar's walls are not the difference.
+
+**Measured** (`scripts/oracle.py <fixture> --density 0.15 --walls 2`, both shapes, mm³):
+
+| class | tube alone |  |  | tube + pillar |  |  | pillar's own share |  |  |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+|  | this engine | Orca | Prusa | this engine | Orca | Prusa | this engine | Orca | Prusa |
+| wall | 1256.6 | 1255.6 | 1255.3 | 1519.4 | 1518.1 | 1519.0 | **+262.8** | **+262.5** | **+263.7** |
+| skin | 1062.9 | 1097.2 | 1122.1 | 1759.2 | 1236.5 | 1267.1 | **+967.4** | **+139.3** | **+145.0** |
+| sparse | 922.4 | 904.5 | 919.0 | 922.4 | 1030.8 | 1048.7 | 0.0 | +126.3 | +129.7 |
+| total | 3241.9 | 3257.3 | 3296.4 | 4201.0 | 3785.5 | 3834.7 | +959.1 | +528.2 | +538.3 |
+
+The pillar encloses 1 000 mm³. This engine adds 967 mm³ of **skin** for it, i.e. it fills it solid;
+the references add 139-145 mm³ of skin and about 127 mm³ of sparse, i.e. they fill it with 15 %
+infill and print its walls.
+
+**Cause.** Not established. The classes point at the vertical-shell rule (`DECISION-18`,
+`ensure_vertical_shell_thickness`): the only difference between the two shapes is a vertical feature
+2.6 mm too wide for the walls to close by themselves, and this engine's rule reads that as "solid to
+the top". PrusaSlicer, with the same setting enabled, does not. That is a hypothesis to test — the
+threshold, not the spelling, is the question.
+
+**Left open on purpose.** It is banded at 0.12 in `corpus/jobs.toml` so the drift check can still
+guard the island; the wall class is what moves if a resolver drops the pillar (20.9 %), and the
+fixture exists for that. Fixing the vertical-shell threshold is its own piece of work and must be
+measured on the sphere and the thin walls before it is believed.
+
+**Reproduce.**
+
+    scripts/oracle.py fixtures/island_in_hole.stl --density 0.15 --walls 2 --markdown
+    scripts/oracle.py <the same fixture with the pillar's 12 triangles removed> --density 0.15 --walls 2 --markdown
+
 ## B-2 — a solid island inside a hole was dropped from every layer (cause found 2026-12-08)
 
 **Symptom.** From the window, on `~/downloads/3DBenchy.stl`: the stern hatch's rim reads as

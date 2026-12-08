@@ -63,3 +63,30 @@ density = 0.15
 walls = 2
 pattern = "rectilinear"
 support = true
+# A solid island inside a hole, so that a layer resolver cannot drop one again.
+#
+# The tube's bore is a hole and the 10 x 10 pillar standing in it is a solid island
+# inside that hole. `region_from_contours` used to resolve a layer by unioning every
+# counter-clockwise contour and subtracting every clockwise one, which cannot express
+# that nesting: the union swallowed the pillar (it lies inside the tube's outline) and
+# the bore then removed it, so the plan had two rings where the layer has three. The
+# 3DBenchy's stern hatch rim is the same shape and lost 2 mm of wall to it (HFW
+# docs/BUGS.md, B-2). Measured: the wall class moves by +262.8 mm3 when the pillar is
+# present in this engine against +262.5 for the references, i.e. all three plan the same
+# walls - and without the pillar the same job reads -1.1 % of the reference mean.
+#
+# The band is the *other* difference this fixture measures, and it is not the island:
+# a 10 x 10 x 10 pillar is filled solid here (skin +967.4 mm3) where the references fill
+# it with sparse (+139.3 and +165.0), so the total sits at +10.3 % while the wall class
+# agrees to +0.1 %. That is the vertical-shell rule on a thin vertical feature, open in
+# docs/BUGS.md, and it is banded rather than hidden: the drift check still compares every
+# class, so a resolver that drops the pillar again moves the wall class by 20.9 % and
+# fails even though the total stays inside this band.
+[[job]]
+name = "island-in-hole"
+band = 0.12
+models = ["fixtures/island_in_hole.stl"]
+layer_height = 0.2
+density = 0.15
+walls = 2
+pattern = "rectilinear"
