@@ -19,7 +19,15 @@ choice), each hole is bridged into its boundary along the shortest segment that 
 nothing, and the caps are ear-clipped while every contour gets its own wall. The result
 is a closed mesh with no inconsistently oriented edges — a test asserts exactly that.
 
-`hfw-cli --text` slices it:
+`hfw-cli --emboss` engraves it into a model's top surface:
+
+```fish
+hfw-cli model.stl --emboss HELLO --emboss-font /usr/share/fonts/TTF/FiraCode-Regular.ttf \
+    --emboss-size 10 --emboss-depth 0.6 --layer-height 0.2 \
+    --profile profiles/voron_klipper.cfg --gcode embossed.gcode
+```
+
+and `hfw-cli --text` slices it as its own object:
 
 ```fish
 hfw-cli --text HFW --text-font /usr/share/fonts/TTF/FiraCode-Regular.ttf \
@@ -47,14 +55,18 @@ comparison when `HFW_PY` is set.
 
 This row of `docs/PARITY-BACKLOG.md` is not finished. What is left:
 
-1. **Kerning and shaping.** Advances are plain `hmtx` widths, so `AV` is spaced like
-   `A` `V`. GPOS/GSUB kerning and complex-script shaping are not read.
-2. **Placing text on an object's surface.** The prism is built at the origin with its
-   baseline on `y = 0`; the application rotates and places it, and the arranger moves it
-   with the object. There is no call that snaps a string onto a sloped or cylindrical
-   face, and none that finds a face's centroid for you.
+1. **Shaping.** Advances come from `hmtx` plus pair kerning: the `kern` feature in GPOS
+   wins over the legacy `kern` table, which is what `crates/font/src/kern.rs` reads, so
+   `AV` is set tighter than `A` `V`. What is not read is the rest of GSUB - ligatures,
+   contextual forms, and every complex script that needs reordering.
+2. **A face that leans.** `hfw_text::top_surface_under` answers where a model's surface
+   is and which way it faces, and `--emboss` uses it: a string is engraved into the top
+   of a model as a negative volume. A face leaning more than 5 degrees is refused with
+   its angle named, because the prism is built on the XY plane and would float at one
+   end; leaning the prism with the face is the missing piece.
 3. **Fonts without `glyf`.** CFF-flavoured OpenType is refused by name; the outlines need
-   a different curve algebra to read.
+   a different curve algebra to read. On this machine that is 3 of 205 installed fonts,
+   all icon fonts, which is why it is last.
 
 ## What the application gets
 

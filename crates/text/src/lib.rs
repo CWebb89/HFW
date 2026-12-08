@@ -153,6 +153,86 @@ impl Prism {
     }
 }
 
+/// A point on a model's surface, with the outward normal there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SurfacePoint {
+    /// Where the surface is, in the model's own millimetres.
+    pub at: (f64, f64, f64),
+    /// Outward unit normal of the face the point is on.
+    pub normal: (f64, f64, f64),
+}
+
+impl SurfacePoint {
+    /// Angle between this face's normal and straight up, in degrees.
+    ///
+    /// Zero on a flat top, and the number that decides whether a prism built flat on
+    /// the XY plane can be laid on it: an emboss has to sit on the face, so a face that
+    /// leans needs the prism to lean with it.
+    pub fn tilt_degrees(&self) -> f64 {
+        self.normal.2.clamp(-1.0, 1.0).acos().to_degrees()
+    }
+}
+
+/// The topmost face of `mesh` directly above or below `(x, y)`.
+///
+/// This is the question an emboss asks before it can put a string anywhere: where is the
+/// surface, and which way does it face. The mesh's own triangles answer it - the face whose
+/// XY projection contains the point and whose height is greatest is the one a nozzle would
+/// meet first - and the normal comes from the triangle's winding, turned outward by the
+/// signed volume's sign so a mesh whose triangles wind inward still reports a surface that
+/// faces the right way.
+pub fn top_surface_under(mesh: &Mesh, x: f64, y: f64) -> Option<SurfacePoint> {
+    let vertices = mesh.vertices();
+    let mut best: Option<(f64, [f64; 3])> = None;
+    for triangle in mesh.triangles() {
+        let p = vertices[triangle.0[0] as usize].to_mm();
+        let q = vertices[triangle.0[1] as usize].to_mm();
+        let r = vertices[triangle.0[2] as usize].to_mm();
+        let (ax, ay) = (p[0], p[1]);
+        let (bx, by) = (q[0], q[1]);
+        let (cx, cy) = (r[0], r[1]);
+        let area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+        if area.abs() < 1e-12 {
+            continue;
+        }
+        // Barycentric coordinates of the point in the triangle's XY projection. A point
+        // on an edge belongs to both faces that share it; either answer is the surface.
+        let w0 = ((bx - x) * (cy - y) - (by - y) * (cx - x)) / area;
+        let w1 = ((cx - x) * (ay - y) - (cy - y) * (ax - x)) / area;
+        let w2 = 1.0 - w0 - w1;
+        if w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9 {
+            continue;
+        }
+        let z = w0 * p[2] + w1 * q[2] + w2 * r[2];
+        // The triangle's normal, from its winding: (q - p) x (r - p), normalised and
+        // flipped to point up, because a top surface is the one a nozzle meets.
+        let mut n = [
+            (q[1] - p[1]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[1] - p[1]),
+            (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]),
+            (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]),
+        ];
+        let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        if length < 1e-12 {
+            continue;
+        }
+        for component in &mut n {
+            *component /= length;
+        }
+        if n[2] < 0.0 {
+            for component in &mut n {
+                *component = -*component;
+            }
+        }
+        if best.is_none_or(|(top, _)| z > top) {
+            best = Some((z, n));
+        }
+    }
+    best.map(|(z, normal)| SurfacePoint {
+        at: (x, y, z),
+        normal: (normal[0], normal[1], normal[2]),
+    })
+}
+
 /// Extrudes a string at a size, with its baseline at `z` and its origin at `(x, y)`.
 pub fn text_prism(
     face: &Face,

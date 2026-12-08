@@ -267,9 +267,20 @@ struct Options {
     intake_json: Option<PathBuf>,
     /// A string embossed as its own object, with the font that draws it.
     text: Option<TextSpec>,
+    /// A string engraved into the model top surface.
+    emboss: Option<EmbossSpec>,
 }
 
-/// A string to emboss: the font, the size, and how thick a prism to extrude it into.
+/// A string to sink into a model's top surface: the font, the size, and how deep.
+#[derive(Clone, Debug)]
+struct EmbossSpec {
+    text: String,
+    font: PathBuf,
+    size_mm: f64,
+    depth_mm: f64,
+}
+
+/// A string to emboss as its own object: the font, the size, and the prism's thickness.
 #[derive(Clone, Debug)]
 struct TextSpec {
     text: String,
@@ -336,6 +347,7 @@ impl Options {
             json_paths: false,
             intake_json: None,
             text: None,
+            emboss: None,
         }
     }
 
@@ -815,6 +827,56 @@ fn parse_arguments() -> Result<Option<Options>, String> {
                     "--gantry-height",
                 )?)
             }
+            "--emboss" => {
+                let value = next_value(&mut arguments, "--emboss")?;
+                o.emboss
+                    .get_or_insert_with(|| EmbossSpec {
+                        text: String::new(),
+                        font: PathBuf::new(),
+                        size_mm: 10.0,
+                        depth_mm: 0.8,
+                    })
+                    .text = value;
+            }
+            "--emboss-font" => {
+                let path = PathBuf::from(next_value(&mut arguments, "--emboss-font")?);
+                o.emboss
+                    .get_or_insert_with(|| EmbossSpec {
+                        text: String::new(),
+                        font: PathBuf::new(),
+                        size_mm: 10.0,
+                        depth_mm: 0.8,
+                    })
+                    .font = path;
+            }
+            "--emboss-size" => {
+                let size = positive(
+                    &next_value(&mut arguments, "--emboss-size")?,
+                    "--emboss-size",
+                )?;
+                o.emboss
+                    .get_or_insert_with(|| EmbossSpec {
+                        text: String::new(),
+                        font: PathBuf::new(),
+                        size_mm: size,
+                        depth_mm: 0.8,
+                    })
+                    .size_mm = size;
+            }
+            "--emboss-depth" => {
+                let depth = positive(
+                    &next_value(&mut arguments, "--emboss-depth")?,
+                    "--emboss-depth",
+                )?;
+                o.emboss
+                    .get_or_insert_with(|| EmbossSpec {
+                        text: String::new(),
+                        font: PathBuf::new(),
+                        size_mm: 10.0,
+                        depth_mm: depth,
+                    })
+                    .depth_mm = depth;
+            }
             "--text" => {
                 let value = next_value(&mut arguments, "--text")?;
                 o.text
@@ -1228,6 +1290,9 @@ struct PlatePart {
     applied_overrides: Vec<String>,
     /// Override keys this engine cannot apply per object, for the report.
     ignored_overrides: Vec<String>,
+    /// Meshes that modify this object's geometry: an engraved string is a negative
+    /// volume, so the letters are subtracted from the layers they pass through.
+    volumes: Vec<(Mesh, hfw_engine::VolumeKind)>,
 }
 
 impl PlatePart {
@@ -1249,6 +1314,7 @@ impl PlatePart {
             positioned,
             settings,
             applied_overrides: Vec::new(),
+            volumes: Vec::new(),
             ignored_overrides: Vec::new(),
         })
     }
@@ -1352,6 +1418,81 @@ fn load_plate(o: &Options, factors: [f64; 3]) -> Result<Vec<PlatePart>, String> 
     scale_plate(&mut parts, factors)?;
     arrange_plate(&mut parts, o)?;
     seat_on_bed(&mut parts)?;
+    if let Some(spec) = &o.emboss {
+        // One model to engrave into, and a string that has to land on its top surface:
+        // the prism is built flat on the XY plane, so a face that leans needs a rotation
+        // this build does not do yet and is refused by name rather than placed wrong.
+        let targets: Vec<usize> = (0..parts.len()).filter(|i| parts[*i].id == 0).collect();
+        if targets.len() != 1 {
+            return Err(format!(
+                "--emboss needs exactly one model to engrave into, and {} were given",
+                targets.len()
+            ));
+        }
+        if spec.text.trim().is_empty() {
+            return Err("--emboss needs a string".to_owned());
+        }
+        if spec.font.as_os_str().is_empty() {
+            return Err("--emboss needs --emboss-font <path>".to_owned());
+        }
+        let target = targets[0];
+        let (low_x, low_y, high_x, high_y) = parts[target].bounds;
+        let (mid_x, mid_y) = (0.5 * (low_x + high_x), 0.5 * (low_y + high_y));
+        let surface =
+            hfw_text::top_surface_under(&parts[target].mesh, mid_x, mid_y).ok_or_else(|| {
+                format!(
+                    "--emboss: no surface of {} above ({mid_x:.1}, {mid_y:.1})",
+                    parts[target].name
+                )
+            })?;
+        // A flat prism on a face that leans would float at one end and sink at the other,
+        // so the refusal says the angle and which way to fix it.
+        if surface.tilt_degrees() > 5.0 {
+            return Err(format!(
+                "--emboss: the face under ({mid_x:.1}, {mid_y:.1}) leans {:.1} degrees; only a ",
+                surface.tilt_degrees()
+            ) + "flat top can take a prism built on the XY plane");
+        }
+        let face = hfw_font::Face::load(&spec.font, 0)
+            .map_err(|error| format!("--emboss-font {}: {error}", spec.font.display()))?;
+        // The prism runs from `depth` below the surface to a margin above it, so the
+        // subtraction is unambiguous at the top: a prism that stopped exactly at the
+        // surface leaves a face exactly on a layer boundary.
+        let height = spec.depth_mm + 1.0;
+        let (prism, width) =
+            hfw_text::text_prism(&face, &spec.text, spec.size_mm, height, 0.0, 0.0, 0.0)
+                .map_err(|error| format!("--emboss {:?}: {error}", spec.text))?;
+        let mesh = prism.mesh().map_err(|error| error.to_string())?;
+        if mesh.triangle_count() == 0 {
+            return Err(format!(
+                "--emboss {:?}: no glyph in {} draws it",
+                spec.text,
+                spec.font.display()
+            ));
+        }
+        let transform = hfw_engine::MeshTransform {
+            translation_mm: [
+                surface.at.0 - 0.5 * width,
+                surface.at.1,
+                surface.at.2 - spec.depth_mm,
+            ],
+            ..hfw_engine::MeshTransform::default()
+        };
+        let placed = mesh
+            .transformed(transform)
+            .map_err(|error| error.to_string())?;
+        outln!(
+            "emboss {:?}: {width:.3} mm wide, {:.1} mm into the top of {} at z {:.2}",
+            spec.text,
+            spec.depth_mm,
+            parts[target].name,
+            surface.at.2
+        );
+        parts[target]
+            .volumes
+            .push((placed, hfw_engine::VolumeKind::Negative));
+    }
+
     for (index, part) in parts.iter().enumerate() {
         for other in &parts[index + 1..] {
             if boxes_overlap(part.bounds, other.bounds) {
@@ -1833,9 +1974,25 @@ fn plate_job(
 
     let mut stacks = Vec::with_capacity(plate.len());
     for part in plate {
+        let volumes: Vec<hfw_engine::Volume<'_>> = part
+            .volumes
+            .iter()
+            .map(|(mesh, kind)| hfw_engine::Volume {
+                mesh,
+                kind: *kind,
+                settings: None,
+            })
+            .collect();
         stacks.push(
-            run(&part.mesh, first_layer_height, layer_height, &part.settings)
-                .map_err(|error| error.to_string())?,
+            hfw_engine::run_with_volumes(
+                &part.mesh,
+                &hfw_engine::Paint::default(),
+                &volumes,
+                first_layer_height,
+                layer_height,
+                &part.settings,
+            )
+            .map_err(|error| error.to_string())?,
         );
     }
     Ok(hfw_engine::merge_stacks(stacks, order, diagnostics))
@@ -2130,8 +2287,31 @@ fn run_stack(
     let job = if plate.len() > 1 && (by_object || per_object) {
         plate_job(o, plate, first_layer_height, layer_height, before, order)?
     } else {
-        let mut job = run(mesh, first_layer_height, layer_height, &o.settings)
-            .map_err(|error| error.to_string())?;
+        // A volume modifies the outline before anything is planned, so it has to reach
+        // the run that does the planning. The merged-mesh path is this one, and it used
+        // to drop them: an engraved string then printed exactly like no string at all.
+        let volumes: Vec<hfw_engine::Volume<'_>> = plate
+            .iter()
+            .flat_map(|part| part.volumes.iter())
+            .map(|(mesh, kind)| hfw_engine::Volume {
+                mesh,
+                kind: *kind,
+                settings: None,
+            })
+            .collect();
+        let mut job = if volumes.is_empty() {
+            run(mesh, first_layer_height, layer_height, &o.settings)
+        } else {
+            hfw_engine::run_with_volumes(
+                mesh,
+                &hfw_engine::Paint::default(),
+                &volumes,
+                first_layer_height,
+                layer_height,
+                &o.settings,
+            )
+        }
+        .map_err(|error| error.to_string())?;
         label_objects(&mut job, plate);
         job
     };

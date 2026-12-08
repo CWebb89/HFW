@@ -1525,6 +1525,37 @@ test -n "$seq_cross"; or fail 'the by-object run reported no crossing count'
 printf 'Verified: two parts print as %s layers each, one Z return to the bed, and %s crossings reported by the verifier (not comparable with the layer-at-a-time number: Z descends, so the verifier sees both parts at once).\n' \
     "$single_layers" "$seq_cross"
 
+section 'A string is engraved into a model top surface, not printed beside it'
+$bin fixtures/cube.stl --layer-height 0.2 --profile profiles/voron_klipper.cfg \
+    --gcode "$tmp/emboss-plain.gcode" >"$tmp/emboss-plain.log" 2>&1
+ or fail 'the cube failed to slice without the engraving'
+set plain_interior (string match -r 'interior ([0-9.]+)' (cat "$tmp/emboss-plain.log"))[2]
+set plain_perimeter (string match -r 'perimeter ([0-9.]+)' (cat "$tmp/emboss-plain.log"))[2]
+set font /usr/share/fonts/TTF/FiraCode-Regular.ttf
+test -f $font; or fail 'the engraving test needs a font to draw with'
+$bin fixtures/cube.stl --layer-height 0.2 --profile profiles/voron_klipper.cfg \
+    --emboss HELLO --emboss-font $font --emboss-size 10 --emboss-depth 0.6 \
+    --gcode "$tmp/emboss.gcode" >"$tmp/emboss.log" 2>&1
+ or fail 'the engraved cube failed to slice'
+grep -q 'verify RESULT PASS' "$tmp/emboss.log"; or fail 'the engraved file failed verification'
+grep -q 'emboss "HELLO"' "$tmp/emboss.log"; or fail 'the engraving did not report what it placed'
+set engraved_interior (string match -r 'interior ([0-9.]+)' (cat "$tmp/emboss.log"))[2]
+set engraved_perimeter (string match -r 'perimeter ([0-9.]+)' (cat "$tmp/emboss.log"))[2]
+# The cavity takes material out of the interior and the letters own faces print as walls
+# around it, so the interior falls and the perimeter rises. On this part the two nearly
+# cancel - the total moves by under 1 % - which is why the components are compared here.
+test $engraved_interior -lt $plain_interior
+ or fail "the engraving did not remove interior material: $plain_interior -> $engraved_interior"
+test $engraved_perimeter -gt $plain_perimeter
+ or fail "the letters added no walls: $plain_perimeter -> $engraved_perimeter"
+# A face that leans cannot take a prism built on the XY plane, and the refusal says so
+# rather than placing it wrong.
+$bin fixtures/cone.stl --layer-height 0.2 --profile profiles/voron_klipper.cfg \
+    --emboss HELLO --emboss-font $font --emboss-size 10 \
+    --gcode "$tmp/emboss-slope.gcode" >"$tmp/emboss-slope.log" 2>&1
+ and fail 'a sloped top took a prism built flat'
+grep -q 'leans' "$tmp/emboss-slope.log"
+ or fail 'the refusal for a sloped face did not say the angle'
 section 'Every sparse pattern lays the same plastic in a different direction'
 cp "$tmp/base.cfg" "$tmp/pattern.cfg"
 printf 'infill_anchor = 0\n' >>"$tmp/pattern.cfg"
