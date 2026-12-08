@@ -90,6 +90,14 @@ fn what_the_plan_leaves_uncovered() {
     // The overhang share is only measured when something would use it; this diagnostic is that
     // something.
     s.measure_overhang = true;
+    // The uncovered measure only means something where the layer is meant to be solid: at 15 %
+    // density the interior is air on purpose, and every piece of it reads as a gap.
+    let density = std::env::var("HFW_CABIN_DENSITY")
+        .ok()
+        .and_then(|v| v.parse::<f64>().ok());
+    if let (Some(d), Some(ip)) = (density, s.infill.as_mut()) {
+        ip.density = d;
+    }
     if std::env::var_os("HFW_CABIN_RAW").is_some() {
         // The exact slice at this height and one layer below it, before any planning: a ring that
         // exists on one and not the other is the model's, and one that exists in both is a stage's.
@@ -449,4 +457,265 @@ fn what_the_plan_leaves_uncovered() {
             lo.x, hi.x, lo.y, hi.y
         );
     }
+}
+// ---------------------------------------------------------------------------------------------
+// The gate: does the plan cover the layer?
+//
+// The diagnostic above measures the uncovered area by rebuilding each bead's band and subtracting
+// it, which is exact for one bead and degenerates on a solid layer's long zigzag: the "ring" of an
+// open polyline has no area, so its band is not a bead and the subtraction reports the layer's own
+// interior as uncovered (measured at density 1.0 on the island fixture: 550 mm² of 803 mm², one
+// "piece" larger than the layer). The measurement below is a different one, chosen because it
+// cannot fail that way: a grid over the layer, every cell within half a bead of a path marked, and
+// a distance transform for the rest. What it answers is "is any point of this layer further from a
+// bead than a bead and a half" — a fact about the plan, not about two polygons agreeing.
+// ---------------------------------------------------------------------------------------------
+
+/// Distance from a point to a segment.
+fn segment_distance(p: V2, a: V2, b: V2) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len2 = dx * dx + dy * dy;
+    if len2 <= 1e-18 {
+        return p.dist(a);
+    }
+    let t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0);
+    p.dist(V2::new(a.x + t * dx, a.y + t * dy))
+}
+
+/// The distance in millimetres from every grid cell to the nearest cell a bead covers.
+///
+/// A two-pass chamfer with eight neighbours at 1 and diagonals at sqrt(2), the approximation
+/// `interior_depth` already uses and enough at a threshold of one bead.
+fn distance_to_a_bead(layer: &hfw_engine::PlannedSlice, res: f64) -> (Vec<f32>, usize, usize, V2) {
+    let mut lo = V2::new(f64::MAX, f64::MAX);
+    let mut hi = V2::new(f64::MIN, f64::MIN);
+    for ring in &layer.reference {
+        for q in ring {
+            lo = V2::new(lo.x.min(q.x), lo.y.min(q.y));
+            hi = V2::new(hi.x.max(q.x), hi.y.max(q.y));
+        }
+    }
+    let nx = (((hi.x - lo.x) / res).ceil() as usize + 2).max(3);
+    let ny = (((hi.y - lo.y) / res).ceil() as usize + 2).max(3);
+    let origin = V2::new(lo.x - res, lo.y - res);
+    let mut d = vec![f32::INFINITY; nx * ny];
+    for line in &layer.paths {
+        let half = line.mean_width().max(0.0) / 2.0;
+        // A closed path's last vertex joins the first, and that segment is a bead like any other:
+        // leaving it out put a 10 mm gap in the pillar's own wall and read as 0.88 mm "uncovered"
+        // on a plan that covers it.
+        let mut segments: Vec<(V2, V2)> = line.pts.windows(2).map(|w| (w[0], w[1])).collect();
+        if line.closed && line.pts.len() > 2 {
+            segments.push((line.pts[line.pts.len() - 1], line.pts[0]));
+        }
+        for (a, b) in segments {
+            let i0 = ((((a.x.min(b.x) - half) - origin.x) / res).floor().max(0.0)) as usize;
+            let i1 = ((((a.x.max(b.x) + half) - origin.x) / res).ceil() as usize).min(nx - 1);
+            let j0 = ((((a.y.min(b.y) - half) - origin.y) / res).floor().max(0.0)) as usize;
+            let j1 = ((((a.y.max(b.y) + half) - origin.y) / res).ceil() as usize).min(ny - 1);
+            for j in j0..=j1 {
+                for i in i0..=i1 {
+                    let p = V2::new(
+                        origin.x + (i as f64 + 0.5) * res,
+                        origin.y + (j as f64 + 0.5) * res,
+                    );
+                    if segment_distance(p, a, b) <= half {
+                        d[j * nx + i] = 0.0;
+                    }
+                }
+            }
+        }
+    }
+    let diag = std::f32::consts::SQRT_2;
+    for j in 0..ny {
+        for i in 0..nx {
+            let mut best = d[j * nx + i];
+            if i > 0 {
+                best = best.min(d[j * nx + i - 1] + 1.0);
+            }
+            if j > 0 {
+                best = best.min(d[(j - 1) * nx + i] + 1.0);
+                if i > 0 {
+                    best = best.min(d[(j - 1) * nx + i - 1] + diag);
+                }
+                if i + 1 < nx {
+                    best = best.min(d[(j - 1) * nx + i + 1] + diag);
+                }
+            }
+            d[j * nx + i] = best;
+        }
+    }
+    for j in (0..ny).rev() {
+        for i in (0..nx).rev() {
+            let mut best = d[j * nx + i];
+            if i + 1 < nx {
+                best = best.min(d[j * nx + i + 1] + 1.0);
+            }
+            if j + 1 < ny {
+                best = best.min(d[(j + 1) * nx + i] + 1.0);
+                if i + 1 < nx {
+                    best = best.min(d[(j + 1) * nx + i + 1] + diag);
+                }
+                if i > 0 {
+                    best = best.min(d[(j + 1) * nx + i - 1] + diag);
+                }
+            }
+            d[j * nx + i] = best;
+        }
+    }
+    for cell in d.iter_mut() {
+        *cell *= res as f32;
+    }
+    (d, nx, ny, origin)
+}
+
+/// The furthest point of a planned layer from any bead of its plan, and where that point is.
+fn furthest_point_from_a_bead(layer: &hfw_engine::PlannedSlice, res: f64) -> (f64, V2) {
+    let (d, nx, ny, origin) = distance_to_a_bead(layer, res);
+    let inside = hfw_kernel::RegionIndex::new(&layer.reference);
+    let mut worst = (0.0f64, V2::new(0.0, 0.0));
+    for j in 0..ny {
+        for i in 0..nx {
+            let p = V2::new(
+                origin.x + (i as f64 + 0.5) * res,
+                origin.y + (j as f64 + 0.5) * res,
+            );
+            if !inside.contains(p) {
+                continue;
+            }
+            let v = d[j * nx + i] as f64;
+            if v.is_finite() && v > worst.0 {
+                worst = (v, p);
+            }
+        }
+    }
+    worst
+}
+
+/// A bead and a half: two beads that touch leave a groove a fraction of a bead wide, and a feature
+/// the plan forgot leaves a strip as wide as the feature. Measured — see the tests below.
+const A_BEAD_AND_A_HALF: f64 = 1.5 * 0.4;
+
+/// Settings for the coverage question: a solid layer, because at 15 % density the interior is air
+/// on purpose and every cell of it is legitimately far from a bead.
+fn covered_settings() -> Settings {
+    let mut s = Settings::new(0.4, 3);
+    s.keep_reference = true;
+    if let Some(ip) = s.infill.as_mut() {
+        ip.density = 1.0;
+    }
+    s
+}
+
+/// The model the coverage gate runs on: the owner's Benchy when the gate points it at one, and the
+/// repository's own island fixture otherwise, so a clone still gates something.
+fn covered_model() -> PathBuf {
+    std::env::var_os("HFW_CABIN_MODEL")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/island_in_hole.stl")
+        })
+}
+
+fn covered_range() -> (f64, f64) {
+    let read = |name: &str, fallback: f64| {
+        std::env::var(name)
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(fallback)
+    };
+    (read("HFW_CABIN_Z", 4.0), read("HFW_CABIN_Z2", 6.0))
+}
+
+/// No point of a planned layer may sit more than a bead and a half from the nearest bead.
+///
+/// This is the plan-to-picture question the window asked ("the gap at the bottom of the cabin"), as
+/// a gate rather than a photograph: the cross-section is the truth, and a strip of it further than
+/// one bead from every bead is a strip nothing will print. It catches a feature dropped **after** the
+/// region exists — by the ladder, the gap pass, the closing, a cull — which is the class the folds
+/// and the feather were in. A feature dropped **by the resolver** never reaches this test: the
+/// region is what it lost, so the cross-section here is already short; that one is pinned by
+/// `the_island_fixture_keeps_its_pillar` in `crates/engine/src/lib.rs`.
+///
+/// The default range is the island fixture's constant tube, where a healthy plan has no excuse: the
+/// same three loops on every layer. The gate runs it a second time with `HFW_CABIN_MODEL` set to
+/// the Benchy and `HFW_CABIN_Z`/`HFW_CABIN_Z2` to 8.6..10.6, the deck the rim stands on.
+#[test]
+fn the_plan_covers_the_layer_it_slices() {
+    let path = covered_model();
+    let (lo, hi) = covered_range();
+    let mesh = Mesh::load_stl(&path).expect("model loads");
+    let job = run(&mesh, 0.2, 0.2, &covered_settings()).expect("job");
+    let layers: Vec<&hfw_engine::PlannedSlice> = job
+        .layers
+        .iter()
+        .filter(|l| l.slice_z >= lo - 1e-9 && l.slice_z <= hi + 1e-9)
+        .collect();
+    assert!(
+        !layers.is_empty(),
+        "no layers between {lo} and {hi} in {}",
+        path.display()
+    );
+    let mut worst = 0.0f64;
+    let mut report = String::new();
+    for layer in &layers {
+        let (d, at) = furthest_point_from_a_bead(layer, 0.1);
+        report.push_str(&format!(
+            "  z {:5.2}: furthest point {d:.3} mm from a bead at ({:.2}, {:.2})\n",
+            layer.slice_z, at.x, at.y
+        ));
+        worst = worst.max(d);
+    }
+    println!("{}: worst {worst:.3} mm\n{report}", path.display());
+    assert!(
+        worst <= A_BEAD_AND_A_HALF,
+        "{worst:.3} mm of this layer is further than {A_BEAD_AND_A_HALF:.2} mm from every bead, \
+         so the plan leaves a strip nothing prints:\n{report}"
+    );
+}
+
+/// The check above is only worth gating if it is live: a plan with a feature removed must fail it.
+///
+/// The island fixture's pillar is a 10 x 10 island standing in the bore, centred on the origin,
+/// and nothing else in the layer is inside its bounds, so deleting every path whose points are all
+/// in that box is exactly
+/// "the plan dropped the pillar" — the shape of the defect the owner saw, and the one a coverage
+/// measure must notice.
+#[test]
+fn the_check_notices_a_feature_the_plan_dropped() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/island_in_hole.stl");
+    let mesh = Mesh::load_stl(&path).expect("model loads");
+    let job = run(&mesh, 0.2, 0.2, &covered_settings()).expect("job");
+    let layer = job
+        .layers
+        .iter()
+        .min_by(|a, b| (a.slice_z - 5.0).abs().total_cmp(&(b.slice_z - 5.0).abs()))
+        .expect("a layer near 5.0");
+    let intact = furthest_point_from_a_bead(layer, 0.1);
+    let mut damaged = layer.clone();
+    damaged.paths.retain(|line| {
+        !line
+            .pts
+            .iter()
+            .all(|q| (-5.0..=5.0).contains(&q.x) && (-5.0..=5.0).contains(&q.y))
+    });
+    let broken = furthest_point_from_a_bead(&damaged, 0.1);
+    assert!(
+        intact.0 <= A_BEAD_AND_A_HALF,
+        "the intact plan must pass, got {:.3} mm",
+        intact.0
+    );
+    assert!(
+        broken.0 > A_BEAD_AND_A_HALF,
+        "dropping the pillar must fail the check, got {:.3} mm at ({:.2}, {:.2})",
+        broken.0,
+        broken.1.x,
+        broken.1.y
+    );
+    assert!(
+        (-5.0..=5.0).contains(&broken.1.x) && (-5.0..=5.0).contains(&broken.1.y),
+        "the hole must be where the pillar was, got ({:.2}, {:.2})",
+        broken.1.x,
+        broken.1.y
+    );
 }

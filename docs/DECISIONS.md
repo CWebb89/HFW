@@ -1199,3 +1199,54 @@ conversion is the honest form and is not implemented; the panel's 3-wall rows (s
 island-in-hole job to keep its +10.3 % from failing the check. The band is gone: the job is at
 -0.7 % and every class is compared at 1 % again, so a resolver that drops the pillar still fails on
 the wall class (20.9 %).
+
+## DECISION-28: the plan-to-picture question is a measurement, and it is gated
+
+Every defect found from the window in the last two days — the floating hatch rim, the folds, the
+3.12 mm feather — was found by photographing the plan and looking. A photograph cannot fail a build,
+and the owner's complaint was never "the picture is wrong": it was "this part is not printable". So
+the question the pictures were answering is now asked by a test:
+
+> is any point of a planned cross-section further from a bead than a bead and a half?
+
+`crates/engine/tests/cabin_base.rs` measures it: a grid over the layer at 0.1 mm, every cell within
+half its bead's width of a path marked, a two-pass chamfer distance transform for the rest, and the
+worst distance taken over the cells inside the layer's own region. At a threshold of 1.5 beads
+(0.6 mm) a groove between two beads that touch cannot fail it, and a strip of air whose width is a
+feature does.
+
+**Measured, and with the headroom named.** The island fixture at z 4.0-6.0, density 1.0: worst
+0.100-0.200 mm on every layer, i.e. the plan covers the cross-section to half a bead. The Benchy's
+deck at z 8.6-10.6, the ten layers the rim stands on: worst 0.200-0.300 mm. The threshold sits at
+twice the worst healthy number and a third of the smallest feature worth calling one.
+
+**Density 1.0, not the profile's 15 %.** At 15 % the interior is air on purpose and every piece of it
+is legitimately far from a bead; the measure only means something where the layer is meant to be
+solid. That is a real limitation, stated rather than hidden: this gate says nothing about sparse
+fill's own coverage, which is a density question the corpus totals already answer.
+
+**What it cannot catch, and what pins that instead.** A feature the *resolver* drops never reaches
+this test: the region it compares against is the region the resolver produced, so a lost contour is
+missing from both sides and the plan is "covered" because the layer is smaller. That class is pinned
+by the contour-level test `the_island_fixture_keeps_its_pillar` in `crates/engine/src/lib.rs`
+(DECISION-26). The two tests are complements, not alternatives: one asks whether the cross-section is
+the model's, the other whether the plan covers the cross-section.
+
+**It is live, and that is a test too.** `the_check_notices_a_feature_the_plan_dropped` deletes every
+path whose points all lie in the island's 10 x 10 pillar and asserts the measure then reports a hole
+inside that box. A gate that cannot fail is not a gate — this is the same lesson as the anchor
+assertion that never ran (`math` does not compare in fish, and the check had been green without
+testing anything).
+
+**Where it runs.** The island case is an ordinary `#[test]`, so nextest and `cargo test` both run it
+and a clone gates it with nothing installed. The Benchy's deck is machine-local — the model is the
+owner's and not in the repository — so `scripts/test-hfw.fish` runs the same test with
+`HFW_CABIN_MODEL`/`HFW_CABIN_Z`/`HFW_CABIN_Z2` and prints the per-layer numbers, and says so when
+the file is absent instead of passing quietly.
+
+**Two traps met while writing it, recorded because each one nearly became a false number.** A closed
+path's last vertex joins its first; leaving that segment out put a 10 mm gap in the pillar's own wall
+and read as "0.883 mm uncovered" on a plan that covers it to 0.1 mm. And the file's older
+band-subtracting measure, run at density 1.0, reports the layer's interior as uncovered — 550 mm² of
+803 mm² — because the "ring" of an open polyline has no area, so its band is not a bead. That measure
+stays as the diagnostic it is; the gate uses the distance one.

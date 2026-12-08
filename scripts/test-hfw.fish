@@ -2244,6 +2244,37 @@ else
     printf 'skipped: OrcaSlicer or PrusaSlicer is not installed.\n'
 end
 
+section 'The plan covers the layer it slices'
+
+# The plan-to-picture question, as a measurement: no point of a cross-section may sit more than a
+# bead and a half from the nearest bead of the plan. It catches a feature dropped *after* the region
+# exists — by the ladder, the gap pass, the closing, a cull — which is the class the folds and the
+# feather were in, and the class a photograph of the window used to find. Two cases: the island
+# fixture (in the repository, so a clone gates it too) and the deck of a real part, which is the
+# owner's model and optional, said so rather than skipped silently.
+set -l cover (cargo test --release -q -p hfw-engine --test cabin_base \
+    the_plan_covers_the_layer_it_slices 2>&1)
+set -l cover_status $status
+if test $cover_status -ne 0
+    printf '%s\n' $cover | tail -20
+    fail 'the island fixture is not planned covered'
+end
+printf '  island fixture, z 4.0..6.0: covered\n'
+set -l benchy ~/downloads/3DBenchy.stl
+if test -f $benchy
+    set -l deck (HFW_CABIN_MODEL=$benchy HFW_CABIN_Z=8.6 HFW_CABIN_Z2=10.6 \
+        cargo test --release -q -p hfw-engine --test cabin_base \
+        the_plan_covers_the_layer_it_slices -- --nocapture 2>&1)
+    set -l deck_status $status
+    if test $deck_status -ne 0
+        printf '%s\n' $deck | tail -20
+        fail "the Benchy's deck is not planned covered"
+    end
+    printf '%s\n' $deck | grep -E '^  z |worst [0-9]'
+else
+    printf '  skipped the deck: %s is not on this machine.\n' $benchy
+end
+
 # The corpus: the same measurement as the oracle, on a fixed job list, compared against
 # corpus/baseline.json. The oracle above answers "do they agree now"; this answers "have
 # our numbers moved", which is the question a change needs to be judged by. It reads the

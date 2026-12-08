@@ -128,6 +128,12 @@ Benchy against the references, same machine, same revision, before → after: wa
 mm³ (−3.2 % → −0.2 % of the mean), total 10 008.1 → 10 194.5 (−2.2 % → −0.4 %), and the two
 references disagree by 6.0 %, so the total moved from outside their band to inside it.
 
+**The plan-level half is gated too.** `DECISION-28` turns "is any point of a planned layer further
+from a bead than a bead and a half" into a test — 0.10-0.20 mm on the island fixture, 0.20-0.30 mm on
+the Benchy's deck. It is a complement, not a replacement: this entry's defect was a contour lost in
+the *resolver*, which that measure cannot see, and `the_island_fixture_keeps_its_pillar` is what
+pins it.
+
 **Not yet done.** NextLayer-rust still pins the revision before this one, so the window still shows
 the defect until the pin is bumped; the bump needs this commit on the remote, which has not been
 pushed.
