@@ -8,6 +8,57 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 
 
+## B-4 — the thick bridge bead is right and the bridge *tag* is wrong (measured 2026-12-08, open)
+
+**The half that works.** With `thick_bridges = 1` the bridge coupon deposits like both references: a
+bridge line one nozzle tall instead of one layer. Measured with `scripts/oracle.py
+fixtures/bridge30.stl --markdown --profile <voron_klipper.cfg + "thick_bridges = 1">`:
+
+| | off | on |
+| --- | ---: | ---: |
+| bridge30 total | 2 199.9 (−5.3 %) | **2 326.4 (+0.1 %)** |
+| its deck layer, skin | 894.0 | 1 020.5 (references 946.9 … 1 057.4) |
+
+**The half that stops it.** The same switch also thickens layers the references do not treat as
+bridges at all. Counted per layer from all three files' `;TYPE:` comments, same commands:
+
+| shape | layers this engine tags as a bridge | Orca | Prusa | total with the bead on |
+| --- | ---: | ---: | ---: | ---: |
+| bridge30 | 5 | ~5 | ~5 | **+0.1 %** |
+| sphere | 1 | 2 | 2 | +1.4 % (was −0.7 %) |
+| **torus** | **4** | **0** | **0** | **+7.7 %** (was +1.2 %) |
+| **overhang coupon** | **5** | **2** | **2** | **+8.2 %** (was −1.6 %) |
+
+So the coupon's deck and the torus's inner surface are "solid fill resting on something that is not
+solid" here, and *bridges* there. Mean absolute deviation across the four goes from 2.4 % to 4.4 %
+with the bead on, which is why `profiles/voron_klipper.cfg` keeps `thick_bridges = 0`.
+
+**Three discriminators tried, each measured and each rejected.**
+
+1. **A plate rather than a ring on the same layer** (apply the 1.5-bead depth test per connected
+   component instead of per layer): all four shapes' numbers came out **byte-identical**, so the rings
+   that get thickened pass the depth test on their own.
+2. **Anchor score** (the fraction of a bridge line's ends landing on material below, already computed
+   to choose the bridge angle): **1.000 on every shape**, so it carries no information.
+3. **Depth alone** as the threshold (`interior_depth`, printed per tagged layer by
+   `HFW_BRIDGE_PROBE`): torus 0.20-0.28 mm, sphere 0.10-0.20, bridge30 **1.70**, coupon **2.60**. A
+   threshold at 1.0 mm drops the torus and the sphere and keeps bridge30 — and leaves the coupon
+   over-thickened, which is the shape the total cannot afford.
+
+**What the remaining difference is, and the instrument that has to be fixed first.** The coupon's tag
+should not survive past the layer that first spans the gap: once a bridge is printed, the layer above
+rests on *it*. The obvious measure of that is the air under the bridged region, and the probe for it
+is broken: `bridged ∩ air_below_bits(k)` reads **0 cells on every layer of every shape**, including
+bridge30's deck, where a 30 mm gap must be air. Until that intersection reads sensibly (it is a plain
+bitwise AND in `crates/infill/src/lib.rs`, so the fault is in what `bits(k-1)` holds for the layer
+under a bridge, not in the arithmetic), the rule cannot be written — a threshold fitted to four
+shapes without it would be the constant this file has refused twice.
+
+**Reproduce.**
+
+    HFW_BRIDGE_PROBE=1 target/release/hfw-cli fixtures/torus.stl --profile profiles/voron_klipper.cfg --gcode /tmp/t.gcode
+    python3 scripts/oracle.py fixtures/bridge30.stl fixtures/torus.stl fixtures/overhang.stl --markdown --profile /tmp/thick.cfg
+
 ## B-3 — a 10 mm pillar was filled solid where the references leave sparse (cause found and fixed 2026-12-08)
 
 **Symptom.** `fixtures/island_in_hole.stl` — a tube of outer radius 18 and bore radius 10, with a

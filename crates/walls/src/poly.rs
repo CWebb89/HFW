@@ -446,20 +446,31 @@ pub(crate) fn gap_fill(rest: &[Vec<V2>], p: &Params, out: &mut Vec<Line>, stats:
                 };
                 let lane_width = mean / lanes as f64;
                 let offsets = lane_offsets(&piece.0, lane_width, lanes);
-                for (j, pts) in offsets.into_iter().enumerate() {
+                // The width the walk measured at each point, not one number for the whole strand.
+                // A strand that runs down a *tapering* gap is narrow at one end and wide at the
+                // other, and a single width either over-fills the narrow end or leaves the wide one
+                // short: measured on the taper fixture, this engine laid 21.6, 10.0 and 10.2 mm
+                // strands at a constant 0.28-0.33 mm where PrusaSlicer steps 0.56 -> 0.47 -> 0.38 ->
+                // 0.28 -> 0.19 along the same gap (docs/BUGS.md, "thin walls"). The writer already
+                // takes a width per point, so nothing downstream changes.
+                let widths: Vec<f64> = if lanes <= 1 {
+                    piece.2.clone()
+                } else {
+                    piece.2.iter().map(|w| w / lanes as f64).collect()
+                };
+                for pts in offsets {
                     stats.gaps += 1;
                     stats.points += pts.len();
                     placed.push((pts.clone(), lane_width));
                     out.push(Line {
                         pts,
-                        width: vec![lane_width; piece.2.len()],
+                        width: widths.clone(),
                         closed: false,
                         kind: Kind::Middle,
                         flow: 1.0,
                         overhang: 0.0,
                         object: 0,
                     });
-                    let _ = j;
                 }
             }
         }
@@ -762,4 +773,58 @@ fn length_of(pts: &[V2]) -> f64 {
 
 fn cell_of(p: V2, size: f64) -> (i64, i64) {
     ((p.x / size).floor() as i64, (p.y / size).floor() as i64)
+}
+
+#[cfg(test)]
+mod gap_strand_tests {
+    use super::*;
+
+    /// A strand down a *tapering* gap changes width along its length.
+    ///
+    /// The width was one number per strand — the median of what the walk measured — so a strand
+    /// running down a wedge was laid at a constant width: measured on `fixtures/taper_wall.stl` it
+    /// laid 21.6, 10.0 and 10.2 mm strands at 0.28-0.33 mm where PrusaSlicer steps 0.56 -> 0.47 ->
+    /// 0.38 -> 0.28 -> 0.19 down the same gap. Over-filling the narrow end and leaving the wide one
+    /// short is not visible in a volume total — the fixture's total moved 0.1 mm³ either way — so it
+    /// needs its own assertion.
+    #[test]
+    fn a_strand_down_a_tapering_gap_changes_width_along_it() {
+        // A wedge 20 mm long, 2.0 mm wide at one end and 0.5 at the other: the middle gap the loops
+        // leave tapers with it.
+        let wedge = Region::new(vec![vec![
+            V2::new(0.0, 0.0),
+            V2::new(20.0, 0.0),
+            V2::new(20.0, 0.25),
+            V2::new(0.0, 1.0),
+        ]]);
+        let p = Params::new(0.4, 0);
+        let out = generate_with_gaps(&wedge, &p);
+        let strands: Vec<&Line> = out
+            .lines
+            .iter()
+            .filter(|line| matches!(line.kind, Kind::Middle))
+            .filter(|line| line.width.len() >= 3 && line.pts.len() >= 3)
+            .collect();
+        assert!(
+            !strands.is_empty(),
+            "a wedge that tapers from 2 mm to 0.5 mm leaves no strand to measure"
+        );
+        let varied = strands.iter().any(|line| {
+            let max = line.width.iter().cloned().fold(0.0f64, f64::max);
+            let min = line.width.iter().cloned().fold(f64::MAX, f64::min);
+            min > 0.0 && max / min >= 1.3
+        });
+        assert!(
+            varied,
+            "every strand was laid at one width: {:?}",
+            strands
+                .iter()
+                .map(|l| {
+                    let max = l.width.iter().cloned().fold(0.0f64, f64::max);
+                    let min = l.width.iter().cloned().fold(f64::MAX, f64::min);
+                    format!("{min:.2}..{max:.2} over {} points", l.width.len())
+                })
+                .collect::<Vec<_>>()
+        );
+    }
 }
