@@ -1548,14 +1548,25 @@ test $engraved_interior -lt $plain_interior
  or fail "the engraving did not remove interior material: $plain_interior -> $engraved_interior"
 test $engraved_perimeter -gt $plain_perimeter
  or fail "the letters added no walls: $plain_perimeter -> $engraved_perimeter"
-# A face that leans cannot take a prism built on the XY plane, and the refusal says so
-# rather than placing it wrong.
+# A leaning face takes the prism, leaning with it. The cone's top face is 63 degrees, so
+# letters placed flat on the XY plane would float at one end and sink at the other: the
+# numbers below move because the string landed on the slope, and the verifier check is what
+# says the geometry stayed closed.
 $bin fixtures/cone.stl --layer-height 0.2 --profile profiles/voron_klipper.cfg \
-    --emboss HELLO --emboss-font $font --emboss-size 10 \
-    --gcode "$tmp/emboss-slope.gcode" >"$tmp/emboss-slope.log" 2>&1
- and fail 'a sloped top took a prism built flat'
-grep -q 'leans' "$tmp/emboss-slope.log"
- or fail 'the refusal for a sloped face did not say the angle'
+    --gcode "$tmp/emboss-cone-plain.gcode" >"$tmp/emboss-cone-plain.log" 2>&1
+ or fail 'the cone failed to slice without the engraving'
+$bin fixtures/cone.stl --layer-height 0.2 --profile profiles/voron_klipper.cfg \
+    --emboss HI --emboss-font $font --emboss-size 5 --emboss-depth 0.6 \
+    --gcode "$tmp/emboss-cone.gcode" >"$tmp/emboss-cone.log" 2>&1
+ or fail 'the engraving on the sloped face was refused or failed'
+grep -q 'verify RESULT PASS' "$tmp/emboss-cone.log"
+ or fail 'the engraved cone failed verification'
+set cone_plain (string match -r 'Deposited volume ([0-9.]+)' (cat "$tmp/emboss-cone-plain.log"))[2]
+set cone_engraved (string match -r 'Deposited volume ([0-9.]+)' (cat "$tmp/emboss-cone.log"))[2]
+test "$cone_plain" != "$cone_engraved"
+ or fail "the sloped engraving changed nothing: $cone_plain either way"
+printf 'Verified: a 63 degree face takes the string, leaning with it (%s -> %s mm^3).\n' \
+    "$cone_plain" "$cone_engraved"
 section 'Every sparse pattern lays the same plastic in a different direction'
 cp "$tmp/base.cfg" "$tmp/pattern.cfg"
 printf 'infill_anchor = 0\n' >>"$tmp/pattern.cfg"

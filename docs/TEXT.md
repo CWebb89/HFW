@@ -59,11 +59,13 @@ This row of `docs/PARITY-BACKLOG.md` is not finished. What is left:
    wins over the legacy `kern` table, which is what `crates/font/src/kern.rs` reads, so
    `AV` is set tighter than `A` `V`. What is not read is the rest of GSUB - ligatures,
    contextual forms, and every complex script that needs reordering.
-2. **A face that leans.** `hfw_text::top_surface_under` answers where a model's surface
-   is and which way it faces, and `--emboss` uses it: a string is engraved into the top
-   of a model as a negative volume. A face leaning more than 5 degrees is refused with
-   its angle named, because the prism is built on the XY plane and would float at one
-   end; leaning the prism with the face is the missing piece.
+2. **Faces the prism cannot reach.** It leans with the face it is given -
+   `hfw_text::lean_degrees` turns `+Z` onto the surface normal in two angles, and a test
+   runs those angles the way `MeshTransform` does and requires the normal back. A face
+   leaning past 80 degrees is refused with its angle, because the letters become a wall
+   rather than a depression. What is not done is *finding* the face: the caller gives an
+   XY point and takes the topmost surface over it, so a string on a cylinder's side or
+   under an overhang has no call yet.
 3. **Fonts without `glyf`.** CFF-flavoured OpenType is refused by name; the outlines need
    a different curve algebra to read. On this machine that is 3 of 205 installed fonts,
    all icon fonts, which is why it is last.

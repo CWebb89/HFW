@@ -173,6 +173,19 @@ impl SurfacePoint {
     }
 }
 
+/// The two Euler angles that turn a prism standing on `+Z` onto this face.
+///
+/// `MeshTransform` applies its rotations in X then Y then Z order, so a rotation with no
+/// Z component has a closed form: `sin(x) = -ny` and `tan(y) = nx / nz`. A normal pointing
+/// along +-Y leaves the second angle undefined and the first at a right angle.
+pub fn lean_degrees(point: &SurfacePoint) -> (f64, f64) {
+    let (nx, ny, nz) = point.normal;
+    if ny.abs() > 0.999_999 {
+        (-ny.signum() * 90.0, 0.0)
+    } else {
+        ((-ny).asin().to_degrees(), nx.atan2(nz).to_degrees())
+    }
+}
 /// The topmost face of `mesh` directly above or below `(x, y)`.
 ///
 /// This is the question an emboss asks before it can put a string anywhere: where is the
@@ -411,6 +424,79 @@ pub fn z_coord_mm(z: f64) -> Result<Coord, TextError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A prism built on `+Z` leans onto the face, and the angles do what they claim.
+    ///
+    /// The check is the rotation itself: run the two angles the way `MeshTransform` runs
+    /// them - X then Y - over the unit normal `+Z`, and it has to come out as the face's
+    /// normal. Written against the angles rather than against a mesh so a wrong sign shows
+    /// here instead of as letters floating off a slope.
+    #[test]
+    fn the_lean_angles_turn_up_to_the_face_normal() {
+        let turn = |normal: (f64, f64, f64)| {
+            let point = SurfacePoint {
+                at: (0.0, 0.0, 0.0),
+                normal,
+            };
+            let (x, y) = lean_degrees(&point);
+            let (sx, cx) = x.to_radians().sin_cos();
+            let (sy, cy) = y.to_radians().sin_cos();
+            // Ry * Rx applied to (0, 0, 1).
+            (sy * cx, -sx, cy * cx)
+        };
+        for normal in [
+            (0.0, 0.0, 1.0),
+            (0.0, 0.0, -1.0),
+            (0.5, 0.0, 0.866_025_4),
+            (0.0, 0.5, 0.866_025_4),
+            (0.0, -0.5, 0.866_025_4),
+            (0.577_350_3, 0.577_350_3, 0.577_350_3),
+            (
+                -std::f64::consts::FRAC_1_SQRT_2,
+                0.0,
+                std::f64::consts::FRAC_1_SQRT_2,
+            ),
+        ] {
+            let got = turn(normal);
+            let pairs = [(got.0, normal.0), (got.1, normal.1), (got.2, normal.2)];
+            for (a, b) in pairs {
+                assert!((a - b).abs() < 1e-6, "{normal:?} came out {got:?}");
+            }
+        }
+    }
+
+    /// A top surface is the face a nozzle meets first, with the normal turned up.
+    #[test]
+    fn a_tilted_triangle_reports_its_own_normal() {
+        // A ramp rising 45 degrees along X: the face from (0,0,0) to (10,0,10).
+        let mesh = Mesh::new(
+            vec![
+                Point3::from_mm(0.0, 0.0, 0.0).unwrap(),
+                Point3::from_mm(10.0, 0.0, 10.0).unwrap(),
+                Point3::from_mm(0.0, 10.0, 0.0).unwrap(),
+                Point3::from_mm(10.0, 10.0, 10.0).unwrap(),
+            ],
+            vec![Triangle([0, 1, 2]), Triangle([2, 1, 3])],
+        )
+        .unwrap();
+        // Over (2, 2) the ramp is at z 2, and its normal is the 45 degree ramp's.
+        let point = top_surface_under(&mesh, 2.0, 2.0).expect("a surface over the ramp");
+        assert!((point.at.2 - 2.0).abs() < 1e-9, "height {:?}", point.at);
+        assert!(
+            (point.tilt_degrees() - 45.0).abs() < 1e-6,
+            "{:?}",
+            point.normal
+        );
+        // A surface rising along +X faces back along it: the upward normal of z = x is
+        // (-1, 0, 1) / sqrt(2), not (+1, 0, 1) / sqrt(2).
+        let expected = -std::f64::consts::FRAC_1_SQRT_2;
+        assert!(
+            (point.normal.0 - expected).abs() < 1e-6,
+            "{:?}",
+            point.normal
+        );
+        assert!(point.normal.2 > 0.0, "the normal did not turn up");
+    }
 
     fn ring(points: &[(f64, f64)]) -> Ring {
         points.iter().map(|(x, y)| [*x, *y]).collect()

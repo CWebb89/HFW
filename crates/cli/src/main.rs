@@ -1445,13 +1445,14 @@ fn load_plate(o: &Options, factors: [f64; 3]) -> Result<Vec<PlatePart>, String> 
                     parts[target].name
                 )
             })?;
-        // A flat prism on a face that leans would float at one end and sink at the other,
-        // so the refusal says the angle and which way to fix it.
-        if surface.tilt_degrees() > 5.0 {
+        // The prism leans with the face, so a slope is fine. Past eighty degrees it is not:
+        // the letters become a wall rather than a depression, and their lower layers
+        // overhang the surface they sit on.
+        if surface.tilt_degrees() > 80.0 {
             return Err(format!(
-                "--emboss: the face under ({mid_x:.1}, {mid_y:.1}) leans {:.1} degrees; only a ",
+                "--emboss: the face under ({mid_x:.1}, {mid_y:.1}) leans {:.1} degrees, too ",
                 surface.tilt_degrees()
-            ) + "flat top can take a prism built on the XY plane");
+            ) + "steep to hold an engraving");
         }
         let face = hfw_font::Face::load(&spec.font, 0)
             .map_err(|error| format!("--emboss-font {}: {error}", spec.font.display()))?;
@@ -1470,16 +1471,35 @@ fn load_plate(o: &Options, factors: [f64; 3]) -> Result<Vec<PlatePart>, String> 
                 spec.font.display()
             ));
         }
-        let transform = hfw_engine::MeshTransform {
-            translation_mm: [
-                surface.at.0 - 0.5 * width,
-                surface.at.1,
-                surface.at.2 - spec.depth_mm,
-            ],
-            ..hfw_engine::MeshTransform::default()
-        };
+        let (low_x, low_y, high_x, high_y) = mesh
+            .xy_bounds_mm()
+            .ok_or_else(|| "--emboss: the prism has no geometry".to_owned())?;
+        let anchor = [0.5 * (low_x + high_x), 0.5 * (low_y + high_y), 0.0];
+        let (nx, ny, nz) = surface.normal;
+        let (tilt_x, tilt_y) = hfw_text::lean_degrees(&surface);
         let placed = mesh
-            .transformed(transform)
+            .transformed(hfw_engine::MeshTransform {
+                translation_mm: [-anchor[0], -anchor[1], -anchor[2]],
+                ..hfw_engine::MeshTransform::default()
+            })
+            .and_then(|mesh| {
+                mesh.transformed(hfw_engine::MeshTransform {
+                    rotation_degrees: [tilt_x, tilt_y, 0.0],
+                    ..hfw_engine::MeshTransform::default()
+                })
+            })
+            .and_then(|mesh| {
+                mesh.transformed(hfw_engine::MeshTransform {
+                    // Down the normal is into the surface, which is what makes this an
+                    // engraving rather than a label standing on the part.
+                    translation_mm: [
+                        surface.at.0 - spec.depth_mm * nx,
+                        surface.at.1 - spec.depth_mm * ny,
+                        surface.at.2 - spec.depth_mm * nz,
+                    ],
+                    ..hfw_engine::MeshTransform::default()
+                })
+            })
             .map_err(|error| error.to_string())?;
         outln!(
             "emboss {:?}: {width:.3} mm wide, {:.1} mm into the top of {} at z {:.2}",
