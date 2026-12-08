@@ -2049,6 +2049,21 @@ fn bridge_height(cfg: &PrinterConfig, layer_height: f64) -> f64 {
     }
 }
 
+/// The height one bridge bead is printed at.
+///
+/// Only an *external* bridge - one that spans air - gets the nozzle-tall bead. An internal bridge
+/// rests on sparse fill: the plastic below it is support, so the extra material lands on support that
+/// is already there and shows up as over-extrusion, not as a stronger span. Measured with both kinds
+/// thickened: the torus went +7.7 % and the overhang coupon +8.2 % against the reference mean, while
+/// the shape that actually spans, bridge30, closed from -5.3 % to +0.1 % (docs/BUGS.md, B-4).
+fn bead_height(feature: Feature, cfg: &PrinterConfig, layer_height: f64) -> f64 {
+    if feature == Feature::Bridge {
+        bridge_height(cfg, layer_height)
+    } else {
+        layer_height
+    }
+}
+
 /// Bridge flow multiplier, adjusted with the span past `bridge_span_ref`.
 ///
 /// Sag is not linear in flow, and the sign is not obvious: an external bridge
@@ -3081,7 +3096,7 @@ impl Writer<'_> {
         }
         let (height, flow) = if path.feature.is_bridge() {
             (
-                bridge_height(self.cfg, height),
+                bead_height(path.feature, self.cfg, height),
                 self.cfg.flow * bridge_flow_scale(self.cfg, path.span),
             )
         } else {
@@ -3813,7 +3828,7 @@ pub fn generate_with_extras(
                 let widest = p.width.iter().cloned().fold(0.0, f64::max).max(1e-6);
                 if p.feature.is_bridge() {
                     let section = widest
-                        * bridge_height(cfg, height)
+                        * bead_height(p.feature, cfg, height)
                         * cfg.flow
                         * bridge_flow_scale(cfg, p.span);
                     let speed = bridge_speed_span(cfg, p.span).min(cfg.max_speed);

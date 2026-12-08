@@ -8,52 +8,57 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 
 
-## B-4 — the thick bridge bead is right and the bridge *tag* was landing on the wrong layers (tag fixed 2026-12-08, bead still off)
+## B-4 — the bridge tag landed one layer late and the thick bead followed the wrong class (both fixed 2026-12-08)
 
-**The bead.** One nozzle diameter of material per bridge line instead of one layer height is what both
-references print — their own G-code says `;HEIGHT:0.4` on every bridge line — and it is 1.79x the
-plastic of a layer-height bead, which is most of bridge30's −5.3 %.
+**Three defects, and the third explains why "turn the thick bead on" never closed bridge30.**
 
-**The tag was landing one layer late, and the probe shows it.** `bridged` was `solid ∩ sparse_below`,
-and `sparse_below_bits` masked **layer k−1's** cells while being compared against **layer k's** solid
-fill. On bridge30's plate (legs stop at z = 16.0, plate above):
+**1. The tag masked the wrong layer.** `bridged` was `solid ∩ sparse_below`, and
+`sparse_below_bits` masked **layer k−1's** cells while being compared against **layer k's** solid fill.
+On bridge30's plate (legs stop at z = 16.0):
 
 | layer | cells with nothing underneath | cells the tag saw as unsupported |
 | ---: | ---: | ---: |
-| 80, the first plate layer over the 30 mm gap | **30 000** | **4 598** |
+| 80, first plate layer over the 30 mm gap | **30 000** | **4 598** |
 | 81–83, resting on that plate | 0 | 8 000 each |
 
-So the layer that spans air was refused and the three above it were tagged. Fixed: the mask is now
-this layer's cells (`bits(k) ∩ !solid(k−1)`), and the classifier asks two different questions, because
-"resting on not-solid" is two claims:
+The layer that spans air was refused and the three above it were tagged. The mask is now this layer's
+cells (`bits(k) ∩ !solid(k−1)`).
 
-- **over sparse fill** — the lines below support the layer in principle, which is what an internal
-  bridge is, and every layer of a 15 % interior qualifies. Tagged as before.
-- **over air** — the layer spans a gap, and a gap must be **anchored on two opposite sides**
-  (`anchored_both_sides`). A cantilever's underside is over air too and rests on one side only; the
-  references print that as an overhang, not a bridge.
+**2. "Resting on not-solid" is two claims.** Over sparse fill the lines below support the layer in
+principle — an *internal bridge*, and every layer of a 15 % interior is one. Over air the layer spans a
+gap, and a span has to be **anchored on two opposite sides** (`anchored_both_sides`): a cantilever's
+underside is over air too and rests on one edge, and the references print that as an overhang.
+Measured on the coupon, the one-sided rule took its bridge lines from 44 000 cells to none.
 
-**Measured after, `profiles/voron_klipper.cfg`, thick bead off:**
+**3. The bead followed the whole class.** `Feature::InternalBridge` is thickened by
+`thick_bridges`, and that class held both kinds, so thicken-on also put a nozzle-tall bead on layers
+resting on sparse fill — support that was already there. Measured with it on and both kinds thickened:
+torus **+7.7 %** and the overhang coupon **+8.2 %** against the reference mean. The classifier now emits
+`Kind::Bridge` for a line over air and `Kind::InternalBridge` for a line on sparse fill, and
+`bead_height` thickens only `Feature::Bridge`.
+
+**Measured after, `profiles/voron_klipper.cfg` (thick bead on, `bridge_flow = 0.785`):**
 
 | shape | before | after |
 | --- | ---: | ---: |
-| bridge30 | 2 199.9 (−5.3 %) | **2 236.8 (−3.8 %)** |
-| torus | 2 312.9 (+1.2 %) | 2 312.9 (+1.2 %) |
-| overhang coupon | 2 449.5 (−1.6 %) | 2 449.5 (−1.6 %) |
+| bridge30 | 2 199.9 (−5.3 %) | **2 273.3 (−2.2 %)** — its deck 967.4 against 946.9–1 057.4 |
+| torus | 2 312.9 (+1.2 %) | **2 281.0 (−0.2 %)** |
+| overhang coupon | 2 449.5 (−1.6 %) | **2 453.5 (−1.4 %)** |
+| overhang_tall | 4 550.5 (−2.1 %) | 4 554.5 (−2.0 %) |
+| the Benchy | 10 190.1 (−0.4 %) | **10 191.1 (−0.4 %)** |
 
-The tag now sits on the layer that spans (bridge30's skin 894.0 → 930.9, still −7.1 % of the reference
-mean, which is the missing nozzle-tall bead) and the cantilever is no longer called a bridge.
+`bridge_flow` went from 1.0 to the measured 0.785: both references *state* 1.0 but deposit
+0.1256 mm³ per millimetre of a nozzle-tall bead, which is 78.5 % of what 1.0 would put there.
 
-**Why the bead is still off.** It follows the whole `InternalBridge` class, and that class now holds
-both kinds. With it on: bridge30 **+3.6 %**, torus **+7.7 %**, coupon **+8.2 %** — the thick bead lands
-on the sparse-resting layers the references print at one layer. The remaining step is one kind for the
-air span (which is what the references thicken) and one for the sparse-resting bridge; that is a writer
-change as well as a classifier one, so it is named here rather than half-done.
+**What is still wrong, and it is not the bead.** `overhang_span` reads **+3.3 %** because this engine
+tags the whole 800 mm² underside as a span while the references tag less of it, and the topmost layer of
+a boxy part is short: on the cube, z = 19.20 reads 64.58 mm³ against 106.22 (the per-layer table below),
+which is most of that shape's −2.1 %. Both are class questions, not bead questions.
 
 **Reproduce.**
 
     python3 scripts/oracle.py fixtures/bridge30.stl fixtures/torus.stl fixtures/overhang.stl --markdown
-    HFW_BRIDGE_PROBE=1 target/release/hfw-cli fixtures/bridge30.stl --profile profiles/voron_klipper.cfg --gcode /tmp/b.gcode
+    python3 scripts/oracle.py fixtures/cube.stl --layers
 
 ## B-3 — a 10 mm pillar was filled solid where the references leave sparse (cause found and fixed 2026-12-08)
 

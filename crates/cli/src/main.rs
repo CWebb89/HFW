@@ -115,6 +115,8 @@ Infill:
                                 print as ordinary solid infill.
   --bridge-cross-hatch <0|1>  Print two crossing strands across each gap before
                                 the bridge fill.
+  --thick-bridges <0|1>       Print a bridge line one nozzle diameter tall instead
+                                of one layer height.
   --support <0|1>             Generate supports under overhangs.
   --support-style <style>     normal (projected columns) or tree.
 
@@ -231,6 +233,7 @@ struct Options {
     resolution: Option<f64>,
     max_bridge_length: Option<f64>,
     cross_hatch: Option<bool>,
+    thick_bridges: Option<bool>,
     support: Option<bool>,
     support_style: Option<SupportStyle>,
     skin_top: Option<usize>,
@@ -317,6 +320,7 @@ impl Options {
             resolution: None,
             max_bridge_length: None,
             cross_hatch: None,
+            thick_bridges: None,
             support: None,
             support_style: None,
             skin_top: None,
@@ -660,6 +664,15 @@ fn parse_arguments() -> Result<Option<Options>, String> {
                     &next_value(&mut arguments, "--max-bridge-length")?,
                     "--max-bridge-length",
                 )?)
+            }
+            "--thick-bridges" => {
+                o.thick_bridges = Some(
+                    match next_value(&mut arguments, "--thick-bridges")?.as_str() {
+                        "1" | "on" => true,
+                        "0" | "off" => false,
+                        other => return Err(format!("invalid --thick-bridges value: {other}")),
+                    },
+                )
             }
             "--bridge-cross-hatch" => {
                 o.cross_hatch = Some(
@@ -1008,6 +1021,11 @@ fn run_cli() -> Result<(), String> {
     if let Some(flow) = o.flow {
         if let Some(cfg) = o.profile_config.as_mut() {
             cfg.flow = flow;
+        }
+    }
+    if let Some(thick) = o.thick_bridges {
+        if let Some(cfg) = o.profile_config.as_mut() {
+            cfg.thick_bridges = thick;
         }
     }
     if let Some(hatch) = o.cross_hatch {

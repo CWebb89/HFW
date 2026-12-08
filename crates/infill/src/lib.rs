@@ -764,7 +764,10 @@ impl<'a> MaskCache<'a> {
         // Islands under the area threshold are solid too, and they are solid on
         // every layer they appear on.
         if ip.solid_below_area > 0.0 && ip.density > 0.0 {
-            let inset = inset_region(&self.regions[k], ip.inner_offset(p));
+            // The question is what the layer *below* has there, so the island footprint is that
+            // layer's, in the same cell space. Taking this layer's instead let the island's own
+            // outline through on the first layer above it, where the island has already ended.
+            let inset = inset_region(&self.regions[below], ip.inner_offset(p));
             if let Some(small) = small_island_bits(&inset, &self.grid, ip.solid_below_area) {
                 for (word, bits) in out.iter_mut().zip(&small) {
                     *word &= !*bits;
@@ -1985,14 +1988,14 @@ pub fn infill_layer(
         let air = cache.air_below_bits(k);
         let over_air: Vec<u64> = solid.iter().zip(&air).map(|(s, a)| s & a).collect();
         let below = cache.below_bits(k);
-        let spans = anchored_both_sides(&over_air, &below, &grid.grid);
+        let air_spans = anchored_both_sides(&over_air, &below, &grid.grid);
         let over_sparse_only: Vec<u64> = solid
             .iter()
             .zip(&over_sparse)
             .zip(&air)
             .map(|((s, o), a)| s & o & !a)
             .collect();
-        let bridged: Vec<u64> = spans
+        let bridged: Vec<u64> = air_spans
             .iter()
             .zip(&over_sparse_only)
             .map(|(a, b)| a | b)
@@ -2036,8 +2039,21 @@ pub fn infill_layer(
                 }
             }
             if let Some((_, mut bridge)) = best {
+                // Two kinds, because the writer thickens one and not the other. A line over *air*
+                // is the span both references print one nozzle diameter tall; a line resting on
+                // sparse fill is supported already, and thickening it double-prints over that
+                // support - measured at +7.7 % on the torus and +8.2 % on the overhang coupon when
+                // both kinds were thickened (docs/BUGS.md, B-4).
+                let limit = ip.bridge.max_length;
                 for line in &mut bridge {
-                    line.kind = Kind::InternalBridge;
+                    let len = line.pts[0].dist(line.pts[1]);
+                    line.kind = if limit > 0.0 && len > limit {
+                        Kind::Solid
+                    } else if line_lands_in(&air_spans, &grid.grid, line) {
+                        Kind::Bridge
+                    } else {
+                        Kind::InternalBridge
+                    };
                 }
                 lines.extend(bridge);
             }
