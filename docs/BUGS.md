@@ -1865,6 +1865,52 @@ sparse coverage against both references before touching its region. Reverted; th
 
 ---
 
+## The gap-fill lap is smaller than this file said, and the deficit is detection (2026-12-09)
+
+**The claim being tested.** B-7 said the references' gap beads are 0.49 mm (OrcaSlicer) and 0.57 mm
+(PrusaSlicer) against this engine's 0.41 "at the same median bead length — i.e. they overlap onto both
+neighbours", and that a blanket lap would be "over-extrude by 15 % on purpose".
+
+**A bar with one known strip settles the width.** A 40 × 1.06 × 4 mm box, three perimeters, sliced by
+`scripts/oracle.py /tmp/bar106.stl --keep`. Its middle strip is 0.26 mm wide, and all three files tag it:
+
+| file | class | bead width | thin class | total |
+| --- | --- | ---: | ---: | ---: |
+| OrcaSlicer | `Gap infill` | 0.30292 | 47.5 | 162.5 |
+| PrusaSlicer | `Gap fill` | 0.345842 | 40.8 | 155.7 |
+| this engine, exact (shipped) | `middle` | 0.26 | **40.2** | **155.2** |
+
+So on a free-standing strip the references lap 0.04 and 0.09 mm *total*, this engine laps nothing, and
+this is the one row where the file's own "match their lap" reading cannot hold: exact beats both
+references here (−8.9 % thin, −2.4 % total, below both). B-7's 0.49/0.57 figures are what the references
+do inside *enclosed* gaps on a real part, where the strip sits between two wall stacks rather than
+between the two surfaces of a 1.06 mm bar.
+
+**The lap that reading implies was implemented and measured, and it is too big.** `side_ray` already
+gives the walk the strip's width; the experiment added 0.08 mm a side at emission, but only for a strand
+whose two edges both have part material beyond them (`RegionIndex::contains` of the layer's own region,
+probed half a bead out, then two beads out). Half-bead guard:
+
+| file | thin | total |
+| --- | ---: | ---: |
+| this engine, exact | 40.2 | 155.2 |
+| this engine, lap 0.16 mm | 65.0 | **180.0 (+13 % over both)** |
+| OrcaSlicer | 47.5 | 162.5 |
+| PrusaSlicer | 40.8 | 155.7 |
+
+`every_bar_is_covered_by_its_own_beads` refuses it too: a 1.06 mm bar reads 1.144 of its own area, and a
+1.86 mm bar 1.079 with the probe at two beads. Reverted; the two guards and this table are the evidence
+for the next attempt, which is 0.02-0.045 mm a side if the enclosed case ever needs it.
+
+**What the numbers say to do instead.** The Benchy's −11 % and the taper's −69 % are *strips we do not
+detect*, not beads we print too narrow, and the sub-0.1 mm beads we do print (134 against PrusaSlicer's
+322 and OrcaSlicer's 1 135) are the other half of the same question: which strips count. That is a
+detection experiment — per layer, per strip, both references' `;TYPE:` blocks against ours, on
+`fixtures/taper_wall.stl` first because its deficit is the largest and its geometry is one wedge — and
+it is not a width constant.
+
+---
+
 ## The internal-bridge label is a policy difference, not a defect, and nothing separates the layers
 
 **Measured and closed 2026-12-07.** The last behavioural difference the Benchy showed: this engine
