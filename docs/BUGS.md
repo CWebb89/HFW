@@ -8,6 +8,71 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 
 
+## B-7 — the three questions the class differences came down to, and what the measurements answered
+
+Written 2026-12-09 at the end of the day that closed the unprintable gap bead (B-6). Three defects
+were being chased; two of them turned out to be design differences and the third was refuted by the
+references' own G-code. Each is recorded with the number that settles it, because "this differs from
+libslic3r" is not the same claim as "this is wrong".
+
+### 1. Gap fill: the references lap their strands onto the walls, this engine meets them exactly
+
+The thin class on the Benchy is 502.6 mm³ here against 565.0 (PrusaSlicer) and 632.4 (OrcaSlicer);
+on taper_wall it is 19.0 against 59.3 and 65.2; on the torus 19.1 against 4.5 and 7.0. Their gap-fill
+beads measure 0.49 (OrcaSlicer) and 0.57 (PrusaSlicer) mm wide against this engine's 0.41, at the same
+median bead length — i.e. **they overlap onto both neighbours**, which is what welds a strand to the
+wall, and the engine's `(width + h) / 2` rule deliberately does not.
+
+Lapping was implemented two ways and both were measured, not argued:
+
+| version | Benchy thin | taper thin | thin_wall (0.3 mm) | bar sweep |
+| --- | ---: | ---: | ---: | --- |
+| exact meeting (shipped) | 502.6 | 19.0 | **89.0** | every bar within 1.2 % of its area |
+| lap every strand | 648.5 | 26.8 | **124.5 (+38 %)** | — |
+| lap only strands longer than three beads | 502.6 | 19.0 | 89.0 | holds, but no strand qualifies |
+
+A blanket lap inflates a free-standing 0.3 mm wall by 38 % (it prints outside the part) and takes a
+1.06 mm bar to **1.107** of its own area, which `every_bar_is_covered_by_its_own_beads` refuses; the
+"sliver only" rule never fires because **every** gap strand is longer than three beads. So the class
+deficit is not a width defect to tune: adopting the lap is a decision to over-extrude by 15 % on
+purpose, and it belongs in a decision record, not in a bug fix.
+
+### 2. An internal bridge is one layer height here and one nozzle diameter there — and the class is not separable by depth
+
+The bead is measured off their files: 0.1284 mm³/mm (PrusaSlicer) and 0.1256 (OrcaSlicer) against this
+engine's 0.0800, and squashing it is what closes the cube's one short layer (77.86 → 106.22 mm³).
+
+Squashing it everywhere was tried, with a depth guard on the sparse-resting half — a span has to be a
+span, and the depths of each shape's deepest tagged layer are **cube 10.00, overhang coupon 10.00 and
+2.60, bridge30 1.70, torus 0.28, sphere 0.20** mm:
+
+| shape | shipped | depth guard + squash |
+| --- | ---: | ---: |
+| cube | −2.1 % | **−0.7 %** |
+| bridge30 | −2.1 % | **−0.6 %** |
+| torus | −0.2 % | **+1.3 %** |
+| sphere | −1.2 % | −0.9 % |
+| overhang coupon | −1.4 % | **+2.0 %** |
+| overhang_span | +3.3 % | **+8.6 %** |
+| the Benchy | −0.4 % | **+0.8 %** |
+
+The guard does what it was built for (the torus's 0.20-0.28 mm bands stop being bridged) and the cube
+and bridge30 improve, but `overhang_span` and the coupon get worse: **depth alone does not separate a
+span from a solid layer over sparse fill**, because the two shapes that the references treat oppositely
+are both 10 mm deep. Reverted; the depth table is the evidence the next attempt needs.
+
+### 3. The 0.300 mm sideways step in the wall is in libslic3r's own G-code, on the same layer
+
+HR-2 asked for a wall path that does not step sideways one line width, and for a coarser chord budget.
+Measured on **PrusaSlicer's file for the Benchy, layer 160**, the external perimeter contains
+`(112.13, 106.55) -> (111.83, 106.55)` — a **0.300 mm** move perpendicular to the wall — and then
+`0.10, 0.06, 0.12` mm chords around the same bend. The step is the hull's own ledge, not a transition
+this engine invented, and the chords are the source outline's vertices: raising the arc tolerance from
+0.02 to 0.05 changed neither bead count nor chord lengths on that layer.
+
+So HR-2's two plan items are **withdrawn**: the plan matches the reference, and what made it look wrong
+was the renderer (nextlayer-rust D133, which drops no beads now).
+
 ## B-6 — a gap strand asked for a bead 2.9 line widths wide (fixed 2026-12-09)
 
 **What was wrong.** The gap pass measures the gap at each sample and hands the writer a width *per
