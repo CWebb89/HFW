@@ -1373,3 +1373,36 @@ mean −1.1 %). The corpus job `overhang-support` moved −1.83 % and was re-rec
 
 **Reverses** by dropping the adjacent-layer test; `a_support_below_a_plate_does_not_give_it_a_shell_band`
 names the failure.
+
+## DECISION-33: the preview's non-extruding moves and printing values are recorded where they are written
+
+The reference's preview legend carries an **Options** group (travel, wipe, retract,
+unretract, seam, filament change, colour change, pause, custom G-code) and **thirteen**
+view types (feature, height, line width, speed, actual speed, fan, temperature, flow,
+actual flow, layer time, layer time log, tool, filament). The planner carries neither: a
+travel, a retraction, a wipe and a seam are the writer's decisions, and speed, fan and
+temperature are chosen where the command is emitted. The Rust application's
+`docs/HFW-REQUESTS.md` HR-4 and HR-5 ask for both as data.
+
+**Decision.** `hfw_gcode::Gcode` carries a `MovePlan`: every move, appended at the point
+its command is written (`Writer::record`), not derived by a second pass. An extruding move
+carries its feature, bead width, speed, volumetric flow, fan duty and nozzle target; travel,
+wipe, retract, unretract and seam carry geometry only, and retract/unretract/seam are
+zero-length events at their position. One row per layer carries the layer's move range and
+its estimated seconds (the same kinematic planner the header's time comes from). Cost: one
+`push` per emitted move, **104 bytes per move** (`size_of::<PlannedMove>`, pinned by a test),
+which is 52 MB at the 500k-move worst case — less than the G-code text the caller already
+holds. The list is the whole file: skirt, brim, raft and in-layer strokes are in it, so a
+caller that used to append the skirt from `skirt_paths` must not add it twice. Measured on
+the cube fixture: **5,086 moves over 100 layers**, and a perimeter bead's flow is
+`bead_area(width, height) × flow × speed` to 1e-9.
+
+**Why not read it back from the file.** The writer emits `F` only when the feed changes and
+`;TYPE:` only when the feature does, so a reader has to reconstruct both. **Why not compute
+it from the plan.** Travel is routed (`route::detour`), a retraction is conditional
+(`only_retract_when_crossing_perimeters`, firmware retraction), and the seam is moved by
+alignment and paint — a recompute would be a different answer from the file. The whole point
+is that the picture and the printed line are the same decision, so they are the same call.
+
+**Reverses** by deleting the field and its recording calls; in this repository only the tests read
+it, and the writer's own output is unchanged.

@@ -10,6 +10,7 @@ use hfw_toolpath::{InLayerPolyline, Marker, MarkerKind, Painted, SeamPaint};
 use hfw_walls::{Kind, Line};
 
 use crate::error::GcodeError;
+use crate::move_plan::{MoveKind, MovePlan, PlannedLayerMoves, PlannedMove};
 use crate::route;
 use crate::time::{Move as TimedMove, Planner, Tune};
 
@@ -203,6 +204,13 @@ pub struct Gcode {
     pub text: String,
     /// Totals for that file.
     pub stats: GcodeStats,
+    /// Every move the file prints, recorded where it was written.
+    ///
+    /// The non-extruding moves carry no plastic and no `;TYPE:`, so they are not in the
+    /// text in a form a preview can read back; the extruding ones carry the speed, flow,
+    /// fan and temperature the writer chose. Recorded in the same pass as `text`, so the
+    /// picture and the file cannot describe different plans.
+    pub moves: MovePlan,
     /// Encoded thumbnails, in the order the profile asked for them.
     ///
     /// Present whether or not `text` carries them: the comment block is written
@@ -2443,6 +2451,14 @@ struct Writer<'a> {
     layer_bridges: Vec<(V2, V2)>,
     /// Seam of every closed loop written on the layer below, by object and feature.
     seam_prev: HashMap<(u16, u8), Vec<SeamMark>>,
+    /// Every move written, for the preview (see [`crate::MovePlan`]).
+    moves: MovePlan,
+    /// Layer the moves being written belong to.
+    layer: u32,
+    /// Height the nozzle is actually at, which a Z hop changes and `z` does not.
+    head_z: f64,
+    /// Nozzle target in force, in degrees Celsius.
+    temperature: f64,
 }
 
 /// A wall that climbs while it prints.
@@ -2715,6 +2731,41 @@ impl Writer<'_> {
         }
     }
 
+    /// Appends one move to the preview's list.
+    ///
+    /// Called where the move is written, not where it is planned: the fan duty, the
+    /// speed and the temperature are the ones in force at this point in the file, and
+    /// that is what the preview must colour by.
+    #[allow(clippy::too_many_arguments)]
+    fn record(
+        &mut self,
+        start: V2,
+        end: V2,
+        z0: f64,
+        z1: f64,
+        kind: MoveKind,
+        feature: Option<Feature>,
+        width: f64,
+        speed: f64,
+        flow: f64,
+    ) {
+        self.moves.moves.push(PlannedMove {
+            start: [start.x, start.y, z0],
+            end: [end.x, end.y, z1],
+            kind,
+            feature,
+            width_start: width,
+            width_end: width,
+            speed,
+            flow,
+            fan: self.fan_pwm as f64 * 100.0 / 255.0,
+            temperature: self.temperature,
+            layer: self.layer,
+            tool: 0,
+            filament: 0,
+        });
+    }
+
     fn e_move(&mut self, delta: f64, speed: f64) {
         let speed = match feed_ceiling(self.cfg, Axis::E) {
             0.0 => speed,
@@ -2737,6 +2788,17 @@ impl Writer<'_> {
                 self.stats.retractions += 1;
                 self.timed_stop();
                 self.timed_add(self.cfg.retract_len / self.cfg.retract_speed);
+                self.record(
+                    self.pos,
+                    self.pos,
+                    self.z,
+                    self.z,
+                    MoveKind::Retract,
+                    None,
+                    0.0,
+                    self.cfg.retract_speed,
+                    0.0,
+                );
             }
             return;
         }
@@ -2746,6 +2808,17 @@ impl Writer<'_> {
             self.stats.retractions += 1;
             self.timed_stop();
             self.timed_add(self.cfg.retract_len / self.cfg.retract_speed);
+            self.record(
+                self.pos,
+                self.pos,
+                self.z,
+                self.z,
+                MoveKind::Retract,
+                None,
+                0.0,
+                self.cfg.retract_speed,
+                0.0,
+            );
         }
     }
 
@@ -2757,6 +2830,17 @@ impl Writer<'_> {
                 let distance = self.cfg.retract_len + self.cfg.retract_restart_extra;
                 self.timed_stop();
                 self.timed_add(distance / self.cfg.retract_speed);
+                self.record(
+                    self.pos,
+                    self.pos,
+                    self.z,
+                    self.z,
+                    MoveKind::Unretract,
+                    None,
+                    0.0,
+                    self.cfg.retract_speed,
+                    0.0,
+                );
             }
             return;
         }
@@ -2771,6 +2855,17 @@ impl Writer<'_> {
             self.retracted = false;
             self.timed_stop();
             self.timed_add(distance / speed);
+            self.record(
+                self.pos,
+                self.pos,
+                self.z,
+                self.z,
+                MoveKind::Unretract,
+                None,
+                0.0,
+                speed,
+                0.0,
+            );
         }
     }
 
@@ -2809,6 +2904,17 @@ impl Writer<'_> {
         );
         self.last_f = speed * 60.0;
         self.stats.travel_mm += self.cfg.wipe_distance;
+        self.record(
+            from,
+            arrived,
+            self.z,
+            self.z,
+            MoveKind::Wipe,
+            None,
+            0.0,
+            speed,
+            0.0,
+        );
         self.timed_stop();
         self.timed_add(self.cfg.wipe_distance / speed);
         self.pos = to;
@@ -2828,9 +2934,21 @@ impl Writer<'_> {
         self.last_f = feed * 60.0;
         let rise = (z - self.z).abs();
         if rise > 1e-9 {
+            self.record(
+                self.pos,
+                self.pos,
+                self.head_z,
+                z,
+                MoveKind::Travel,
+                None,
+                0.0,
+                feed,
+                0.0,
+            );
             self.timed_stop();
             self.timed_add(rise / feed);
         }
+        self.head_z = z;
     }
 
     fn travel(&mut self, to: V2, threshold: f64) {
@@ -2936,6 +3054,7 @@ impl Writer<'_> {
             0.0 => self.cfg.travel_speed,
             ceiling => self.cfg.travel_speed.min(ceiling),
         };
+        let mut prev = from;
         for point in &via {
             let _ = writeln!(
                 self.out,
@@ -2944,6 +3063,18 @@ impl Writer<'_> {
                 point.y,
                 travel_speed * 60.0
             );
+            self.record(
+                prev,
+                *point,
+                self.z,
+                self.z,
+                MoveKind::Travel,
+                None,
+                0.0,
+                travel_speed,
+                0.0,
+            );
+            prev = *point;
         }
         let _ = writeln!(
             self.out,
@@ -2951,6 +3082,17 @@ impl Writer<'_> {
             self.snap(to.x),
             self.snap(to.y),
             travel_speed * 60.0
+        );
+        self.record(
+            prev,
+            V2::new(self.snap(to.x), self.snap(to.y)),
+            self.z,
+            self.z,
+            MoveKind::Travel,
+            None,
+            0.0,
+            travel_speed,
+            0.0,
         );
         self.last_f = travel_speed * 60.0;
         if travel_accel > 0.0 && !self.no_hop {
@@ -2980,6 +3122,17 @@ impl Writer<'_> {
                 travel_speed * 60.0 * 0.5
             );
             self.last_f = travel_speed * 60.0 * 0.5;
+            self.record(
+                from,
+                to,
+                self.z,
+                self.z,
+                MoveKind::Travel,
+                None,
+                0.0,
+                travel_speed * 0.5,
+                0.0,
+            );
             self.pos = to;
             self.stats.travel_mm += d;
             self.timed_move(TimedMove {
@@ -3140,6 +3293,19 @@ impl Writer<'_> {
             return;
         }
         self.travel(pts[0], threshold);
+        if path.closed && is_perimeter(path.feature) {
+            self.record(
+                pts[0],
+                pts[0],
+                self.z,
+                self.z,
+                MoveKind::Seam,
+                None,
+                0.0,
+                0.0,
+                0.0,
+            );
+        }
         let segments = if closed { n } else { n - 1 };
         if is_perimeter(path.feature) {
             for i in 0..segments {
@@ -3255,6 +3421,19 @@ impl Writer<'_> {
                 spiral.z = spiral.from + spiral.rise * frac;
                 spiral.z
             });
+            let z_end = spiral_z.unwrap_or(self.z);
+            self.record(
+                pts[from % n],
+                b,
+                self.head_z,
+                z_end,
+                MoveKind::Extrude,
+                Some(path.feature),
+                width,
+                speed,
+                section_area(path.feature, width, height) * flow * speed,
+            );
+            self.head_z = z_end;
             match arc {
                 Some((centre, clockwise)) => {
                     let origin = pts[from % n];
@@ -3497,6 +3676,14 @@ pub fn generate_with_extras(
         prev_bridges: Vec::new(),
         layer_bridges: Vec::new(),
         seam_prev: HashMap::new(),
+        moves: MovePlan::default(),
+        layer: 0,
+        head_z: 0.0,
+        temperature: if cfg.first_nozzle_temp > 0.0 {
+            cfg.first_nozzle_temp
+        } else {
+            cfg.nozzle_temp
+        },
     };
     // The reference dialects hand a machine's start G-code where the part sits, so
     // its bed-mesh probe can be kept inside the plate the part leaves it.
@@ -3722,6 +3909,21 @@ pub fn generate_with_extras(
     let mut printed = 0usize;
     let z_shift = cfg.z_offset;
     for layer in layers {
+        // The preview's layer table: where this layer starts in the move list, and
+        // what it is estimated to cost. A layer that is skipped below never gets an
+        // entry, so the table has one row per layer the file prints.
+        let first_move = if printed == 0 {
+            0
+        } else {
+            w.moves.moves.len() as u32
+        };
+        let layer_seconds_from = w.time.seconds();
+        w.layer = printed as u32;
+        w.temperature = if printed == 0 && cfg.first_nozzle_temp > 0.0 {
+            cfg.first_nozzle_temp
+        } else {
+            cfg.nozzle_temp
+        };
         let height = layer.height();
         let z = layer.print_z - z0 + raft_z + z_shift;
         let z_bottom = layer.bottom_z - z0 + raft_z + z_shift;
@@ -4017,6 +4219,14 @@ pub fn generate_with_extras(
         }
         w.restore_limits();
         w.print_in_layer(in_layer, z);
+        w.moves.layers.push(PlannedLayerMoves {
+            index: printed,
+            print_z: z,
+            bottom_z: z_bottom,
+            first_move,
+            move_count: w.moves.moves.len() as u32 - first_move,
+            seconds: w.time.seconds() - layer_seconds_from,
+        });
         if !cfg.layer_gcode.trim().is_empty() {
             let weight = format!("{:.3}", w.stats.volume_mm3 / 1000.0 * cfg.filament_density);
             let per_layer = [
@@ -4034,6 +4244,11 @@ pub fn generate_with_extras(
     w.retract();
     let top = (w.z + 10.0).min(cfg.max_z);
     w.z_move(top);
+    // The finish retract and lift are the last layer's moves: the plan covers the whole
+    // file, so the table's last row has to as well.
+    if let Some(last) = w.moves.layers.last_mut() {
+        last.move_count = w.moves.moves.len() as u32 - last.first_move;
+    }
     // The end of the print is the last layer as far as a machine's end G-code is
     // concerned: `{if layer_z < max_print_height}` lifts the head for a tall part
     // and leaves it where it is for a short one.
@@ -4129,6 +4344,7 @@ pub fn generate_with_extras(
         text: substituted,
         stats,
         thumbnails,
+        moves: w.moves,
     })
 }
 

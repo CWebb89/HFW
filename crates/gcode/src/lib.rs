@@ -17,6 +17,7 @@
 #![forbid(unsafe_code)]
 
 mod error;
+mod move_plan;
 mod route;
 mod time;
 mod writer;
@@ -26,6 +27,7 @@ pub mod thumb;
 pub mod verify;
 
 pub use error::GcodeError;
+pub use move_plan::{MoveKind, MovePlan, PlannedLayerMoves, PlannedMove};
 pub use time::{Move, Planner, Tune};
 pub use verify::{verify, VerifyReport};
 pub use writer::{

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use hfw_config::{Flavor, PrinterConfig};
 use hfw_engine::{run, InfillPattern, Job, Mesh, Settings};
-use hfw_gcode::{generate, verify, Gcode, GcodeError};
+use hfw_gcode::{generate, verify, Feature, Gcode, GcodeError, MoveKind};
 
 fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -2736,6 +2736,14 @@ fn an_in_layer_stroke_prints_once_inside_its_own_layer() {
     .expect("the job writes");
     assert_eq!(gcode.text.matches(";TYPE:Custom").count(), 1);
     assert_eq!(gcode.text.matches("M104 S240").count(), 1);
+    assert!(
+        gcode
+            .moves
+            .moves
+            .iter()
+            .any(|m| m.kind == MoveKind::Extrude && m.feature == Some(Feature::Custom)),
+        "an in-layer stroke is a bead and belongs in the move plan"
+    );
 
     let custom = gcode
         .text
@@ -2924,5 +2932,169 @@ fn the_width_comment_names_the_bead_the_e_values_deposit() {
         "the bridge exemption above must be exercised by this job, or it hides a class that is \
          short for the wrong reason: {:?}",
         seen.keys().collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn the_move_plan_partitions_the_file_it_was_written_from() {
+    let cfg = voron();
+    let (gcode, job) = make("cube.stl", &cfg);
+    let plan = &gcode.moves;
+    assert!(!plan.moves.is_empty(), "a slice records its moves");
+    assert_eq!(
+        plan.layers.len(),
+        job.layers.len(),
+        "one row per layer the file prints"
+    );
+    let mut next = 0u32;
+    for (i, layer) in plan.layers.iter().enumerate() {
+        assert_eq!(layer.index, i, "the table is in print order");
+        assert_eq!(
+            layer.first_move, next,
+            "layer {i} starts where the previous one ended"
+        );
+        assert!(layer.move_count > 0, "layer {i} printed no move");
+        assert!(layer.print_z > layer.bottom_z);
+        assert!(layer.seconds.is_finite() && layer.seconds > 0.0);
+        next += layer.move_count;
+    }
+    assert_eq!(
+        next as usize,
+        plan.moves.len(),
+        "every move belongs to exactly one layer"
+    );
+
+    // Both halves of the reference's legend: the beads, and the moves that are not
+    // beads. The first layer owns the skirt, so it starts at move 0.
+    for kind in [
+        MoveKind::Extrude,
+        MoveKind::Travel,
+        MoveKind::Retract,
+        MoveKind::Unretract,
+        MoveKind::Seam,
+    ] {
+        assert!(
+            plan.count(kind) > 0,
+            "{kind:?} never appears in a cube slice"
+        );
+    }
+    assert_eq!(plan.layers[0].first_move, 0, "the skirt belongs to layer 0");
+    assert!(
+        plan.moves
+            .iter()
+            .any(|m| m.layer == 0 && m.feature == Some(Feature::Skirt)),
+        "the profile prints a skirt and the plan does not contain it"
+    );
+    assert!(plan.seconds() > 0.0);
+    assert!(plan.seconds() <= gcode.stats.est_seconds + 1.0);
+    for m in &plan.moves {
+        assert!((0.0..=100.0).contains(&m.fan), "fan {} is a duty", m.fan);
+        assert!(m.speed >= 0.0);
+        assert!(m.temperature > 0.0, "every move has a nozzle target");
+        assert_eq!(m.tool, 0);
+        assert_eq!(m.filament, 0);
+        match m.kind {
+            MoveKind::Extrude => {
+                assert!(m.feature.is_some(), "a bead carries its feature");
+                assert!(m.width_start > 0.0 && m.width_end > 0.0);
+                assert!(m.speed > 0.0 && m.flow > 0.0);
+            }
+            MoveKind::Seam | MoveKind::Retract | MoveKind::Unretract => {
+                assert_eq!(m.start, m.end, "{:?} does not move", m.kind);
+                assert!(m.feature.is_none());
+                assert_eq!(m.flow, 0.0);
+            }
+            MoveKind::Travel | MoveKind::Wipe => {
+                assert!(m.feature.is_none());
+                assert_eq!(m.flow, 0.0);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_beads_flow_is_the_section_it_prints() {
+    let cfg = voron();
+    let (gcode, _) = make("cube.stl", &cfg);
+    let plan = &gcode.moves;
+    let mut checked = 0;
+    for m in &plan.moves {
+        if m.kind != MoveKind::Extrude {
+            continue;
+        }
+        // Perimeter beads are plain: no bridge squash, no combined-layer flow.
+        if !matches!(m.feature, Some(Feature::Outer) | Some(Feature::Inner)) {
+            continue;
+        }
+        let layer = &plan.layers[m.layer as usize];
+        let height = layer.print_z - layer.bottom_z;
+        // A perimeter bead has a rounded section, which is what `bead_area` is.
+        let expected = hfw_gcode::bead_area(m.width_start, height) * cfg.flow * m.speed;
+        assert!(
+            (m.flow - expected).abs() <= expected * 1e-9 + 1e-9,
+            "a {:?} bead of {} x {} mm at {} mm/s flows {} mm3/s, not {expected}",
+            m.feature,
+            m.width_start,
+            height,
+            m.speed,
+            m.flow
+        );
+        checked += 1;
+    }
+    assert!(checked > 100, "only {checked} perimeter beads were checked");
+}
+
+#[test]
+fn every_extruding_move_in_the_plan_is_one_move_in_the_file() {
+    let cfg = voron();
+    let (gcode, _) = make("cube.stl", &cfg);
+    let in_file = gcode
+        .text
+        .lines()
+        .filter(|line| {
+            (line.starts_with("G1 X") || line.starts_with("G2 X") || line.starts_with("G3 X"))
+                && line.contains(" E")
+        })
+        .count();
+    assert_eq!(
+        in_file,
+        gcode.moves.count(MoveKind::Extrude),
+        "the plan and the file disagree about how many beads there are"
+    );
+}
+
+#[test]
+fn a_wipe_is_recorded_with_its_own_geometry() {
+    let mut cfg = voron();
+    cfg.wipe = true;
+    cfg.wipe_distance = 1.0;
+    let (gcode, _) = make("cube.stl", &cfg);
+    let wipes: Vec<_> = gcode
+        .moves
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Wipe)
+        .collect();
+    assert!(!wipes.is_empty(), "wipe is on and nothing wiped");
+    for m in wipes {
+        let length = ((m.end[0] - m.start[0]).powi(2) + (m.end[1] - m.start[1]).powi(2)).sqrt();
+        assert!(
+            (length - cfg.wipe_distance).abs() < 0.02,
+            "a wipe of {} mm was recorded as {length} mm",
+            cfg.wipe_distance
+        );
+        assert!(m.speed > 0.0);
+        assert_eq!(m.flow, 0.0);
+    }
+}
+
+#[test]
+fn the_move_plan_is_deterministic() {
+    let cfg = voron();
+    let (a, _) = make("cube.stl", &cfg);
+    let (b, _) = make("cube.stl", &cfg);
+    assert_eq!(
+        a.moves, b.moves,
+        "the same input recorded a different move list"
     );
 }

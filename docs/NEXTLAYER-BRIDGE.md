@@ -741,6 +741,33 @@ replacements are possible:
 
 Measured cost of either: **not measured** (needs the application built).
 
+## P8.4a The Rust application's preview: `Gcode::moves` (2026-12-09)
+
+The Rust replacement for the application (`~/dev/NextLayer-rust`) links these crates rather
+than the C ABI. Its `docs/HFW-REQUESTS.md` HR-4 and HR-5 ask for the moves that do not
+extrude — travel, wipe, retract, unretract, seam — and for the values each move is printed
+at, because its preview otherwise had nothing but beads and roles.
+
+`hfw_gcode::Gcode` now carries `moves: MovePlan`:
+
+- `MovePlan::moves: Vec<PlannedMove>` — every move the file prints, in order. `kind` is
+  `Extrude`, `Travel`, `Wipe`, `Retract`, `Unretract` or `Seam`; an extruding move also
+  has `feature`, `width_start`/`width_end`, `speed` (mm/s), `flow` (mm³/s), `fan` (0-100)
+  and `temperature` (°C). Retract, unretract and seam are zero-length at their position.
+  `tool` and `filament` are present for the last two view types and are always 0, because
+  this engine is single-extruder.
+- `MovePlan::layers: Vec<PlannedLayerMoves>` — one row per printed layer: `print_z`,
+  `bottom_z`, `first_move`, `move_count`, and `seconds` (the same kinematic estimate the
+  file header carries).
+- `MovePlan::count(kind)` and `MovePlan::seconds()` for the legend's per-kind counts.
+
+The moves are recorded at the point each command is written, so the list and the text are
+one pass (DECISION-33). Integration for `nextlayer-hfw`: read `written.moves` instead of
+building a `Toolpath` from `job.layers` with `toolpath_from_job_with_skirt`. The list
+already contains the skirt, brim, raft and in-layer strokes, so do **not** add
+`skirt_paths` again. Roles still come from `feature_of`; `Actual speed` and `Actual flow`
+equal the planned values because this engine emits no `M220`.
+
 ## Arrangement: the engine packs rectangles, so `Arranger` stays C++ (2026-11-21)
 
 **Decision: silhouette/NFP packing is not in scope for `crates/plate`.** `hfw_plate_arrange`

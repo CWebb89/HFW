@@ -24,6 +24,7 @@ fn gcode(text: &str, thumbnails: Vec<Image>) -> Gcode {
             ..GcodeStats::default()
         },
         thumbnails,
+        moves: hfw_gcode::MovePlan::default(),
     }
 }
 

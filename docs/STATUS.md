@@ -269,6 +269,15 @@ Two more that matter when deciding whether to trust the output:
   writer gives it, grouped per layer. The label comes from the writer's own mapping,
   so a viewer cannot group a path differently from the `;TYPE:` marker in the file a
   printer runs.
+- The move plan (`hfw_gcode::Gcode::moves`, `hfw_gcode::MovePlan`): every machine move
+  the writer emits — beads with their feature, width, speed, volumetric flow, fan duty
+  and nozzle temperature, and the travel, wipe, retract, unretract and seam moves with
+  their geometry — plus one row per layer with its move range and estimated seconds.
+  Each is recorded where the command is written, so a preview and the file cannot
+  describe different plans. This is what the Rust application's `docs/HFW-REQUESTS.md`
+  HR-4 and HR-5 ask for; `crates/gcode/tests/gcode.rs` checks that the layer ranges
+  partition the list, that a perimeter bead's flow is its section times speed, that the
+  extruding count equals the file's, and that the list is deterministic.
 - Per-object settings from one key at a time (`Settings::apply_key`, the ABI's
   `hfw_plate_object_set`, the command line's `--object-settings`): 52 print-level
   settings can be set on a single object, by this engine's name or the dialect's, and
