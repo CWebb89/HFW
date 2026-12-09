@@ -26,8 +26,8 @@ slices through `hfw-cli`; it is where screen comparison happens, not where work 
 
 **385 settings defined, 374 applicable to one extruder, 312 applied (83 %), 5 partial, 57 missing.
 Outside the multi-material bucket: 312 of 318 (98 %).** Panel against **OrcaSlicer** (the judge is
-named and version-pinned; PrusaSlicer is context): median 1.0 %, no row above both references, and on
-the four models where the references agree within 2 % the engine is within 1 %. Against the model's
+named and version-pinned; PrusaSlicer is context): median 0.8 %, no row above both references, and on
+the two models where the references agree within 2 % the engine is within 1 %. Against the model's
 own volume at 100 % density it is −0.45 % to +0.28 % (the + is the fill-row join, `DECISION-37`).
 Gate: 88 sections, 753 tests, green.
 

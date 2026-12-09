@@ -220,3 +220,27 @@ which runs the program and reads its output; a reference's *source* is not read.
 semantic question cannot be answered by measurement - as `printf` widths cannot - it is
 answered from the language the dialect is written in (C's `printf`) rather than from the
 implementation that uses it.
+
+## The three planners added on 2026-12-09 (DECISION-36, 37)
+
+Three algorithms were written into `toolpath` and `gcode` after the first printed Benchy. None of
+them reads a reference's source; each was built from a measured difference and its behaviour is
+checked by counting the reference's own G-code.
+
+- **Island ordering** (`gcode::writer::islands`). The idea — print one island to completion before
+  starting the next — is what both reference slicers do, and it is visible in their output as the
+  order of the `;TYPE:` blocks. The implementation is own design: a union-find over exact
+  segment-to-segment distances, with the candidate pairs taken from a grid of bead-sized cells, and
+  the island label fixed to the smallest path index so the order stays deterministic. The claim that
+  a bounding box cannot be used for this is measured, not assumed: it welded the hull of the Benchy
+  to the cabin inside it and changed nothing.
+- **Fill-row join** (`toolpath::connect_open_fills`). Also visible in the references' output: their
+  solid skin is one stroke per region, this engine's was one stroke per row. What was measured is
+  the size of the difference (travels under the retraction threshold: 7 022 against 2 805) and what
+  the join costs in volume (1 % of a solid cube). The trim that keeps the cost at 1 % instead of
+  3.8 % is own design and is described by its measurement, not by any source.
+- **One seam anchor per object** (`gcode::writer::object_seam_anchors`, `align_to_anchor`). The
+  *name* `aligned` and its meaning — every layer's seam in the same place — come from the reference
+  dialects, which this engine already parses. The construction is own design: one rear-centre point
+  per object measured over the whole stack, then the nearest vertex on each loop, which replaced a
+  per-layer tracker that swapped loops and produced the streak the print showed.

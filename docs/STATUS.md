@@ -13,7 +13,7 @@ checks it. It is the engine the Rust application (`~/dev/NextLayer-rust`) links 
 |---|---|---|---|
 | Settings coverage | **312 of 374** (83 %) | of every setting the reference dialect defines and a one-extruder machine can use, 312 change the output | `python3 tools/gen-settings-ledger.py --check` |
 | Single-extruder coverage | **312 of 318** (98 %) | the same, ignoring the 56 rows that need a second extruder | same |
-| Automated gate | **85 sections, 749 tests (13 skipped), all passing** | every feature is exercised by running the real program and reading the real file | `fish scripts/test-hfw.fish` |
+| Automated gate | **88 sections, 753 tests (13 skipped), all passing** | every feature is exercised by running the real program and reading the real file | `fish scripts/test-hfw.fish` |
 | Deposit vs the model | **−0.15 % to −0.71 %** on six fixtures | the plastic in the file against the volume the mesh encloses — the only standard no slicer can move | `scripts/oracle.py <model> --density 1.0 --truth` |
 
 The 62 unapplied settings are bucketed by cost in `SETTINGS-GAPS.md`: 56 need a toolchanger, 1 is
@@ -29,42 +29,42 @@ other way). PrusaSlicer is printed as context. The yardstick used to be the mean
 made the target a number neither slicer produces: they differ by 1-8 % in total and up to 20 % by
 class on these models.
 
-**Median 1.0 % from OrcaSlicer, no model above both references, and 5 rows sit inside the interval
-the two references bound.** On the four models whose references agree within 2 %, the engine is
-within 1 %.
+**Median 0.8 % from OrcaSlicer, no model above both references, and 5 rows sit inside the interval
+the two references bound.** On the two models whose references agree within 2 %, the engine is
+within 1 % (cube −0.2 %, stress_gear +0.8 %).
 
 | model | HFW mm³ | Orca mm³ | Prusa mm³ | gap vs mean |
 |---|---:|---:|---:|---:|
-| cube | 3259.3 | 3274.7 | 3307.6 | −1.0 % |
-| sphere | 4818.6 | 4878.0 | 4990.9 | −2.3 % |
-| torus | 2261.5 | 2244.1 | 2328.3 | −1.1 % |
-| cone | 3304.3 | 3152.1 | 3355.9 | +1.5 % (between) |
-| bridge30 | 2123.4 | 2257.1 | 2391.3 | −8.6 % |
-| overhang | 2424.9 | 2451.7 | 2527.2 | −2.6 % |
-| overhang_span | 4631.9 | 4637.9 | 4769.2 | −1.5 % |
-| overhang_tall | 4549.1 | 4599.4 | 4696.8 | −2.1 % |
-| stress_gear | 4553.2 | 4537.3 | 4603.1 | −0.4 % (between) |
-| taper_wall | 538.4 | 543.1 | 585.8 | −4.6 % |
+| cube | 3269.7 | 3274.7 | 3307.6 | −0.7 % |
+| sphere | 4830.1 | 4878.0 | 4990.9 | −2.1 % |
+| torus | 2278.3 | 2244.1 | 2328.3 | −0.3 % (between) |
+| cone | 3316.0 | 3152.1 | 3355.9 | +1.9 % (between) |
+| bridge30 | 2164.0 | 2257.1 | 2391.3 | −6.9 % |
+| overhang | 2440.6 | 2451.7 | 2527.2 | −2.0 % |
+| overhang_span | 4655.1 | 4637.9 | 4769.2 | −1.0 % (between) |
+| overhang_tall | 4564.8 | 4599.4 | 4696.8 | −1.8 % |
+| stress_gear | 4572.3 | 4537.3 | 4603.1 | ±0.0 % (between) |
+| taper_wall | 540.2 | 543.1 | 585.8 | −4.3 % |
 | thin_wall | 89.0 | 0.0 | 90.0 | −1.1 % (one reference) |
-| 3DBenchy | 10207.2 | 9913.7 | 10547.2 | −0.2 % (between) |
+| 3DBenchy | 10213.8 | 9913.7 | 10547.2 | −0.2 % (between) |
 
     cd ~/dev/HFW && python3 scripts/oracle.py fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl \
         fixtures/cone.stl fixtures/bridge30.stl fixtures/overhang.stl fixtures/overhang_span.stl \
         fixtures/overhang_tall.stl fixtures/stress_gear.stl fixtures/taper_wall.stl \
         fixtures/thin_wall.stl ~/downloads/3DBenchy.stl --markdown
 
-**What the panel says, in one line each.** Walls are right on nine of twelve models (−0.2 to +0.7 %);
+**What the panel says, in one line each.** Walls are right on nine of twelve models (−0.4 to +0.7 %);
 the exceptions are `taper_wall` (+7.2 %, whose profile asks for a width below one bead, so it is
 printed at its measured width), `stress_gear` (−2.8 %, its wall paths) and `thin_wall`, which has no
 wall class at all. Sparse fill is within 3.5 % everywhere except the Benchy (−10.1 %). Solid skin is
-the one class that swings both ways — the sphere −8.8 %, bridge30 −14.0 %, the cone +15.7 %, the
-Benchy +19.4 % — and it is the class where the two references differ from each other by 14-20 % on
+the one class that swings both ways — the sphere −8.5 %, bridge30 −10.2 %, the cone +15.9 %, the
+Benchy +21.1 % — and it is the class where the two references differ from each other by 14-20 % on
 these very models, so it is a policy split, not a defect (`docs/BUGS.md`, 2026-12-09). The thin class
 is a label and a detection question, measured and closed; one number cannot tune it.
 
-The four rows with a deviation over 2 % — cone +5.1 %, bridge30 −5.7 %, the Benchy +3.3 % — are all
-on models where the references disagree by 5-7 % with each other. On the four models where they agree
-within 2 %, this engine is within 1 % of OrcaSlicer.
+The three rows with a deviation over 2 % from OrcaSlicer — cone +5.2 %, bridge30 −4.1 %, the Benchy
++3.0 % — are all on models where the references disagree by 5-7 % with each other. On the two models
+where they agree within 2 %, this engine is within 1 % of OrcaSlicer.
 
 A 2 % total gap on a 20 mm cube is about 0.07 mm of material spread over each face — a fifth of one
 layer. It is not visible as a hole; it is visible as a surface that comes out very slightly thin.
