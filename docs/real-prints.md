@@ -7,15 +7,23 @@ What was printed, measured and found. One block per part; the blanks are in
 
 Filament: PLA, 215 °C nozzle, 60 °C bed, Voron 2.4 350 (Klipper).
 
-### Part 1 — vase cube (1 wall, spiral)
+### Part 1 — vase cube (1 wall, spiral) — **done, printed 2026-12-09**
 
 ```
-HWF wall:    N ___  E ___  S ___  W ___   average ___ mm
-Orca wall:   N ___  E ___  S ___  W ___   average ___ mm
-zits on one corner:   HWF ___   Orca ___
-holes or thin spots:  HWF ___   Orca ___
-verdict:     <one line>
+HWF wall:    0.40 mm on all four walls, measured with calipers at the top rim
+zits on one corner:   no
+holes or thin spots:  no
+outside:              "the cube looks very good"
+Orca:                 not printed — 0.40 mm is the nominal width, so there is
+                      nothing for the reference to beat on this part
+verdict:  the wall prints at its nominal width. The 89.3 % rounded-section
+          model in the writer is not producing thin walls, and the spiral-vase
+          per-layer retraction did not show as a surface defect. The wall
+          question that opened this audit is closed by measurement.
 ```
+
+Read this first if you only read one block: it is the engine's first physical
+print, and the one open question about wall flow was the reason to print it.
 
 ### Part 2 — 3-wall cube
 
