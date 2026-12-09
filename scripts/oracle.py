@@ -139,6 +139,15 @@ EXPECTED = {
         "the taper passes through widths below one bead, printed at their measured width",
         0.25,
     ),
+    # The two references' support volumes differ by 9.5 % here (OrcaSlicer 3700 mm3,
+    # PrusaSlicer 2813), which is more than the tolerance itself, so no single reference can
+    # judge this model: this engine carries 2747 mm3 of support, -2.8 % from PrusaSlicer and
+    # -25.8 % from OrcaSlicer. It is listed so the disagreement is visible in every run
+    # rather than hidden by a mean.
+    "overhang_tall.stl": (
+        "the references' own support volumes differ by 9.5 %; this engine is with PrusaSlicer",
+        0.25,
+    ),
 }
 
 
@@ -598,6 +607,12 @@ def compare(results, tolerance, model, reference="orca"):
     """
     # "other" is printed when it is non-zero, because a table of classes that does not add
     # up to its own total is a table a reader cannot check.
+    # A reference can refuse a model - OrcaSlicer calls `thin_wall.stl` an empty first layer -
+    # and a run that fails because one of them stayed home would hide the other's verdict.
+    # The named reference is the judge when it answered; otherwise the one that did, and the
+    # summary says which (the warning above already says the spread is not measured).
+    names = [n for n in results if n != "hfw"]
+    anchor_name = reference if reference in names else (names[0] if names else None)
     order = ["wall", "skin", "sparse", "thin", "other"]
     rows = []
     for kind in order:
@@ -605,17 +620,17 @@ def compare(results, tolerance, model, reference="orca"):
         if all(v == 0.0 for v in values.values()):
             continue
         hfw = values.get("hfw", 0.0)
-        anchor = values.get(reference, 0.0)
+        anchor = values.get(anchor_name, 0.0) if anchor_name else 0.0
         delta = (hfw - anchor) / anchor * 100.0 if anchor > 0 else float("nan")
         rows.append((kind, hfw, values.get("orca", 0.0), values.get("prusa", 0.0), delta))
     total = {name: sum(r.values()) for name, r in results.items()}
     refs = [v for name, v in total.items() if name != "hfw"]
-    anchor_total = total.get(reference, 0.0)
+    anchor_total = total.get(anchor_name, 0.0) if anchor_name else 0.0
     delta = (total.get("hfw", 0.0) - anchor_total) / anchor_total if anchor_total else float("nan")
     references_agree = 0.0
     if len(refs) == 2 and max(refs) > 0:
         references_agree = abs(refs[0] - refs[1]) / max(refs)
-    status = "NONE" if not refs or reference not in total else (
+    status = "NONE" if not refs or anchor_name is None else (
         "PASS" if abs(delta) <= tolerance else "FAIL")
     # Two different questions, and the difference matters. The tolerance above is a
     # symmetric band around the reference mean; "between the references" is the stricter
@@ -642,6 +657,7 @@ def compare(results, tolerance, model, reference="orca"):
         references_agree,
         len(refs),
         placement,
+        anchor_name,
     )
 
 
@@ -721,6 +737,49 @@ def report_layers(produced, worst=6):
         print(f"      {kind:8s} hfw {hfw:8.2f}  ref {ref:8.2f}  {delta:+8.2f} ({pct:+6.1f}%)")
 
 
+def mesh_volume(path):
+    """The volume of a closed mesh, exactly, from its triangles.
+
+    This is the one number in this file that owes nothing to a slicer: a closed, consistently
+    wound surface encloses a volume, and the divergence theorem gives it as the sum of
+    `dot(a, cross(b, c)) / 6` over its triangles. It is the standard every slicer in the panel
+    is judged by, so a fixture's answer does not move when OrcaSlicer is upgraded or when one
+    of them changes a label.
+
+    Read as binary first and as ASCII when that fails: a binary STL's triangle count is at
+    offset 80 and must account for the file length exactly, which is a cheap and reliable test.
+    """
+    import struct
+
+    data = open(path, "rb").read()
+    tris = []
+    guessed = None
+    if len(data) > 84:
+        count = struct.unpack("<I", data[80:84])[0]
+        if 84 + count * 50 == len(data):
+            guessed = "binary"
+    if guessed == "binary":
+        for i in range(count):
+            base = 84 + i * 50 + 12
+            v = struct.unpack("<9f", data[base:base + 36])
+            tris.append(((v[0], v[1], v[2]), (v[3], v[4], v[5]), (v[6], v[7], v[8])))
+    else:
+        vertices = []
+        for line in data.decode("utf-8", "replace").splitlines():
+            parts = line.split()
+            if len(parts) == 4 and parts[0].lower() == "vertex":
+                vertices.append(tuple(float(x) for x in parts[1:]))
+        tris = [tuple(vertices[i:i + 3]) for i in range(0, len(vertices) - 2, 3)]
+    total = 0.0
+    for a, b, c in tris:
+        total += (
+            a[0] * (b[1] * c[2] - b[2] * c[1])
+            + a[1] * (b[2] * c[0] - b[0] * c[2])
+            + a[2] * (b[0] * c[1] - b[1] * c[0])
+        ) / 6.0
+    return abs(total)
+
+
 def slicer_version(binary):
     """The first line that names a version, or the binary's path when it will not say.
 
@@ -754,6 +813,9 @@ def main():
     parser.add_argument("--pattern", default="rectilinear")
     parser.add_argument("--tolerance", type=float, default=0.10,
                         help="fractional tolerance against the named reference")
+    parser.add_argument("--truth", action="store_true",
+                        help="judge against the model's own volume instead of the reference: "
+                             "only meaningful with --density 1.0")
     parser.add_argument("--reference", default="orca", choices=("orca", "prusa"),
                         help="the slicer this engine is judged against; the other is context")
     parser.add_argument("--markdown", action="store_true")
@@ -808,19 +870,40 @@ def main():
         times = {name: parse_time(path) for name, path in produced.items()}
         reason, tolerance = EXPECTED.get(
             os.path.basename(models[0]) if len(models) == 1 else "", (None, args.tolerance))
-        rows, total, total_delta, worst, status, agreement, reference_count, placement = (
-            compare(results, tolerance, label, args.reference))
+        (rows, total, total_delta, worst, status, agreement, reference_count, placement,
+         anchor) = compare(results, tolerance, label, args.reference)
         # The reference moves between releases, and a bar that quietly moves with it is not a
         # bar: the binary that produced this row is named once, in the summary line below.
         if not printed_reference:
             printed_reference = True
-            binary = args.orca if args.reference == "orca" else args.prusa
-            print(f"  reference {args.reference}: {slicer_version(binary)}")
+            binary = args.orca if (anchor or args.reference) == "orca" else args.prusa
+            print(f"  reference {anchor or args.reference}: {slicer_version(binary)}")
         spread_text = (
             f"reference spread {agreement * 100:.1f}%"
             if reference_count >= 2
             else "one reference: no spread to report"
         )
+        truth = mesh_volume(models[0]) if len(models) == 1 else None
+        if args.truth and truth:
+            truth_rows = []
+            for name, per in results.items():
+                vol = sum(per.values())
+                truth_rows.append((name, vol, (vol - truth) / truth * 100.0))
+            worst_name, worst_vol, worst_dev = max(truth_rows, key=lambda r: abs(r[2]))
+            if args.markdown:
+                print(f"| slicer | deposited mm3 | model mm3 | vs model |")
+                print("|---|---:|---:|---:|")
+                for name, vol, dev in truth_rows:
+                    print(f"| {name} | {vol:.1f} | {truth:.1f} | {dev:+.2f}% |")
+                print()
+            else:
+                print(f"  {'slicer':8s} {'deposited':>12s} {'model':>10s} {'vs model':>9s}")
+                for name, vol, dev in truth_rows:
+                    print(f"  {name:8s} {vol:12.1f} {truth:10.1f} {dev:+8.2f}%")
+            hfw_dev = [dev for name, _, dev in truth_rows if name == "hfw"][0]
+            status = "PASS" if abs(hfw_dev) <= tolerance * 100.0 else "FAIL"
+            print(f"  {status}: hfw {hfw_dev:+.2f}% from the model's own volume "
+                  f"({truth:.1f} mm3), tolerance {tolerance * 100:.0f}%")
         where_text = f"hfw {placement}"
         if reference_count < 2:
             print(
@@ -830,7 +913,7 @@ def main():
             )
 
         if args.markdown:
-            print(f"| feature | hfw mm3 | Orca mm3 | Prusa mm3 | hfw vs {args.reference} |")
+            print(f"| feature | hfw mm3 | Orca mm3 | Prusa mm3 | hfw vs {anchor} |")
             print("|---|---:|---:|---:|---:|")
             for kind, h, o, p, delta in rows:
                 print(f"| {kind} | {h:.1f} | {o:.1f} | {p:.1f} | {delta:+.1f}% |")
@@ -839,12 +922,12 @@ def main():
             time_row = time_line(times)
             if time_row:
                 print(time_row.replace("  ", "| ", 1))
-            print(f"\n`{status}` total deviation {total_delta:+.1f}% from {args.reference} "
+            print(f"\n`{status}` total deviation {total_delta:+.1f}% from {anchor} "
                   f"(tolerance {tolerance * 100:.0f}%), " + spread_text + f", {where_text}"
                   + (f" — expected divergence: {reason}" if reason else "") + "\n")
         else:
             print(f"  {'feature':8s} {'hfw':>10s} {'Orca':>10s} {'Prusa':>10s} "
-                  f"{'vs ' + args.reference:>9s}")
+                  f"{'vs ' + (anchor or args.reference):>9s}")
             for kind, h, o, p, delta in rows:
                 print(f"  {kind:8s} {h:10.1f} {o:10.1f} {p:10.1f} {delta:+8.1f}%")
             print(f"  {'total':8s} {total.get('hfw', 0):10.1f} {total.get('orca', 0):10.1f} "
@@ -852,7 +935,7 @@ def main():
             time_row = time_line(times)
             if time_row:
                 print(time_row)
-            print(f"  {status}: total deviation {total_delta:+.1f}% from {args.reference} "
+            print(f"  {status}: total deviation {total_delta:+.1f}% from {anchor} "
                   f"(tolerance {tolerance * 100:.0f}%), " + spread_text + f", {where_text}")
             if reason:
                 print(f"  expected divergence: {reason}")

@@ -186,6 +186,18 @@ pub struct InfillParams {
     pub solid_below_area: f64,
     /// Overlap between infill endpoints and the perimeter shell.
     pub overlap: f64,
+    /// Overlap between a *solid* fill's edge and the shell, in millimetres.
+    ///
+    /// The references state this separately from the sparse fill's overlap
+    /// (`top_bottom_infill_wall_overlap`, 25 % of the width by default) because the two do
+    /// different jobs: sparse fill only has to tie into the shell, while a solid surface has
+    /// to meet it with no seam, so it reaches further in. This engine used the sparse value
+    /// for both, which cost 0.055 mm of fill width on every side. Measured at 100 % density
+    /// against the mesh's own volume, where the answer is arithmetic and no slicer is the
+    /// judge: cube −1.38 %, sphere −1.17 %, torus −1.69 %, cone −1.41 %, stress_gear
+    /// −1.10 % against OrcaSlicer's −0.2..−0.5 % (`scripts/oracle.py --density 1.0
+    /// --truth`). Zero means 25 % of the width.
+    pub skin_overlap: f64,
     /// Mask resolution used for skin classification.
     pub skin_res: f64,
     /// Sampling step used when finding where a line crosses into the shell.
@@ -251,6 +263,7 @@ impl InfillParams {
             solid_every: 0,
             solid_below_area: 64.75,
             overlap: 0.1 * w,
+            skin_overlap: 0.25 * w,
             skin_res: w / 4.0,
             step: w / 4.0,
             bridge: BridgeParams::new(w),
@@ -309,6 +322,7 @@ impl InfillParams {
             solid_width: self.solid_width * ratio,
             top_width: self.top_width * ratio,
             overlap: self.overlap * ratio,
+            skin_overlap: self.skin_overlap * ratio,
             skin_res: self.skin_res * ratio,
             step: self.step * ratio,
             anchor: self.anchor * ratio,
@@ -348,7 +362,12 @@ impl InfillParams {
     /// room for a line at all, which is what left the staircase annulus on a curved
     /// part to the perimeters.
     pub fn skin_offset(&self, p: &WallParams) -> f64 {
-        (p.thick_radius() - self.overlap).max(0.0)
+        let overlap = if self.skin_overlap > 0.0 {
+            self.skin_overlap
+        } else {
+            0.25 * self.width
+        };
+        (p.thick_radius() - overlap).max(0.0)
     }
 
     fn sparse_spacing(&self) -> f64 {

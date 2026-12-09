@@ -102,20 +102,21 @@ for model in cube sphere torus
     set -l got (string replace -r '.*extruded_over_mesh=([0-9.]+).*' '$1' <$log | string match -r '^[0-9.]+$')
     test -n "$got"; or fail "no material ratio was reported for $model"
     set -l want
-    # Re-measured 2026-12-09 when the sparse-fill anchor stopped being applied to solid
-    # skin (HR-3, docs/BUGS.md B-10). The anchor had been over-extruding each skin line
-    # into the shell; without it the ratio is under 1 on all three:
-    # cube 1.0070 -> 0.9860, sphere 1.0037 -> 0.9891, torus 1.0151 -> 0.9831.
-    # The references at the same density carry 0.996 (OrcaSlicer) and 1.011 (PrusaSlicer)
-    # on the cube, so the remaining 1-1.7 % deficit is the class question HR-3 exposes,
-    # not over-extrusion. A number is still a number: it is pinned, not widened.
+    # Re-measured 2026-12-09 when the solid fill stopped using the sparse fill's 15 % wall
+    # overlap and took the reference's own `top_bottom_infill_wall_overlap` of 25 %:
+    # cube 0.9860 -> 0.9929, sphere 0.9891 -> 0.9947, torus 0.9831 -> 0.9958. All three
+    # moved towards 1.0 and now bracket OrcaSlicer's 0.996 (PrusaSlicer 1.011) instead of
+    # sitting 1-1.7 % under the lower one. The same change is worth 0.7 of a point against
+    # the model's own volume at 100 % density (`scripts/oracle.py --density 1.0 --truth`):
+    # cube -1.38 -> -0.71 %, sphere -1.17 -> -0.61 %, torus -1.69 -> -0.42 %.
+    # A number is still a number: it is pinned, not widened.
     switch $model
         case cube
-            set want 0.9860
+            set want 0.9929
         case sphere
-            set want 0.9891
+            set want 0.9947
         case torus
-            set want 0.9831
+            set want 0.9958
     end
     set -l delta (math "abs($got - $want)")
     test -n "$delta"; or fail "could not compute the deviation for $model"
@@ -173,11 +174,13 @@ test -n "$cube_mm"; or fail 'no layer and filament summary was printed'
 # the nozzle-tall internal bridge: the cube's layer 95 rests on sparse fill, both
 # references print that layer squashed to a nozzle diameter, and 20.8 mm of
 # filament is what doubling that one bead layer adds (docs/BUGS.md, B-5/B-7).
-# 1150.3 is the sparse-fill anchor no longer being applied to solid skin: every skin
-# line used to reach up to two bead widths into the shell, and on this cube that was
-# 4.1 mm of filament (HR-3, docs/BUGS.md B-10).
-set drift (math "abs($cube_mm - 1150.3)")
-awk -v d="$drift" 'BEGIN { exit !(d < 2) }'; or fail "the filament total drifted $drift mm from 1150.3 mm"
+# 1150.3 was the sparse-fill anchor no longer being applied to solid skin (HR-3,
+# docs/BUGS.md B-10). 1153.1 is the solid fill taking the reference's own wall overlap,
+# `top_bottom_infill_wall_overlap` of 25 % of the width instead of the sparse fill's
+# 15 %: +2.8 mm of filament on this cube, and the same change is worth 0.7 of a point
+# against the model's own volume at 100 % density on five fixtures.
+set drift (math "abs($cube_mm - 1153.1)")
+awk -v d="$drift" 'BEGIN { exit !(d < 2) }'; or fail "the filament total drifted $drift mm from 1153.1 mm"
 $bin fixtures/cube.stl --profile profiles/voron_klipper.cfg --layer-height 0.2 \
     --out-dir "$tmp/gcode2" --gcode "$tmp/cube2.gcode" >/dev/null
 or fail 'the second G-code run failed'

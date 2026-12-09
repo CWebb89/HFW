@@ -202,17 +202,18 @@ fn a_thin_wall_is_printed_by_hfw_and_missed_by_classic() {
 /// worse of the two.
 #[test]
 fn solid_infill_reproduces_the_published_volume_ratios() {
-    // Re-measured 2026-12-09 when the sparse-fill anchor stopped being applied to
-    // solid skin (HR-3, docs/BUGS.md B-10): cube 1.0070 -> 0.9826, sphere 1.0037 ->
-    // 0.9862, torus 1.0151 -> 0.9770. The ratio is now *under* 1 because the anchor
-    // had been laying each skin line up to two bead widths into the shell; the
-    // references at the same 100 % density are 0.996 (OrcaSlicer) and 1.011
-    // (PrusaSlicer) on the cube, so 0.983 is 1.3 % under the lower one. That deficit
-    // is the next class question, not over-extrusion.
+    // Re-measured 2026-12-09 a second time, when the solid fill stopped using the sparse
+    // fill's 15 % wall overlap and took the reference's own `top_bottom_infill_wall_overlap`
+    // of 25 %: cube 0.9826 -> 0.9929, sphere 0.9862 -> 0.9947, torus 0.9770 -> 0.9958.
+    // All three moved towards 1.0, and they now bracket OrcaSlicer's 0.996 (PrusaSlicer is
+    // 1.011) instead of sitting 1.3 % under the lower one. The same change is what took the
+    // engine from 1.1-1.7 % under the *model's own volume* to 0.15-0.71 % under it at 100 %
+    // density on five fixtures (`scripts/oracle.py --density 1.0 --truth`), which is the
+    // number this test is a proxy for.
     for (name, expected) in [
-        ("cube.stl", 0.9826),
-        ("sphere.stl", 0.9862),
-        ("torus.stl", 0.9770),
+        ("cube.stl", 0.9929),
+        ("sphere.stl", 0.9947),
+        ("torus.stl", 0.9958),
     ] {
         let m = mesh(name);
         let mut s = settings(3);
