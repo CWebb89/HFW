@@ -1,61 +1,99 @@
-# Physical print tests
+# Print test sheet
 
-The oracle compares G-code and deposited volume. It cannot see a seam, a corner or
-a bridge. This is the plan for the part a human has to judge, and the score sheet
-to write the result on. **No claim of print equivalence is made until the sheet is
-filled in.**
+Three parts. For each one, print it with HFW and with OrcaSlicer, label them A and B
+without knowing which is which, then fill the blanks. Calipers and eyes only — no scale
+needed.
 
-Same printer (Voron), same filament, same profile (`profiles/voron_klipper.cfg`
-plus the machine's own start G-code), same layer height and temperatures. Slice
-each model twice: once with HFW, once with OrcaSlicer at matched settings. Print
-both, label them, and inspect without knowing which is which where possible.
+The files to print are in `~/print-test/`. Slice the Orca half with the settings in
+`#print-tests` at the bottom of this page so the only difference is the engine.
 
-## Models and what each one tests
+---
 
-| model | tests | what to look at |
-|---|---|---|
-| Benchy | everything at once, coarse | hull line, chimney, overhang underside, bow, top surface |
-| 20 mm calibration cube | dimensional accuracy, corners | calipers on X/Y/Z, corner sharpness, top surface finish |
-| thin-wall tower: ribs 0.3 / 0.4 / 0.5 / 0.8 / 1.2 mm | sub-bead widths, the gap pass | every rib present and continuous, no doubled strand, no groove beside it |
-| overhang test 20–70° | bridge/overhang speed and cooling | sag under each angle, curl at 60–70° |
-| bridge span 10 / 20 / 40 mm | bridge direction and fan | underside strands straight and unbroken, sag measured at mid-span |
-| stress gear (`fixtures/stress_gear.stl`, 6 mm) | wall coverage, small holes, thin rib | the 0.5 mm rib present, tooth tips sharp, 5 mm bore round |
-| Revolver plate (if printed) | plate-scale behaviour | first layer across all 18 parts, no stringing between parts |
+## Part 1 — vase cube: how wide is the wall?
 
-## Checklist per pair
+File: `cube-vase-hfw.gcode` (1 wall, spiral vase, 2-layer base). 8 minutes.
 
-1. **Wall gaps** — hold up to a light; any gap between perimeters. Score 0/1/2.
-2. **Corner sharpness** — tooth tips and cube corners; bevelled? rounded? Score 0/1/2.
-3. **Seam** — visually locate it; is it aligned layer to layer, is it a ridge or a
-   scar. Score 0/1/2 and note its position.
-4. **Top surface** — ripples, gaps between lines, pillowing. Score 0/1/2.
-5. **Bridge sag** — measure the lowest point under the 20 mm bridge with calipers.
-6. **Dimensional accuracy** — cube X and Y at mid-height, Z overall.
-7. **Sub-bead ribs** — present, continuous, and does the width look right for each.
-8. **Stringing** — hairs between separate parts on the plate. Score 0/1/2.
+Measure the wall with calipers at mid-height, four sides:
 
-## Score sheet
+| | HFW (___) | Orca (___) |
+| --- | --- | --- |
+| north wall | | |
+| east wall | | |
+| south wall | | |
+| west wall | | |
+| **average** | | |
 
-Write one block per model per engine into `docs/real-prints.md`:
+Then look at it:
+
+- Is there a line of small zits up one corner?  HFW: yes / no.  Orca: yes / no.
+- Any hole or thin spot in the wall?  HFW: yes / no.  Orca: yes / no.
+
+**What it means.** Both should be 0.40 ± 0.03 mm. If HFW's wall is more than 0.03 mm
+thinner than Orca's, the engine is printing thin walls and that is the next thing to fix.
+
+---
+
+## Part 2 — cube, 3 walls: size, top surface, seam
+
+File: `cube-hfw.gcode` (3 walls, 15 % infill). 16 minutes.
+
+| measurement | HFW | Orca | should be |
+| --- | --- | --- | --- |
+| X (mm) | | | 20.0 ± 0.10 |
+| Y (mm) | | | 20.0 ± 0.10 |
+| Z (mm) | | | 20.0 ± 0.15 |
+
+Then look at the top and the side:
+
+- **Top surface:** smooth / slightly rough / gaps between the lines.
+- **Seam:** a straight line / a ridge you can feel / a scar (a dent).
+- **Side walls:** hold it up to a light — any light through the walls? yes / no.
+
+**What it means.** Gaps in the top surface, or light through a side wall, is the
+vertical-shell band item. A ridge or scar at the seam is the seam settings.
+
+---
+
+## Part 3 — bridge30: the underside
+
+File: `bridge30-hfw.gcode` (3 walls, 15 % infill). 16 minutes.
+
+Look at the underside of the long bridge:
+
+- Strands straight and unbroken, or broken?  HFW: ______  Orca: ______
+- Do they sag, and how much? Measure the gap between the underside and a straight edge,
+  or just say: none / slight / a lot.  HFW: ______  Orca: ______
+- Any loose strand hanging?  HFW: yes / no.  Orca: yes / no.
+
+**What it means.** Broken or loose strands are a bridge cooling/speed problem, and it is
+the one class where the two references print differently from each other.
+
+---
+
+## Orca settings for the same part
+
+Use your own Voron 2.4 350 preset and change only these:
+
+- layer 0.20 mm, **3 wall loops**, top 5 / bottom 4, **sparse 15 %, grid**
+- every line width **0.4 mm**
+- **extrusion multiplier 0.95** (matches HFW's `flow = 0.95`)
+- PLA **215 °C nozzle / 60 °C bed**
+- seam nearest, skirt 0, no brim
+- only for the vase: spiral vase on, 1 wall loop, 0 top layers, 2 bottom layers, 0 % infill
+
+---
+
+## Writing the result down
+
+Copy this into `docs/real-prints.md`, one block per part:
 
 ```
-model:        <name>
-engine:       HFW <commit>  |  OrcaSlicer <version>
-profile:      <file and the values that differ from the other run>
-filament:     <brand, colour, batch>
-nozzle/temps: <nozzle, hotend, bed, fan>
-result:
-  wall gaps          0|1|2   <observation>
-  corner sharpness   0|1|2   <observation>
-  seam               0|1|2   <observation and position>
-  top surface        0|1|2   <observation>
-  bridge sag         <mm>    <span tested>
-  dimensions         X <mm>  Y <mm>  Z <mm>
-  sub-bead ribs      <pass/fail per width>
-  stringing          0|1|2   <observation>
-  photo              <path>
+part:      vase cube | 3-wall cube | bridge30
+engine:    HFW <commit>   vs   OrcaSlicer <version>
+filament:  PLA, 215 C, <brand>
+measured:  <the blanks above, filled>
+verdict:   <what it means, one line>
 ```
 
-A difference is only a finding when it is visible and repeatable; note it once and
-move on. Anything HFW loses by a visible margin becomes an issue with the print as
-its evidence, not a guess from the G-code.
+Blank lines are honest. A part that printed badly and was not measured is worth less than
+half a page that says what was measured and what was not.
