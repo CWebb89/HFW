@@ -1865,6 +1865,54 @@ sparse coverage against both references before touching its region. Reverted; th
 
 ---
 
+## bridge30's solid fill arrives as slivers: 2.0 mm3 light on fifty layers (2026-12-09)
+
+**The row.** `fixtures/bridge30.stl`: wall -1.0 %, skin **-19.2 %**, sparse +2.4 %, total -8.6 %
+(below both references). 192 of the 201 mm3 total gap is skin, and no other class offsets it (unlike
+the taper, above).
+
+**Where, measured per layer.** `scripts/class-map.py` (new, `docs/ORACLE.md`) reads every file with
+one reader, and its class totals agree with `scripts/oracle.py` to 0.2 mm3 on all three files
+(1185.9 / 810.0 / 127.3 here against 1186.1 / 810.1 / 127.3), so the per-layer table can be trusted:
+
+| layer(s) | skin here | reference mean | delta |
+| --- | ---: | ---: | ---: |
+| z = 16.4, 16.6 (deck underside) | 46.3 | 53.7 | -7.4 each |
+| z = 19.0 | 0.0 | 6.0 | -6.0, and no top surface at all |
+| z = 0.2, 14.0-16.0 (fifty layers) | 3.8 | 5.8 | **-2.0 each** |
+
+The bulk is the last row: sixty per cent of the deficit is fifty layers that are each 2.0 mm3 light,
+which is 10 mm2 of bead, and the *path* on those layers is the same in both files (84.3 mm here
+against 81.7 at z = 10.0). The difference is the **width**, and it is not a nominal-width difference:
+
+| file, z = 10.0 | `Internal solid infill` |
+| --- | --- |
+| this engine | 19.0 mm2 / 84.3 mm / **0.225 mm mean** |
+| PrusaSlicer | 31.7 mm2 / 81.7 mm / **0.388 mm mean** |
+| OrcaSlicer | (0.403 mm on the same layers) |
+
+Same path, 40 % less plastic: our beads on those layers are narrower than theirs. How narrow cannot
+be read move by move from this engine's file, because **the writer emits `;WIDTH:` once in the whole
+file** where both references emit it per path — so the widths above are inferred from E, and a move a
+few hundredths of a millimetre long has its E rounded hard enough to read as a 0.005 mm bead. That is
+the instrument gap to close first: `;WIDTH:` per path in the writer, after which the fragment question
+can be answered from the file instead of from arithmetic.
+
+**A lever that improves the numbers and is still wrong.** Moving `skin_offset` half a bead out
+(`thick_radius - 0.5 w - overlap`, 1.14 -> 0.94 mm) gives bridge30 skin -19.2 -> -14.3 % and total
+-8.6 -> -6.5 %, sphere skin -13.4 -> -10.3 %, torus -1.1 -> +1.8 %, and the Benchy's skin +7.1 ->
++15.3 % with its total +2.3 %. It also lays the fill's first bead 0.26 mm over the innermost
+perimeter, a quarter of that bead printed twice, which is not what the references do (their
+`top_bottom_infill_wall_overlap` is 25 % of a bead, 0.1 mm, and is worth 1.5 % of the gap). Reverted.
+
+**What to fix.** One thing, and it is now localised: a solid fill line on a strip thinner than two
+beads must come out as a full bead of the strip's width, not as a run of sub-width fragments. The
+fragment sizes say the line is being clipped by the cell mask at every step (`family` emits `cx.width`
+for every line, so the narrow widths are coming from the mask-and-clip path, not from the spacing).
+The three layers at 16.4-16.6 and 19.0 are separate, smaller questions and are named above.
+
+---
+
 ## The gap-fill lap is smaller than this file said, and the deficit is detection (2026-12-09)
 
 **The claim being tested.** B-7 said the references' gap beads are 0.49 mm (OrcaSlicer) and 0.57 mm

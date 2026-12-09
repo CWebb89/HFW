@@ -21,6 +21,37 @@ from the mean of the two references. Per-feature classes are printed but not
 gated: their split depends on infill-versus-perimeter overlap policy, which
 differs between slicers by design (see the note at the end).
 
+## `scripts/class-map.py`: where a class sits, not just how much, 2026-12-09
+
+`--layers` localises a difference to a layer; it still cannot say whether a light class is a
+smaller region, a coarser pattern or a narrower bead. `scripts/class-map.py` prints, for one
+layer and every file at once, each class's **bead area, path length and mean width**, its bounding
+box in the model's own frame, and with `--map` an ASCII picture of one class over another
+(`.` both, `o` ours only, `+` theirs only).
+
+    .venv/bin/python scripts/class-map.py hfw.gcode prusa.gcode orca.gcode --z 20.0 --map
+
+Widths come from `;WIDTH:` where the file has it and from `E / length` where it does not, so a
+class can be compared across all three. Coordinates are moved into each file's own frame by the
+bounding box of every extrusion on the layer except skirt and brim.
+
+Worked example, `fixtures/bridge30.stl` at z = 20.00 (the deck's top layer, model 37.6 × 9.6):
+
+| file | skin | wall |
+| --- | --- | --- |
+| this engine | 275.6 mm² / 690.7 mm / 0.399 | 97.7 mm² / 300.7 mm / 0.325 |
+| PrusaSlicer | 287.4 mm² / 804.0 mm / 0.357 | 98.0 mm² / 274.5 mm / 0.357 |
+| OrcaSlicer | 282.2 mm² / 783.4 mm / 0.360 | 97.8 mm² / 273.8 mm / 0.357 |
+
+The two files hold the same plastic on that layer (275.6 against 287.4 and 282.2) and get there
+differently: we lay 16 % less skin path at a wider inferred bead, and 10 % more wall path at a
+narrower one. Widths here are inferred from E on every file — see the note in `scan()` about absolute
+and relative E — which is why the table's widths and the class totals agree with `scripts/oracle.py`
+to 0.2 mm³ and a per-move width out of this engine's file still cannot be trusted: our writer emits
+`;WIDTH:` once per file where both references emit it per path.
+
+---
+
 ## `--layers`: localising a difference the total cannot show, 2026-12-06
 
 A total says *that* two slicers disagree. It cannot say where, and three instruments that looked
