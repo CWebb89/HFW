@@ -1322,3 +1322,30 @@ defect with its own numbers in B-7 §2.
 
 **Rejected**: the depth guard (above). **Not yet fixed**: the torus keeps one tag where the mask is
 0.666 mm deep against a 1.5-bead floor — the floor is a length and this band is just over it.
+
+## DECISION-31: one mask has one owner, and a cell is bridged once
+
+Two passes can see the same cell as a bridge: the air-mask pass (cells layer k adds with nothing under
+them) and the classifier (solid fill whose support is not solid). When both did, they emitted a family
+each over the same air region — 601.6 mm and 657.0 mm of bead on `bridge30`'s z = 16.20, 1840.0 and
+2264.7 on `overhang_span`'s z = 12.20 — and no total can tell that from one family with twice the
+plastic (`docs/BUGS.md` B-8).
+
+**The rule.** The air-mask pass owns spans over air; the classifier owns solid fill over sparse fill.
+The classifier's mask is `solid & sparse below & !air`, so the two cannot share a cell, and
+`a_layer_bridges_each_cell_once` fails if any two beads do.
+
+**What the air pass may bridge.** Only air that is solid and anchored on two opposite sides
+(`anchored_both_sides`); a cantilever's underside is an overhang both references print as one-layer
+solid infill. The air cells that fail the test stay in the solid mask rather than being dropped — the
+first attempt at this change shrank the pass's mask without returning those cells, and the overhang
+coupon's z = 12.20 layer fell to 50.80 mm³ against the reference mean's 124.87. With them returned it
+reads 128.44.
+
+**Measured** (`scripts/oracle.py`, twelve-model panel): bridge30 −0.5 → −3.2 %, overhang_span +6.8 →
++2.9 %, overhang coupon +2.4 → +1.0 %; every other row unmoved. Panel: 7 between / 3 below / 1 above,
+median −0.2 %, mean −0.2 % (was 8/2/2, +0.3 %, +0.6 %). Determinism is unchanged: default,
+`HFW_THREADS=1` and `HFW_THREADS=16` produce byte-identical G-code.
+
+**Reverses** by restoring the union `air_spans | over_sparse_only` as the classifier's mask; the
+regression test names the failure.

@@ -212,11 +212,14 @@ coverage numbers as the dense field on a small model.
 
 ### 8. Internal bridges
 
-**Today.** Two classes and two masks. A span over air is `Bridge`; a solid
-layer over sparse fill is `Internal bridge`, and only where the layer below actually
-prints sparse fill — a layer printed solid by the skin window, by the `vertical_shell`
-band or by being a span supports what is on top. Both are printed one nozzle diameter
-tall; a layer-height internal bead was the defect (`docs/BUGS.md` B-5, B-7 §2).
+**Today.** Two classes and two masks, one owner each. A span over air is `Bridge`, and it
+belongs to the air-mask pass; it is emitted only where the air region is solid and anchored on two
+opposite sides, and the air cells that fail that test stay in the solid mask as plain solid infill.
+A solid layer over sparse fill is `Internal bridge`, only where the layer below actually prints
+sparse fill — a layer printed solid by the skin window, by the `vertical_shell` band or by being a
+span supports what is on top — and its mask is `!air`, so a layer cannot print two bridge families
+over one cell (`docs/BUGS.md` B-8). Both are printed one nozzle diameter tall; a layer-height
+internal bead was the defect (`docs/BUGS.md` B-5, B-7 §2).
 
 **Check.** A fixture with an internal void whose ceiling sits over sparse infill
 produces bridge beads there, and no sparse line crosses air. Measured today:

@@ -1654,11 +1654,17 @@ pub fn infill_layer(
         (0.5 * thr).max(0.3),
     );
     let all_solid = ip.density >= 0.999;
+    // The air mask is the *whole* step-out; only the part that is anchored on two
+    // opposite sides is a span the bridge pass can print. The rest is an overhang's
+    // own layer, which both references print as plain solid infill - so it has to stay
+    // in the solid mask instead of being dropped when no bridge covers it.
+    let over_air: Vec<u64> = solid.iter().zip(&air).map(|(s, a)| s & a).collect();
+    let air_spans = anchored_both_sides(&over_air, &below, &grid.grid);
     let inset = inset_region(region, thr);
     let inset_solid = inset_region(region, thr_solid);
     let inner = anchor_walk(&inset, thr, ip);
     let mut covered = solid.clone();
-    for (c, a) in covered.iter_mut().zip(&air) {
+    for (c, a) in covered.iter_mut().zip(&air_spans) {
         *c &= !*a;
     }
     let mut sparse = covered.clone();
@@ -1811,14 +1817,14 @@ pub fn infill_layer(
         };
         lines.extend(filled);
     }
-    if air.iter().any(|w| *w != 0) {
+    if air_spans.iter().any(|w| *w != 0) {
         let cx_bridge = Ctx {
             region,
             inset: &inset,
             inset_solid: &inset_solid,
             index: &index,
             grid: &grid,
-            mask: &air,
+            mask: &air_spans,
             thr,
             ip,
             all_solid: false,
@@ -1842,7 +1848,7 @@ pub fn infill_layer(
         }
         if let Some((_, bridge)) = best {
             if ip.bridge.cross_hatch {
-                lines.extend(cross_hatch(&air, &grid, ip.bridge.width));
+                lines.extend(cross_hatch(&air_spans, &grid, ip.bridge.width));
             }
             let limit = ip.bridge.max_length;
             for mut line in bridge {
@@ -1993,25 +1999,21 @@ pub fn infill_layer(
     // carries the bridge speed and fan; the plastic is a separate change.
     let over_sparse = cache.sparse_below_bits(k, ip, p);
     if !all_solid && !forced_solid && over_sparse.iter().any(|w| *w != 0) {
-        // Two kinds of "solid over something that is not solid", and they are not the same claim:
-        // over *sparse fill* the lines below do support the layer in principle, which is what an
-        // internal bridge is, and every layer of a 15 %% interior qualifies; over *air* the layer
-        // spans a gap, and a gap must be anchored on two opposite sides or it is a cantilever's
-        // underside - an overhang, which the references print as plain solid.
-        let air = cache.air_below_bits(k);
-        let over_air: Vec<u64> = solid.iter().zip(&air).map(|(s, a)| s & a).collect();
+        // One mask, one owner. A span over *air* is the air-mask pass's job - it runs
+        // earlier in this function and emits the `Kind::Bridge` family - so this pass
+        // must not emit a second family over the same cells. That is what doubled the
+        // underside at bridge30's z=16.2 and overhang_span's z=12.2: two families over
+        // one mask, measured as 601.6 mm and 657.0 mm of bead on bridge30's layer and
+        // 1840.0 mm and 2264.7 mm on overhang_span's (docs/BUGS.md, B-8). What is left
+        // here is the other claim: a solid line resting on *sparse fill*, where the beads
+        // below are 2.7 mm apart at 15 %, is an internal bridge. It is `!air` by
+        // construction, so the two families cannot share a cell.
         let below = cache.below_bits(k);
-        let air_spans = anchored_both_sides(&over_air, &below, &grid.grid);
-        let over_sparse_only: Vec<u64> = solid
+        let bridged: Vec<u64> = solid
             .iter()
             .zip(&over_sparse)
             .zip(&air)
             .map(|((s, o), a)| s & o & !a)
-            .collect();
-        let bridged: Vec<u64> = air_spans
-            .iter()
-            .zip(&over_sparse_only)
-            .map(|(a, b)| a | b)
             .collect();
 
         // A bridge needs a gap to cross. A one-bead ring resting on sparse fill has one
@@ -2052,18 +2054,16 @@ pub fn infill_layer(
                 }
             }
             if let Some((_, mut bridge)) = best {
-                // Two kinds, because the writer thickens one and not the other. A line over *air*
-                // is the span both references print one nozzle diameter tall; a line resting on
-                // sparse fill is supported already, and thickening it double-prints over that
-                // support - measured at +7.7 % on the torus and +8.2 % on the overhang coupon when
-                // both kinds were thickened (docs/BUGS.md, B-4).
+                // Internal bridge only: the `Kind::Bridge` half of this family was the duplicate
+                // removed above. The writer still thickens the air path's bead (one nozzle
+                // diameter tall) and leaves this one at the layer height - a bridge on
+                // sparse fill is supported already, and thickening it double-prints over
+                // that support (docs/BUGS.md, B-4).
                 let limit = ip.bridge.max_length;
                 for line in &mut bridge {
                     let len = line.pts[0].dist(line.pts[1]);
                     line.kind = if limit > 0.0 && len > limit {
                         Kind::Solid
-                    } else if line_lands_in(&air_spans, &grid.grid, line) {
-                        Kind::Bridge
                     } else {
                         Kind::InternalBridge
                     };
@@ -3777,6 +3777,61 @@ mod tests {
             (spread(&even, true) - spread(&odd, true)).abs() > 1e-6
                 || (spread(&even, false) - spread(&odd, false)).abs() > 1e-6,
             "both honeycomb layers are the same slice"
+        );
+    }
+
+    /// A layer bridges each cell once, and only once.
+    ///
+    /// The deck of `spanned_plate` is both cases at once: its gap is a span over air,
+    /// and the solid fill over the legs rests on sparse fill. Two passes used to emit a
+    /// family each over the air cells — the air-mask pass and the classifier — and a
+    /// total cannot tell that from one family with twice the plastic. This walks the
+    /// beads and refuses a cell two of them both claim (docs/BUGS.md, B-8: 601.6 mm and
+    /// 657.0 mm of bead on bridge30's z = 16.2, 1840.0 and 2264.7 on overhang_span's).
+    #[test]
+    fn a_layer_bridges_each_cell_once() {
+        let regions = spanned_plate(5, 6);
+        let cache = MaskCache::new(&regions, 0.1, 12);
+        let p = WallParams::new(0.4, 2);
+        let mut ip = InfillParams::new(0.4);
+        ip.density = 0.25;
+        ip.top_layers = 2;
+        ip.bottom_layers = 2;
+        let k = 5;
+        let lines = infill_layer(&regions[k], &cache, k, 0.0, &p, &ip, None);
+        let grid = cache.grid();
+        let mut owner: std::collections::HashMap<(i64, i64), usize> =
+            std::collections::HashMap::new();
+        let (mut spans, mut internals) = (0usize, 0usize);
+        for (n, line) in lines.iter().enumerate() {
+            match line.kind {
+                Kind::Bridge => spans += 1,
+                Kind::InternalBridge => internals += 1,
+                _ => continue,
+            }
+            let (a, b) = (line.pts[0], line.pts[1]);
+            // The middle half only: two beads of one family meet end to end, and a
+            // bead laid along the part's boundary shares its outside cell with the
+            // bead beside it. A duplicated family runs the whole span, so its beads
+            // still collide in the middle.
+            for step in 2..7 {
+                let pt = a + (b - a) * (step as f64 / 8.0);
+                let cell = (
+                    ((pt.x - grid.grid.origin.x) / grid.grid.h).round() as i64,
+                    ((pt.y - grid.grid.origin.y) / grid.grid.h).round() as i64,
+                );
+                if let Some(other) = owner.insert(cell, n) {
+                    assert_eq!(
+                        other, n,
+                        "beads {other} and {n} both bridge the cell at {pt:?}"
+                    );
+                }
+            }
+        }
+        assert!(spans > 0, "the deck's gap is a span and nothing bridged it");
+        assert!(
+            internals > 0,
+            "the deck rests on sparse fill and nothing tagged it"
         );
     }
 

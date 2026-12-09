@@ -8,6 +8,61 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 
 
+## B-8 — two bridge families covered one mask, so every air span was printed twice (fixed 2026-12-09)
+
+**Symptom.** `bridge30`'s z = 16.20 layer deposited 168.57 mm³ against the reference mean's 91.62
+(+84 %); `overhang_span`'s z = 12.20 deposited 486.03 against 228.60 (+113 %). The panel carried it
+as two rows: bridge30 −0.5 %, overhang_span +6.8 %.
+
+**Cause.** Two passes emitted a family from the same layer. The air-mask pass (the `if air …`
+block) covers the cells layer k adds over layer k−1; the classifier built
+`bridged = anchored air spans | solid over sparse fill` and emitted a second family over that union.
+Where both fired, the air half of the classifier's mask is a subset of the air pass's, so two
+`Kind::Bridge` families were printed a fraction of a micron apart.
+
+**Which pass owns which family, measured.** `scripts/oracle.py <model> --keep`, then walk the
+`;TYPE:Bridge` beads and histogram their length. Each family has one length, because its extent along
+a row comes from its own mask:
+
+| model, layer | air-mask pass | classifier |
+| --- | ---: | ---: |
+| bridge30, z = 16.20 | 20 beads, 601.6 mm (19 × 30.0 + 31.6) | 20 beads, 657.0 mm (19 × 32.7 + 35.7) |
+| overhang_span, z = 12.20 | 46 beads, 1840.0 mm (46 × 40.0) | 15 × 40.0 + 31 × 53.7 = 2264.7 mm, plus 30 short `Internal bridge` beads |
+
+The split was confirmed by printing the bead count and total length at each of the two emit sites: the
+numbers are exactly those rows. The two families added up to the layer's whole bridge deposit — 431.85
+mm³ at overhang_span's z = 12.20 against PrusaSlicer's 218.60 — and the duplicate is why that row sat
+near the mean while its own underside was heavy.
+
+**Fix.** One mask, one owner. The air-mask pass emits the spans over air, and only where the air
+region is solid **and** anchored on two opposite sides (`anchored_both_sides`, the B-4 rule); a
+cantilever's underside is an overhang, which both references print as plain solid infill at one layer
+height. Air cells the pass does not own stay in the solid mask instead of being dropped. The
+classifier's mask is now `solid & sparse below & !air` only, so it cannot emit over a cell the air
+pass covers. That is the `bridged & !air` question, not a new rule.
+
+**Measured** (`scripts/oracle.py` on the twelve-model panel): bridge30 **−0.5 → −3.2 %**,
+overhang_span **+6.8 → +2.9 %**, and the overhang coupon **+2.4 → +1.0 %** (its z = 12.20 layer is
+128.44 mm³ against 124.87, where the thick bridge had over-filled it and dropping the family without
+returning the cells to the solid mask left 50.80). Everything else is unmoved: cube −0.7, sphere −0.9,
+torus +1.6, cone +2.4, overhang_tall −0.7, stress_gear +0.6, taper_wall −4.4, thin_wall −1.1, the
+Benchy +0.3. **7 rows between the two references, 3 below both, 1 above both** (thin_wall has one
+reference); median −0.2 %, mean −0.2 % (was 8/2/2, +0.3 %, +0.6 %).
+
+**Test.** `a_layer_bridges_each_cell_once` in `crates/infill/src/lib.rs` walks every bridge bead on
+`spanned_plate`'s deck (a gap over air and sparse fill under the legs) and fails when two beads claim
+the same cell. On the old code it reports `beads 12 and 73 both bridge the cell at (14.95, 5.60)`;
+it passes now.
+
+**Determinism.** `hfw-cli` on bridge30 with default, `HFW_THREADS=1` and `HFW_THREADS=16` wrote
+byte-identical G-code (sha256 `74535b9c…`).
+
+**Reproduce.** `scripts/oracle.py fixtures/bridge30.stl fixtures/overhang_span.stl --keep --layers`;
+the per-layer table names z = 16.20 and z = 12.20 above the median, and the `;TYPE:Bridge` bead-length
+histogram shows the two families while the bug is present.
+
+---
+
 ## B-7 — the three questions the class differences came down to, and what the measurements answered
 
 Written 2026-12-09 at the end of the day that closed the unprintable gap bead (B-6). Three defects
