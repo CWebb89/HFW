@@ -93,8 +93,15 @@ tail -1 "$tmp/var/manifest.csv" | grep -q '^51,19.900000,19.950000,20.000000'
 or fail 'the final layer does not end at 20 mm'
 printf 'Verified 51 layers ending exactly at 20 mm.\n'
 
-section 'Material accounting'
-for model in cube sphere torus
+# The mesh's own volume is the reference here, not a slicer: a closed mesh encloses a
+# known volume (the divergence theorem on its triangles), and at 100 % density a solid
+# part's deposited plastic should be that number. This is the only check in the gate whose
+# answer cannot move when OrcaSlicer or PrusaSlicer is upgraded or when the judge changes,
+# and it is what found the solid fill's overlap using the sparse fill's value: 1.1-1.7 %
+# under the model on five fixtures, now 0.2-0.7 % under it (docs/BUGS.md, 2026-12-09).
+# `scripts/oracle.py --density 1.0 --truth` prints the same ratios beside both references.
+section 'Material accounting against the model'
+for model in cube sphere torus cone stress_gear
     set -l log "$tmp/accounting_$model.log"
     $bin fixtures/$model.stl --layer-height 0.2 --density 1.0 \
         --out-dir "$tmp/acc_$model" >$log
@@ -102,14 +109,15 @@ for model in cube sphere torus
     set -l got (string replace -r '.*extruded_over_mesh=([0-9.]+).*' '$1' <$log | string match -r '^[0-9.]+$')
     test -n "$got"; or fail "no material ratio was reported for $model"
     set -l want
+    # Each ratio is this engine's deposit over the *model's* volume, which is what the
+    # numbers below mean: 0.9929 is 0.71 % under the truth, not 0.71 % from a slicer.
     # Re-measured 2026-12-09 when the solid fill stopped using the sparse fill's 15 % wall
     # overlap and took the reference's own `top_bottom_infill_wall_overlap` of 25 %:
-    # cube 0.9860 -> 0.9929, sphere 0.9891 -> 0.9947, torus 0.9831 -> 0.9958. All three
-    # moved towards 1.0 and now bracket OrcaSlicer's 0.996 (PrusaSlicer 1.011) instead of
-    # sitting 1-1.7 % under the lower one. The same change is worth 0.7 of a point against
-    # the model's own volume at 100 % density (`scripts/oracle.py --density 1.0 --truth`):
-    # cube -1.38 -> -0.71 %, sphere -1.17 -> -0.61 %, torus -1.69 -> -0.42 %.
-    # A number is still a number: it is pinned, not widened.
+    # cube 0.9860 -> 0.9929, sphere 0.9891 -> 0.9947, torus 0.9831 -> 0.9958. All of them
+    # moved towards 1.0, and the references at the same density are 0.996 (OrcaSlicer) and
+    # 1.011 (PrusaSlicer) on the cube. cone and stress_gear join the table at the same time
+    # and are the two fixtures where the engine is closest to the truth (0.65 % and 0.23 %
+    # under it). A number is still a number: it is pinned, not widened.
     switch $model
         case cube
             set want 0.9929
@@ -117,6 +125,10 @@ for model in cube sphere torus
             set want 0.9947
         case torus
             set want 0.9958
+        case cone
+            set want 0.9935
+        case stress_gear
+            set want 0.9977
     end
     set -l delta (math "abs($got - $want)")
     test -n "$delta"; or fail "could not compute the deviation for $model"
