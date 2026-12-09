@@ -114,6 +114,22 @@ G-code. A setting that is parsed and ignored would be counted as missing, not ap
 is generated from the engine's own tables and the reference's config files
 (`tools/gen-settings-ledger.py`), and the gate checks it is current.
 
+### 3b-bis. Does the nozzle stop and start in the middle of the print? — it lifts far less than it did
+
+A slice is not one line: it is thousands of strokes, and every time a stroke ends the nozzle stops
+extruding, travels to the next one and starts again. Plastic keeps oozing during that travel. On the
+first printed Benchy that happened **7 022 times with less than 1.5 mm of travel** — under the
+profile's retraction threshold, so nothing was pulled back, and the ooze landed on the surface as
+hairs. OrcaSlicer does it 2 805 times and PrusaSlicer 2 680, because both print a solid fill as one
+continuous stroke that turns at the edge into the next row, and this engine was printing each row on
+its own.
+
+Rows are now joined (`DECISION-37`), and the joins are counted by the plan so the reported volume
+still matches the file. The same Benchy drops to **4 017** short hops, 24 170 mm of travel and 929
+travels that cross an already printed wall, against 27 948 mm and 1 196 before. The cost is real and
+small: a solid 20 mm cube now carries 1.0028 of its own volume instead of 0.9929, because each join
+lays a bead in a corner the two rows already covered.
+
 ### 3c. Does it put down the same amount of plastic? — within about 2 %, and the gap is skin
 
 This is the number that gets quoted, so it needs the most care.

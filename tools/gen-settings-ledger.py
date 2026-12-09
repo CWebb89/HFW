@@ -658,9 +658,10 @@ HFW_CAVEATS = {
         "of travel and 1 263 crossings rank-major, 27 948 mm and 1 196 by island, and 2 544 "
         "retractions become 2 248; the estimate falls from 47.8 to 47.2 minutes. On "
         "`fixtures/island_in_hole.stl` the same change takes 8 319 mm to 6 942 and 265 crossings "
-        "to 260. Still not done is shell-level planning inside an island, which is where the "
-        "remaining Benchy crossings come from: hops per rank per layer between the hull, the "
-        "cabin and the chimney",
+        "to 260. Then the fill rows were joined end to end (DECISION-37): 24 170 mm of travel and "
+        "929 crossings on the same model, because a joined row has no hop between its rows. Still "
+        "not done is shell-level planning inside an island, which is where the remaining Benchy "
+        "crossings come from: hops per rank per layer between the hull, the cabin and the chimney",
     ),
     "avoid_crossing_perimeters_max_detour": (
         "applied",

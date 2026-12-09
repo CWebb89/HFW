@@ -68,7 +68,7 @@ verdict:  the bridge class passes: straight, unbroken strands with no sag, which
           class the Benchy is being printed to judge at scale.
 ```
 
-### Part 4 — 3DBenchy — file ready, 2026-12-09
+### Part 4 — 3DBenchy — **printed 2026-12-09, defects found**
 
 ```
 file:       ~/print-test/benchy-hfw.gcode (re-sliced after DECISION-37)
@@ -82,7 +82,7 @@ look at:    seam down the hull, the hull line, the chimney, the overhang
             underside, stringing between the cabin and the bow
 ```
 
-The verifier reports **1 196 travels that cross a printed perimeter** on this
-model, after the island ordering of DECISION-36 took it from 1 263. That is the
-first thing to look for on the Benchy's surface: scars or hairs where the nozzle
-crossed a wall.
+The verifier reports **929 travels that cross a printed perimeter** on this model:
+1 263 before islands were ordered (DECISION-36) and 1 196 before the fill rows were
+joined (DECISION-37). Look for scars or hairs where the nozzle crossed a wall, a
+hair field on the deck and in the arch, and the seam on the stern.

@@ -28,7 +28,8 @@ slices through `hfw-cli`; it is where screen comparison happens, not where work 
 Outside the multi-material bucket: 312 of 318 (98 %).** Panel against **OrcaSlicer** (the judge is
 named and version-pinned; PrusaSlicer is context): median 1.0 %, no row above both references, and on
 the four models where the references agree within 2 % the engine is within 1 %. Against the model's
-own volume at 100 % density it is −0.15 % to −0.71 %. Gate: 85 sections, 749 tests, green.
+own volume at 100 % density it is −0.45 % to +0.28 % (the + is the fill-row join, `DECISION-37`).
+Gate: 88 sections, 753 tests, green.
 
 **Finish line:** every row is *applied*, *n/a*, or *blocked on hardware* with the reason beside it.
 The old wording ("100 % applied") was unreachable while 56 rows wait for a toolchanger.
@@ -37,11 +38,13 @@ The old wording ("100 % applied") was unreachable while 56 rows wait for a toolc
 
 ### 1. Print the sheet (current)
 
-`docs/PRINT-TESTS.md` is an empty sheet, and it is now the first item because everything below is a
-G-code question while the open questions are about plastic. The engine deposits the model's own
-volume within 0.7 % on six fixtures; what no number here can say is whether the wall is as wide as it
-should be, whether the seam is a scar, whether the top surface has gaps, or whether a 20 mm bridge
-sags. Two hours with the printer answers all four.
+Three parts are printed and recorded in `docs/real-prints.md`: the vase cube (wall 0.40 mm on all
+four sides, no zits, no holes), the 3-wall cube (X 20.13, Y 20.08, Z 20.05, no light through the
+walls, one tiny top-surface gap) and bridge30 (strands straight and unbroken, no sag; the pillar
+walls rough). The Benchy is printed too, and it is the one that found defects: a hair field, a seam
+that was not aligned, and 7 022 unretracted hops. Two of those are fixed (`DECISION-36`, `37`); the
+next action is to print the re-sliced Benchy (`~/print-test/benchy-hfw.gcode`, 46.8 min) and judge
+the seam, the hairs and the hull line against what the file now says.
 
 ### 2. The vertical-shell band
 
@@ -69,6 +72,16 @@ engine meets them exactly, and the exact width *wins* the one row where the stri
 (a 1.06 mm bar: −8.9 % thin, −2.4 % total, below both). Lapping takes that bar to +13 % over both.
 Recorded in `BUGS.md`; no work is planned.
 
+### 3b. What the Benchy print found and the engine still owes
+
+- **Internal bridges lift 687 times.** A bridge bead is anchored at both ends, so the fill-row join
+  excludes it; joining two of them would print across the span. That needs its own rule.
+- **Shell-level planning inside an island.** The remaining 929 crossings are hops between the hull,
+  the cabin and the chimney, which one island joins through the deck fill (`DECISION-36`).
+- **The hairs are partly settings**: `retract_len` 0.5 → 0.8, `retract_min_travel` 1.5 → 0.6, wipe
+  on, and dry the filament. That is a profile question, not an engine one, and it is the cheapest
+  test of the damp-filament theory.
+
 ### 4. The five ledger rows that are real work
 
 Cheapest first. Each changes a one-extruder print, and each has a measurement in
@@ -78,7 +91,7 @@ Cheapest first. Each changes a one-extruder print, and each has a measurement in
 |---|---|
 | `fill_pattern` (lightning) | a spanning tree grown down from the top surface, worth a week on its own; every other pattern is drawn |
 | `support_material_style` (snug) | a boundary-following variant of the grid body; organic is a second tree generator |
-| `avoid_crossing_perimeters` | the router handles one layer's loops; routing outside the part and whole-layer ordering are the missing pieces |
+| `avoid_crossing_perimeters` | islands are ordered and printed one at a time (`DECISION-36`); what is left is shell-level planning inside an island, and routing outside the part |
 | `max_volumetric_extrusion_rate_slope_positive` / `_negative` | solved per bead path today; upstream splits the move at a width boundary |
 
 The 56 multi-material rows are **not** in this list. They become work when a toolchanger exists.
