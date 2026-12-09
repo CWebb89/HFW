@@ -1902,6 +1902,49 @@ sparse coverage against both references before touching its region. Reverted; th
 
 ---
 
+## A solid surface reaches into the shell by its own overlap (fixed 2026-12-09)
+
+**What was wrong.** The solid fill used the *sparse* fill's wall overlap — 15 % of the bead width,
+0.06 mm — so its edge stopped 1.14 mm inside the surface. The reference dialect states the two
+separately and the solid one is 25 % (`top_bottom_infill_wall_overlap`, 0.10 mm), which is 1.10 mm.
+They do different jobs: sparse fill only has to tie into the shell, while a solid surface has to meet
+it with no seam. 0.055 mm on every side does not sound like much; on a 20 mm cube's 100 layers it is
+most of a percent of the whole part.
+
+**How it was found.** Not by comparing slicers — by comparing them with **the model**. A closed,
+consistently wound mesh encloses a known volume: the divergence theorem on its triangles gives it
+exactly, and no slicer's opinion is involved. At 100 % density a solid part's deposited plastic should
+be that number. `scripts/oracle.py --density 1.0 --truth` prints it for every file in the panel.
+
+| model | model volume | before | after | OrcaSlicer |
+| --- | ---: | ---: | ---: | ---: |
+| cube 20 mm | 8 000.0 | −1.38 % | **−0.71 %** | −0.39 % |
+| sphere Ø30 | 14 123.0 | −1.17 % | **−0.61 %** | −0.29 % |
+| torus | 3 777.6 | −1.69 % | **−0.42 %** | −0.47 % |
+| cone | 7 065.7 | −1.41 % | **−0.69 %** | −0.51 % |
+| stress_gear | 7 623.5 | −1.10 % | **−0.15 %** | −0.23 % |
+
+So the engine was 1.1-1.7 % under the model everywhere, and the whole of that was this one overlap.
+It is now within 0.71 % of the model on all five, and closer than OrcaSlicer on two of them.
+
+**Why truth and not Orca.** OrcaSlicer and PrusaSlicer disagree with each other by 1-8 % in total and
+up to 20 % by class on these models, so "within X % of a reference" measures agreement with one
+implementation, not correctness. The model's own volume is the only number here that cannot move when
+a slicer is updated or when the judge is changed, and it is the number a print actually cares about.
+
+**What moved with it, re-recorded: the gate's own pins.** `solid_infill_reproduces_the_published_
+volume_ratios` cube 0.9826 -> 0.9929, sphere 0.9862 -> 0.9947, torus 0.9770 -> 0.9958 — all towards
+1.0, and they now bracket OrcaSlicer's 0.996 instead of sitting under it; the cube's filament total
+1150.3 -> 1153.1 mm; the file's own coverage of the cube 0.9908 -> 1.0021.
+
+**One documented divergence.** `overhang_tall` now fails against OrcaSlicer alone (−12.0 %), and the
+cause is the references: their support volumes differ by 9.5 % (Orca 3700 mm³, Prusa 2813), more than
+the tolerance itself, and this engine carries 2747 (−2.8 % from Prusa, −25.8 % from Orca). It is
+listed in the oracle's `EXPECTED` table with that reason so it is visible in every run rather than
+hidden by a mean.
+
+---
+
 ## A skin line loses a cell to the mask at every boundary, and the slack trades models (2026-12-09)
 
 **The mechanism, from the engine's own plan** (`infill_layer` printed directly, no G-code parsing —
