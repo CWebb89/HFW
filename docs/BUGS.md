@@ -1527,6 +1527,35 @@ width/spacing target above is still open: this prints the bridge bead at the pro
 
 ## The sphere's skin is one bead the reference lays and this engine does not, and no constant decides it
 
+**The mechanism, measured 2026-12-09.** At z = 19.20 the surface the ring should fill exists in
+this engine's own masks and is thrown away one stage later:
+
+| question | answer at k = 95 (z = 19.20) |
+| --- | --- |
+| `solid_bits` (the plain top/bottom window) | **2 861 cells = 64.4 mm²** |
+| `top_skin_bits(k, 5)` | 2 861 cells, the same ring |
+| `shell_bits` (the band beyond plain skin) | **0 cells** |
+| `band_for` on this body | `recession = 0.311 mm`, `band = 0` |
+| `covered_top` handed to the filler | 2 861 cells, `pattern = Monotonic`, `width = 0.40` |
+| lines in the file at that z | walls and sparse only |
+
+So the ring is not missing from the mask. It is the *boundary* ring, which lies under the perimeter
+shell, and the filler clips every solid line to `inset_solid` (1.14 mm inside the surface) — the two
+sets do not intersect, so nothing is laid. `band_for` is what should translate the ring inward, and it
+returns zero because `floor(recession / width)` is 0 for every recession below one bead, which is every
+layer of a sphere.
+
+**Why no rule was shipped.** The reference's own layer set defeats every recession-based rule that
+can be computed from the masks. The recession over the window, in millimetres, is **0.370** at
+z = 20.00 (a layer both references fill) and **0.345** at z = 9.80 (a layer neither fills): a 0.025 mm
+margin, and `ceil` fills both while `floor` fills neither. The two directions' *asymmetry* does not
+separate them either — 9.6 is filled with up 0.352 / down 0.327, 9.8 is empty with 0.345 / 0.329. What
+the reference does is a **local** dilation of the top surface by `n * layer_height * slope` measured
+per point, and reproducing it means asking, cell by cell, whether it is within that distance of the
+top-surface boundary — which is a distance transform over the mask this engine already builds, not a
+constant on an area ratio. That is the next attempt, and it is a real one: the masks are right, the
+translation is the missing stage.
+
 **Confirmed with `scripts/class-map.py`, 2026-12-09.** The nine layers are a skin class the
 references have and this engine does not: at z = 19.20 and z = 20.00 both references print a
 **28.3 / 28.1 mm² and 30.5 / 27.5 mm²** skin ring (0.340-0.375 mm wide) and this engine prints
