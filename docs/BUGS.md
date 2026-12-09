@@ -8,6 +8,61 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 
 
+## B-9 — the vertical-shell band was measured against a support, and against no body at all (fixed 2026-12-09)
+
+**Symptom.** After B-8, `overhang_span` was still +2.9 %, and its z = 12.2..12.8 layers
+were +16 % to +33 % heavy (z = 12.4: 223.70 mm³ against the reference mean's 191.65). Its
+slab is 1120 mm² (56 x 20) and rests on two 8 x 20 legs (160 mm² each) that end at
+z = 12.0. The engine laid a **4.8 mm solid shell band round the whole slab** on those
+layers: the solid mask at z = 12.4 was 1032.8 mm² where the gap between the legs is
+800 mm².
+
+**Cause.** `MaskCache::band_for` measured a body's recession against `regions[k - j]` and
+matched "the same body on that layer" by bounding-box overlap. The slab's 56 x 20 box
+overlaps each leg's 8 x 20 box, so `|160 - 1120|` read as an 86 % recession over the
+window and earned 4.8 mm of band. The same fallback read a body that simply *ends*
+(no counterpart at k + j) as a body that shrank to zero area, adding a band at a plate's
+first layer and at a model's top.
+
+**Fix.** A side has a recession only if the body **continues** there: `regions[k ± 1]`
+must hold a body sharing at least half of the larger cross-section. The far layer is then
+required to line up with that adjacent body, not merely with the current one, so a leg
+two layers under a plate cannot be picked either. A first attempt applied the size test
+only against the far layer; it rejected a genuine steep taper, which is why the test is
+two-step.
+
+**Measured** (`scripts/oracle.py`, twelve-model panel): overhang_span **+2.9 → −1.0 %**,
+overhang coupon **+1.0 → −2.2 %**, overhang_tall **−0.7 → −2.4 %**, bridge30
+**−3.2 → −4.9 %**; cube, sphere, torus, cone, stress_gear, taper_wall, thin_wall and the
+Benchy are unmoved. Panel: **6 between / 5 below / 0 above**, median −1.0 %, mean −1.1 %.
+The coupon's z = 12.2 layer is now 99.73 mm³ against OrcaSlicer's own 100.4 (PrusaSlicer
+149.4, whose bridge bead is the heavy one): the ring-shaped underside is plain solid fill,
+which is what B-4 decided an overhang is. bridge30's remaining −4.9 % is its 2 mm-wide
+legs (~1.17 mm³/layer) and a bottom skin about 20 mm² narrower than the references' — both
+width questions, not this defect.
+
+**Corpus.** `overhang-support` moved −1.83 % (6843.7 → 6718.6 mm³), which is the band
+leaving a supported model; `scripts/corpus.py --record` re-recorded it and `--check`
+passes.
+
+**Tests.** `a_support_below_a_plate_does_not_give_it_a_shell_band` (new: the plate and the
+vertical leg both earn nothing) and `a_neighbour_shrinking_does_not_give_the_other_body_a_shell_band`
+(fixture changed from a step to a 1 mm/layer taper, because a step is no longer a
+recession). `a_layer_bridges_each_cell_once` now uses a top skin with a hole in the layer
+below — the layer legitimately carries both an internal bridge and a span — and still fails
+on the old `air_spans | over_sparse_only` union.
+
+**Determinism.** overhang_span with default, `HFW_THREADS=1` and `HFW_THREADS=16` wrote
+byte-identical G-code (sha256 `24876878…`).
+
+**Gate.** `fish scripts/test-hfw.fish` ends `ALL HFW ENGINE CHECKS PASSED.`
+
+**Reproduce.** `scripts/oracle.py fixtures/overhang_span.stl --layers --keep`: z = 12.2..12.8
+are the heavy layers before the fix, and the manifest's solid mask at z = 12.4 covers the
+whole slab instead of its 800 mm² gap.
+
+---
+
 ## B-8 — two bridge families covered one mask, so every air span was printed twice (fixed 2026-12-09)
 
 **Symptom.** `bridge30`'s z = 16.20 layer deposited 168.57 mm³ against the reference mean's 91.62
@@ -47,7 +102,8 @@ overhang_span **+6.8 → +2.9 %**, and the overhang coupon **+2.4 → +1.0 %** (
 returning the cells to the solid mask left 50.80). Everything else is unmoved: cube −0.7, sphere −0.9,
 torus +1.6, cone +2.4, overhang_tall −0.7, stress_gear +0.6, taper_wall −4.4, thin_wall −1.1, the
 Benchy +0.3. **7 rows between the two references, 3 below both, 1 above both** (thin_wall has one
-reference); median −0.2 %, mean −0.2 % (was 8/2/2, +0.3 %, +0.6 %).
+reference); median −0.2 %, mean −0.2 % (was 8/2/2, +0.3 %, +0.6 %). A later fix (B-9) moved
+the coupon, overhang_tall and bridge30 again; the numbers in this entry are as of B-8.
 
 **Test.** `a_layer_bridges_each_cell_once` in `crates/infill/src/lib.rs` walks every bridge bead on
 `spanned_plate`'s deck (a gap over air and sparse fill under the legs) and fails when two beads claim

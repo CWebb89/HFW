@@ -938,22 +938,55 @@ impl<'a> MaskCache<'a> {
             if j == 0 {
                 continue;
             }
+            // A body has a recession on this side only if it *continues* there: the
+            // adjacent layer must hold a comparable body in the same place. A plate that
+            // starts on top of two support legs has no predecessor - matching its 56x20
+            // box against a leg 8x20 read it as having receded by 86 % and laid a 4.8 mm
+            // shell band round the whole plate on overhang_span's z = 12.2..12.8
+            // (docs/BUGS.md, B-9). The same body shares at least half of the larger of the
+            // two cross-sections; a leg under a plate shares a seventh of it.
+            let adjacent = if up {
+                &self.regions[k + 1]
+            } else {
+                &self.regions[k - 1]
+            };
+            let same_body = |there: &Region| {
+                bodies(there)
+                    .into_iter()
+                    .filter_map(|candidate| {
+                        let shared = overlap_area(&candidate.bounds(), &bounds);
+                        (shared >= 0.5 * candidate.area().max(here)).then_some((shared, candidate))
+                    })
+                    .max_by(|a, b| a.0.total_cmp(&b.0))
+                    .map(|(_, body)| body)
+            };
+            let Some(near) = same_body(adjacent) else {
+                continue;
+            };
+            // The body itself at the window's far layer: it has to line up with the one on
+            // the adjacent layer, not merely with this one, or a leg two layers under a
+            // plate would still be read as the plate's own recession.
             let there = if up {
                 &self.regions[k + j]
             } else {
                 &self.regions[k - j]
             };
-            // The same body on that layer: the one whose bounds overlap these. A plate
-            // holds several objects, and another object's area is not this one's recession.
+            let near_bounds = near.bounds();
             let other = bodies(there)
                 .into_iter()
                 .filter_map(|candidate| {
-                    let shared = overlap_area(&candidate.bounds(), &bounds);
-                    (shared > 0.0).then_some((shared, candidate.area()))
+                    let lined_up = overlap_area(&candidate.bounds(), &near_bounds);
+                    let area = candidate.area();
+                    (lined_up >= 0.5 * area.max(near.area())).then_some((area, candidate))
                 })
-                .max_by(|a, b| a.0.total_cmp(&b.0))
-                .map(|(_, area)| area)
-                .unwrap_or(0.0);
+                .max_by(|a, b| {
+                    overlap_area(&a.1.bounds(), &bounds)
+                        .total_cmp(&overlap_area(&b.1.bounds(), &bounds))
+                })
+                .map(|(area, _)| area);
+            let Some(other) = other else {
+                continue;
+            };
             let recession = (other - here).abs() / perimeter;
             let slope = recession / (j as f64 * lh);
             band = band.max((n as f64 * lh * slope / w).floor().max(0.0) * w);
@@ -2991,6 +3024,40 @@ mod tests {
         );
     }
 
+    /// A support under a plate is not the plate receding, and a body that ends is
+    /// not a body that shrank to nothing.
+    ///
+    /// `band_for` matched "the same body on the layer below" by bounding-box overlap,
+    /// so `overhang_span`'s 56x20 slab matched one of the 8x20 legs it sits on: 14 % of
+    /// the plate's area read as an 86 % recession and earned a 4.8 mm solid shell band
+    /// round the whole plate on z = 12.2..12.8 (docs/BUGS.md, B-9). A body with no
+    /// counterpart on the other layer read as a zero-area body and earned the same kind
+    /// of band at a tip.
+    #[test]
+    fn a_support_below_a_plate_does_not_give_it_a_shell_band() {
+        let legs = || {
+            let mut rings = square(0.0, 0.0, 2.0, 20.0).rings;
+            rings.extend(square(38.0, 0.0, 40.0, 20.0).rings);
+            Region::new(rings)
+        };
+        let mut regions: Vec<Region> = (0..6).map(|_| legs()).collect();
+        regions.extend((0..6).map(|_| square(0.0, 0.0, 40.0, 20.0)));
+        let cache = MaskCache::new(&regions, 0.1, 12);
+        let plate = bodies(&regions[6]).remove(0);
+        assert_eq!(
+            cache.band_for(6, &plate, 5, 4, 0.2, 0.4),
+            0.0,
+            "a plate resting on two legs is not a plate that receded by 86 %"
+        );
+        // The legs themselves are vertical and have no band either.
+        let leg = bodies(&regions[2]).remove(0);
+        assert_eq!(
+            cache.band_for(2, &leg, 5, 4, 0.2, 0.4),
+            0.0,
+            "a vertical leg recedes by nothing"
+        );
+    }
+
     #[test]
     fn a_neighbour_shrinking_does_not_give_the_other_body_a_shell_band() {
         let square = |x: f64, y: f64, side: f64| {
@@ -3001,10 +3068,12 @@ mod tests {
                 V2::new(x, y + side),
             ]])
         };
-        // A cube that does not change, and a wide plate beside it that is gone above layer 6.
+        // A cube that does not change, and an island beside it that recedes a
+        // millimetre a layer. A step would be a different question: a body that skips a
+        // layer has no recession to measure, and `band_for` now says so.
         let regions: Vec<Region> = (0..12)
             .map(|k| {
-                let island = if k < 6 { 20.0 } else { 1.0 };
+                let island = 20.0 - k as f64;
                 let mut rings = square(0.0, 0.0, 10.0).rings;
                 rings.extend(square(30.0, 0.0, island).rings);
                 Region::new(rings)
@@ -3782,22 +3851,41 @@ mod tests {
 
     /// A layer bridges each cell once, and only once.
     ///
-    /// The deck of `spanned_plate` is both cases at once: its gap is a span over air,
-    /// and the solid fill over the legs rests on sparse fill. Two passes used to emit a
-    /// family each over the air cells — the air-mask pass and the classifier — and a
-    /// total cannot tell that from one family with twice the plastic. This walks the
-    /// beads and refuses a cell two of them both claim (docs/BUGS.md, B-8: 601.6 mm and
-    /// 657.0 mm of bead on bridge30's z = 16.2, 1840.0 and 2264.7 on overhang_span's).
+    /// The layer under test is a top skin: it is solid everywhere, it rests on sparse
+    /// fill, and the layer below has a hole in it. So it carries both claims at once —
+    /// an internal bridge over the sparse fill and a span over the hole — and the two
+    /// masks must not overlap. Two passes used to emit a family each over the air cells
+    /// (the air-mask pass and the classifier), and a total cannot tell that from one
+    /// family with twice the plastic. This walks the beads and refuses a cell two of
+    /// them both claim (docs/BUGS.md, B-8: 601.6 mm and 657.0 mm of bead on bridge30's
+    /// z = 16.2, 1840.0 and 2264.7 on overhang_span's).
     #[test]
     fn a_layer_bridges_each_cell_once() {
-        let regions = spanned_plate(5, 6);
+        let square = |x0: f64, y0: f64, x1: f64, y1: f64| {
+            Region::new(vec![vec![
+                V2::new(x0, y0),
+                V2::new(x1, y0),
+                V2::new(x1, y1),
+                V2::new(x0, y1),
+            ]])
+        };
+        let mut regions: Vec<Region> = (0..10).map(|_| square(0.0, 0.0, 40.0, 20.0)).collect();
+        let hole = square(17.0, 7.0, 23.0, 13.0);
+        let mut rings = square(0.0, 0.0, 40.0, 20.0).rings;
+        for ring in hole.rings {
+            let mut ring = ring;
+            ring.reverse();
+            rings.push(ring);
+        }
+        regions.push(Region::new(rings));
+        regions.push(square(0.0, 0.0, 40.0, 20.0));
         let cache = MaskCache::new(&regions, 0.1, 12);
         let p = WallParams::new(0.4, 2);
         let mut ip = InfillParams::new(0.4);
-        ip.density = 0.25;
-        ip.top_layers = 2;
-        ip.bottom_layers = 2;
-        let k = 5;
+        ip.density = 0.15;
+        ip.top_layers = 1;
+        ip.bottom_layers = 1;
+        let k = 11;
         let lines = infill_layer(&regions[k], &cache, k, 0.0, &p, &ip, None);
         let grid = cache.grid();
         let mut owner: std::collections::HashMap<(i64, i64), usize> =
@@ -3880,9 +3968,15 @@ mod tests {
             "the plate's first layer spans the gap, so the test has a bridge to sit on"
         );
         let above = infill_layer(&regions[6], &cache, 6, 0.0, &p, &ip, None);
+        // Over the gap only: above the legs the deck's own layer is sparse, so the first
+        // layer on top of it really is an internal bridge there (that is B-8's case, not
+        // this one).
+        let gap_air = cache.air_below_bits(5);
         assert!(
-            !above.iter().any(|l| l.kind == Kind::InternalBridge),
-            "the layer above a bridge was tagged an internal bridge over sparse fill"
+            !above.iter().any(|l| {
+                l.kind == Kind::InternalBridge && line_lands_in(&gap_air, &cache.grid().grid, l)
+            }),
+            "the layer above a bridge was tagged an internal bridge over the spanned gap"
         );
     }
 

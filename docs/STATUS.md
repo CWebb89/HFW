@@ -48,23 +48,30 @@ deciding whether to swap.
 ## The parity panel, re-measured 2026-12-09
 
 Three programs slice the same twelve models; the number is the volume of plastic, and the reference
-mean is PrusaSlicer's and OrcaSlicer's average. **7 rows sit inside the interval the two references
-bound, 3 are below both, 1 is above both; the median gap is −0.2 % and the mean −0.2 %** — the panel
-is level with the references and what is left is spread rather than bias. The three rows below both
-are `cube` (−0.7 %), `bridge30` (−3.2 %) and `taper_wall` (−4.4 %, the thin class); the one above
-both is `overhang_span` (+2.9 %). `thin_wall` has one reference.
+mean is PrusaSlicer's and OrcaSlicer's average. **6 rows sit inside the interval the two references
+bound, 5 are below both and none is above both; the median gap is −1.0 % and the mean −1.1 %.** No row
+over-deposits now; what is left is a small under-deposit rather than spread in both directions. The
+five below both are `cube` (−0.7 %), `taper_wall` (−4.4 %, the thin class), and the three shapes
+whose plate sits on a narrower stem — `bridge30` (−4.9 %), `overhang` (−2.2 %) and
+`overhang_tall` (−2.4 %). `overhang_span` is between the references at −1.0 %. `thin_wall` has one
+reference.
 
     cd ~/dev/HFW && python3 scripts/oracle.py fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl \
         fixtures/cone.stl fixtures/bridge30.stl fixtures/overhang.stl fixtures/overhang_span.stl \
         fixtures/overhang_tall.stl fixtures/stress_gear.stl fixtures/taper_wall.stl \
         fixtures/thin_wall.stl ~/downloads/3DBenchy.stl --markdown
 
-What moved this pass: **each layer has one bridge family per mask** (`docs/BUGS.md` B-8). The
-air-mask pass owns the spans over air (anchored on two sides); the classifier owns solid fill over
-sparse fill and its mask is `!air`, so the two cannot print the same cell. That removes the doubled
-underside at `bridge30`'s z = 16.20 and `overhang_span`'s z = 12.20 (bridge30 −0.5 → −3.2 %,
-overhang_span +6.8 → +2.9 %) and puts the overhang coupon at +1.0 % instead of +2.4 %, because air
-the air pass does not own is now plain solid infill rather than a thick bridge or a hole.
+This pass moved two defects. First, **each layer has one bridge family per mask**
+(`docs/BUGS.md` B-8): the air-mask pass owns the spans over air (anchored on two sides), the
+classifier owns solid fill over sparse fill and its mask is `!air`, so the two cannot print the same
+cell. That removed the doubled underside at `bridge30`'s z = 16.20 and `overhang_span`'s z = 12.20
+(bridge30 −0.5 → −3.2 %, overhang_span +6.8 → +2.9 %).
+
+Second, **the vertical-shell band is measured only against a body that continues on the next layer**
+(`docs/BUGS.md` B-9). The shell band had matched `overhang_span`'s 56 x 20 slab against one of the
+8 x 20 legs it rests on and laid a 4.8 mm solid band round the whole plate; a body with no counterpart
+at all was read the same way. Removing that band put overhang_span at −1.0 %, the coupon at −2.2 % and
+overhang_tall at −2.4 %, and exposed `bridge30`'s own thin-leg deficit at −4.9 %.
 
 Before that: an internal bridge is tagged only where the layer below prints sparse fill,
 and it is printed one nozzle diameter tall as both references print it (cube −2.1 → −0.7 %,

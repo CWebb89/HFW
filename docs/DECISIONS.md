@@ -1349,3 +1349,27 @@ median −0.2 %, mean −0.2 % (was 8/2/2, +0.3 %, +0.6 %). Determinism is uncha
 
 **Reverses** by restoring the union `air_spans | over_sparse_only` as the classifier's mask; the
 regression test names the failure.
+
+## DECISION-32: a vertical-shell band belongs to a body that continues, not to a support under it
+
+The band exists because a surface recedes: PrusaSlicer's `ensure_vertical_shell_thickness` keeps a
+skin `n` layers thick perpendicular to a slope, which on a horizontal slice is a band as wide as the
+boundary's sideways step. That measurement only means something if the body on the far layer is **the
+same body**. Matching by bounding-box overlap is not enough once a plate sits on a support: the
+bounding box of an 8 x 20 leg lies inside the 56 x 20 box of the slab above it, so the slab was read as
+having receded by 86 % and earned a 4.8 mm solid band round the whole plate on `overhang_span`'s
+z = 12.2..12.8 (`docs/BUGS.md` B-9). A body that simply ends was read the same way, as one that
+shrank to zero area.
+
+**The rule.** A side has a recession only when the body continues on the adjacent layer
+(`regions[k ± 1]` holds a body sharing at least half of the larger cross-section), and the far layer
+must line up with *that* body, not merely with the current one. A steep taper can shrink a lot over
+the window and still counts — the far layer is matched by position, not by size. A step (a body that
+skips a layer) is not a recession.
+
+**Measured.** overhang_span +2.9 → −1.0 %, overhang coupon +1.0 → −2.2 %, overhang_tall −0.7 → −2.4 %,
+bridge30 −3.2 → −4.9 %; every other panel row unmoved (6 between / 5 below / 0 above, median −1.0 %,
+mean −1.1 %). The corpus job `overhang-support` moved −1.83 % and was re-recorded.
+
+**Reverses** by dropping the adjacent-layer test; `a_support_below_a_plate_does_not_give_it_a_shell_band`
+names the failure.
