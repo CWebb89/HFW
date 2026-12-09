@@ -3,9 +3,12 @@
 Written to be read in two minutes, by someone who does not work on this code.
 Every number here is measured, and the command that measures it is named.
 
-Updated 2026-12-08 (fifteenth pass: the arranger turns a part diagonally, a vendor's
+Updated 2026-12-09 (sixteenth pass: the bridge class was split into a span and a bridge over
+sparse fill, a gap strand can no longer ask for a bead wider than `w_max`, and three class
+questions were answered by measurement - two are design differences and one was refuted by the
+reference's own G-code). The fifteenth pass: the arranger turns a part diagonally, a vendor's
 placeholders and functions are decided rather than printed, and hollowing is not an FFF
-feature of the reference - it lives in the SLA half of libslic3r). The previous pass, 2026-12-06 (fourteenth pass: the application it feeds is now
+feature of the reference - it lives in the SLA half of libslic3r. The previous pass, 2026-12-06 (fourteenth pass: the application it feeds is now
 `~/dev/NextLayer-rust`, not the frozen Qt one; the wall generator is the bead generator and
 the medial-axis decomposition is the open piece; `docs/START-HERE.md` carries the stale-fact
 corrections).
@@ -38,6 +41,40 @@ and is Rust, here, in this repository — the C++ engine is not the destination 
 any of it. `ENGINE-PARITY.md` remains the measured list of what a slicing engine
 must honour; it is about parity with the reference slicers now, not about
 deciding whether to swap.
+
+## The parity panel, re-measured 2026-12-09
+
+Three programs slice the same fourteen rows; the number is the volume of plastic, and the reference
+mean is PrusaSlicer's and OrcaSlicer's average. **5 rows sit inside the interval the two references
+bound, 7 are below both, 1 is above both; the median gap is −1.4 % and the mean −1.5 %** — the
+systematic under-deposit the panel has shown all along, now smaller than it was.
+
+    cd ~/dev/HFW && python3 scripts/oracle.py fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl \
+        fixtures/cone.stl fixtures/bridge30.stl fixtures/overhang.stl fixtures/overhang_span.stl \
+        fixtures/overhang_tall.stl fixtures/stress_gear.stl fixtures/taper_wall.stl \
+        fixtures/thin_wall.stl ~/downloads/3DBenchy.stl --markdown
+
+What moved this pass: the bridge tag now lands on the layer that spans (bridge30 −5.3 → −2.1 %), a
+bridge over air and a bridge on sparse fill are different kinds so only the first is squashed
+(torus +1.2 → −0.2 %), the bridge bead is the measured 0.785 flow, and a gap strand can no longer ask
+for a bead wider than `w_max` (it was emitting 1.15 mm beads from a 0.4 mm nozzle).
+
+## The two questions that block the next step, in the order that matters
+
+**1. What separates a span from solid fill over sparse?** Both references squash a bridge over sparse
+fill to a nozzle-diameter bead (measured off their G-code: 0.1284 and 0.1256 mm³/mm against this
+engine's 0.0800), and that bead is worth **cube −2.1 → −0.7 %** and **bridge30 −2.1 → −0.6 %**. It also
+takes `overhang_span` to **+8.6 %**, because this engine tags its whole 800 mm² underside as a span and
+both references tag none of it. **Depth does not separate them** — the cube's layer 95 and that
+underside are both 10 mm deep (the depth table is in `docs/BUGS.md` B-7). The witnesses are already
+picked; the witness still to be tried is the *layer below the tag* rather than the tag's own depth.
+
+**2. Should a gap strand lap onto the walls?** The references do (their beads measure 1.22× and 1.42×
+the nominal width, which is what welds a strand to the wall); this engine meets them exactly, and its
+thin class is therefore 12–20 % lighter on the Benchy. Lapping was implemented and measured: it takes a
+free-standing 0.3 mm wall to **+38 %** and a 1.06 mm bar to **1.107** of its own area, which
+`every_bar_is_covered_by_its_own_beads` refuses. This one is a decision about over-extrusion, not a
+defect, and it needs Curtis rather than another experiment (`docs/BUGS.md` B-7).
 
 ## The three numbers
 
