@@ -1902,6 +1902,36 @@ sparse coverage against both references before touching its region. Reverted; th
 
 ---
 
+## The wall bead's rounded corners are what keeps the deposit true (measured, kept)
+
+**The question.** This engine deposits `w h - h^2 (1 - pi/4)` of a rectangle for a wall bead — 89.3 %
+of the box at 0.4 x 0.2 — while both references deposit the whole box. Read alone that looks like a
+10.7 % under-extrusion on every wall, and with the deposit now measurable against the model's own
+volume it was the obvious last suspect for the 0.2-0.7 % that separates this engine from the truth.
+
+**The experiment.** `section_area` in the writer was changed to deposit the rectangle for walls too,
+and the truth test re-run at 100 % density (`scripts/oracle.py --density 1.0 --truth`):
+
+| model | rounded (shipped) | rectangle | OrcaSlicer | PrusaSlicer |
+| --- | ---: | ---: | ---: | ---: |
+| cube | **−0.71 %** | +1.71 % | −0.39 % | +0.85 % |
+| torus | **−0.42 %** | +3.69 % | −0.47 % | +2.30 % |
+
+The rectangle takes the engine from below the model to *above both references*: +1.2 % over OrcaSlicer
+on the cube and +3.2 % on the torus. Reverted.
+
+**Why, and what it means.** The corner term is compensating the wall *paths*, not the widths: this
+engine's loops run about 10 % longer than the perimeter of the shape implies, so a bead that deposits
+the whole box along them over-fills by exactly that. The two are a matched pair — a rounded bead on a
+longer path deposits the same plastic as a rectangular bead on the nominal one — and the truth test is
+what proves the pair is currently right: 0.2-0.7 % under the model, against the references' own
+−0.4 % to +2.3 %. It is a fragile-looking balance that measurement, not argument, says to keep.
+
+**What it does not explain.** The remaining 0.3 % between this engine (cube −0.71 %) and OrcaSlicer
+(−0.39 %) is not this lever and not the skin overlap it replaced; both were spent. If it is to be
+chased, the next instrument is the per-class truth: walls, skin and sparse measured against their own
+share of the model's volume, which needs a fixture whose classes can be computed analytically.
+
 ## A solid surface reaches into the shell by its own overlap (fixed 2026-12-09)
 
 **What was wrong.** The solid fill used the *sparse* fill's wall overlap — 15 % of the bead width,
