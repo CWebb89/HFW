@@ -1,4 +1,8 @@
-# Slice speed and parity: where HFW stands, 2026-11-19
+# Slice speed and parity: where HFW stood, 2026-11-19
+
+> **Historical, kept as the record of the speed campaign.** Every volume and timing in
+> this file is from 2026-11-19 and most have moved since. Current numbers are in
+> `../STATUS.md` and `../EXPLAINED.md`; the wall rewrite this file describes is done.
 
 Supersedes the plan and status sections of `docs/archive/SLICE-SPEED-BRIEF.md` and closes
 `docs/archive/OFFSET-BRIEF.md`. Every number here was measured on this machine, in a release

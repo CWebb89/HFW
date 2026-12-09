@@ -4,26 +4,24 @@ A headless FFF slicing engine in Rust: a model in, printable G-code out, plus an
 independent verifier that re-reads the file and checks it before anyone prints it.
 
 It is the merge of two earlier prototypes (a variable-width wall generator and an
-integer slicing pipeline) and it is the engine next-layer slices with. Since
-2026-11-18 that is the only engine the application has: the plate is handed over,
-verified G-code comes back, and there is no switch and no fallback
-(`next-layer/src/qt/src/HfwEngine.cpp`). What is left is the rest of that
-library's job — the plate model, settings, preview, project files — which is
-planned in `next-layer/docs/rust-engine-plan.md` and is Rust work here, not a
-reason to keep the C++ engine.
+integer slicing pipeline). **NextLayer-rust** (`~/dev/NextLayer-rust`) links it as a
+Rust library — a plate in, verified G-code out — and the frozen Qt application still
+reaches it through `hfw-cli`. It handles one extruder and one material: STL and 3MF,
+single and multi-object plates, Klipper and Marlin.
 
 ## Read this first
 
 | document | answers |
 |---|---|
-| `docs/START-HERE.md` | the whole picture — both projects, how they fit, what to run, how to work on this with the agent |
-| `docs/README.md` | what every other document is for, and which ones are history |
-| `docs/STATUS.md` | where the project stands, in two minutes, with the numbers |
+| `docs/START-HERE.md` | the whole picture: the projects, how they fit, what to run, how to work with the agent |
+| `docs/STATUS.md` | where the engine stands, with a command behind every number |
+| `docs/EXPLAINED.md` | the pipeline and the parity numbers in plain words |
 | `docs/ROADMAP.md` | the order of work and why it is that order |
 | `docs/ENGINE-PARITY.md` | the capability checklist, each item with how it is measured |
+| `docs/BUGS.md` | one defect per entry: symptom, cause, fix, reproduction |
 | `docs/SETTINGS-LEDGER.md` | every setting, applied or not, generated from the reference dialect |
 | `docs/ORACLE.md` | measured agreement with OrcaSlicer and PrusaSlicer |
-| `docs/EXPLAINED.md` | how each stage works, without jargon |
+| `docs/README.md` | what every other document is for |
 
 ## Build and check
 
@@ -32,11 +30,11 @@ cargo build --release --workspace
 fish scripts/test-hfw.fish
 ```
 
-The gate runs formatting, Clippy with `-D warnings`, 325 unit and integration
-tests, the release build, and 76 end-to-end sections that run the real binary and
-read the real output: layer counts, determinism, material ratios, every infill
-pattern, the verifier, profile rejection, and the reference comparison when both
-other slicers are installed. It ends with `ALL HFW ENGINE CHECKS PASSED.`
+The gate runs formatting, Clippy with `-D warnings`, **747 tests**, the release build, and **88
+end-to-end sections** that run the real binary and read the real output: layer counts, determinism,
+material ratios, every infill pattern, the verifier, profile rejection, the corpus, and the
+reference comparison when both other slicers are installed. It ends with
+`ALL HFW ENGINE CHECKS PASSED.`
 
 ## Use
 
@@ -73,43 +71,42 @@ rest.
 
 ## What works today
 
-One extruder, one material, STL and 3MF, single and multi-object plates:
-
-- **Slicing** on exact integer nanometres; open or branching contours are
-  reported, never invented.
-- **Walls** as beads divided from the layer's measured section, so a feature narrower
-  than the perimeters it asked for is filled by its own beads rather than by a strand
-  beside them; a classic offset ladder is kept for comparison, and a gap pass remains
-  as the fallback for a section whose middle bead is a ridge rather than a level set.
-- **Infill**: twelve patterns — rectilinear, line, grid, triangle, cubic, gyroid,
-  3d honeycomb, concentric, zig-zag, cross-hatch, honeycomb, monotonic — a
-  per-island solid threshold, ironing, and a two-line anchor that joins fill lines
-  by walking the wall.
+- **Slicing** on exact integer nanometres; open or branching contours are reported,
+  never invented; STL and 3MF, plates of objects, a project file that reopens to
+  byte-identical G-code; cut and split.
+- **Walls** as beads divided from each layer's measured section, so a feature narrower
+  than its walls is filled by its own beads rather than by a strand beside them; a gap
+  pass for what the beads leave, thin walls at their measured width, corner recovery,
+  elephant-foot and size compensation. A classic offset ladder is kept as
+  `--mode classic`.
+- **Infill**: twelve patterns (everything libslic3r has except lightning), a per-island
+  solid threshold, ironing, and a sparse anchor that joins fill lines along the wall
+  without being applied to solid skin.
+- **Bridges**: spans over air and internal bridges over sparse fill, each with one mask
+  owner and printed one nozzle diameter tall, as both references print them.
 - **Supports**: normal and tree bodies, interface layers, build-plate-only mode,
-  and bridging that skips a span already anchored at both ends.
+  enforcers and blockers, support and seam painting.
 - **Surface**: scarf seams, staggered inner seams, seam gap, fuzzy skin, brims
   including hole brims, raft, draft shield.
-- **Emission**: Klipper and Marlin dialects, machine limits, pressure advance,
-  per-feature cooling and acceleration, arcs, thumbnails, pauses, substitutions, and
-  a time estimate planned move by move with the machine's own cornering model.
-- **Plates**: several objects packed onto the bed, a quarter turn allowed, centred,
-  and refused before slicing when they cannot fit. Preset bundles (a vendor profile
-  tree or a sectioned vendor file) resolve to one machine, one process, one filament.
-
-`docs/STATUS.md` holds the numbers; `docs/SETTINGS-LEDGER.md` holds the setting by
-setting truth, including what is missing and why.
+- **Emission**: Klipper and Marlin dialects, arcs, pressure advance, per-feature
+  cooling and acceleration, a time estimate planned move by move with the machine's
+  own cornering model, PNG/QOI thumbnails, binary G-code, pauses, colour changes,
+  substitutions, and a verifier that re-reads the file.
+- **Presets**: the PrusaSlicer/OrcaSlicer dialect, whole vendor bundles with
+  inheritance resolved, and machine start-G-code placeholders substituted at intake
+  or emission.
+- **The application boundary**: the C ABI, the plate document, per-object settings,
+  the preview document and the move plan, a polled job thread that writes
+  byte-identical G-code, undo snapshots, text as a prism.
+- **Settings**: 312 of 374 the reference defines for one extruder (98 % of those a
+  one-extruder machine can use).
 
 ## What it does not do
 
-Multi-material and toolchangers. OBJ/AMF/STEP. Support painting, per-object regions
-and layer-height profiles, and internal bridges. A machine preset's start G-code is
-templated with the reference placeholders (`[bed_temperature_initial_layer_single]`
-and the like); every one of them is substituted at intake or at emission, and a
-placeholder that nothing can fill now fails the verifier instead of reaching the
-printer as text.
-
-Each of those is on the parity list with a cost beside it, except multi-material,
-which waits for hardware.
+Multi-material, toolchangers and MMU (no hardware; 56 settings wait with it).
+STEP/IGES import and AMF reading. Lightning infill, snug and organic supports, travel
+routing outside the part. Nesting on outlines rather than bounding boxes, and SLA.
+Each is on `docs/PARITY-BACKLOG.md` with a cost beside it.
 
 ## Licence
 

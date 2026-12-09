@@ -1,4 +1,9 @@
-# What draws the toolpath once libvgcode is gone
+# What draws the toolpath
+
+> **Partly historical.** The widget choice below was made for the Qt application, which is now
+> frozen; the live application draws the preview itself. What this repository still uses is the
+> **move-plan data contract** and the 500k-move budget that `crates/gcode/src/move_plan.rs` is
+> sized for. Read the costings as the record of a decision, not as work here.
 
 The phase-4 question, answered before anyone starts it. This document costs the options
 and states a recommendation; it is not the implementation.
@@ -9,8 +14,8 @@ the application's. What makes it partly this repository's is the data: the previ
 document is produced here (`hfw_plate_preview_json`, `crates/capi/src/preview.rs`), and
 one of the options below would put a rasteriser *inside* this engine. So the numbers, the
 data contract and this engine's position are recorded here; the choice of widget and the
-QML wiring belong in next-layer's `docs/rust-engine-plan.md` phase 4, and that is where
-the decision should be copied once taken.
+QML wiring belonged to the Qt application, and the live Rust application draws its own preview
+from the preview document and the move plan.
 
 ## What the renderer has to do
 

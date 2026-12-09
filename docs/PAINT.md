@@ -1,10 +1,10 @@
 # Painting, in the engine
 
-What "paint" has to mean in HFW, in what order, and why the first step is the one
-it is. Written 2026-11-20 because painting is the capability that decides whether
-the application can leave the C++ engine at all (`~/dev/next-layer/upstream/`), and
-because doing it badly would mean two paint models — the app's and the engine's —
-that disagree about what the user painted.
+What "paint" means in HFW: the three channels, what consumes each, and the order they
+were built in. Written 2026-11-20; **support and seam are built and travel in the project file,
+tool paint waits on the toolchanger**. The point of having the model here rather than only in the
+application is that there must not be two paint models — the app's and the engine's — that disagree
+about what the user painted.
 
 ## What the application paints today
 

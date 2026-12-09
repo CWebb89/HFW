@@ -4,7 +4,31 @@ One entry per defect that was found by something other than this repository's ow
 usually by the application, which is the grader. Each entry carries the symptom as it was
 seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
+## Index
+
+| entry | state |
+|---|---|
+| B-10 the sparse anchor applied to solid skin | fixed 2026-12-09 |
+| B-9 the vertical-shell band matched against a support | fixed 2026-12-09 |
+| B-8 two bridge families over one mask | fixed 2026-12-09 |
+| B-7 the three class questions | two answered by measurement; **one decision open** (should a gap strand lap onto the walls) |
+| B-6 a gap strand asked for 2.9 line widths | fixed 2026-12-09 |
+| B-5 an internal bridge was a layer height tall | fixed by B-7 §2's tag rule |
+| B-4 the bridge tag landed one layer late | fixed 2026-12-08 |
+| B-3 a 10 mm pillar filled solid | fixed 2026-12-08 |
+| B-2 a solid island in a hole was dropped | fixed 2026-12-08 |
+| B-1 `contact_nodes` panicked on a hook | fixed 2026-12-06 |
+
+The entries below B-1 are analyses rather than numbered defects: the seam reversal, the staircased
+contours, the doubled middle bead, the one-bead strip, `--mode field`, the over-filled wall, the
+sphere's ten-layer residue, the torus's extra loop, `ensure_vertical_shell_thickness`, the sphere's
+missing skin bead, bridge30's short layer, the internal-bridge label, the Benchy's gap fill and the
+gate's anchor check. Each says what it measured and whether it is fixed, a policy difference, or an
+open question.
+
 ---
+
+
 
 
 
@@ -41,11 +65,13 @@ line, the C ABI's plate planner and the preview helper — and the job thread ha
 and the synchronous slice differed by 0.025 mm on every infill line. It is now one method,
 `Settings::finish_infill`, called from `apply_printer`, `apply_key` and the places that change the width.
 
-**Measured.** Benchy: skin **2953.4 → 2718.3** (+0.4 % against the reference mean's 2707.5), solid-fill beads
+**Measured.** Benchy, per-class rows from the oracle command above: skin **2953.4 → 2742.3** (+1.3 %
+against the reference mean's 2707.5), solid-fill beads
 overlapping a wall **48.3 → 6.5 %** (median clearance −0.050 → −0.013), sparse unchanged (its anchor
-remains), thin unchanged. Twelve-model panel: **2 between the references / 9 below / 0 above**, median
-−2.2 %, mean −2.8 % (was 6/5/0, −1.0, −1.1); every row moved down 0.5–1.5 points because the anchor had been
-over-depositing skin, and **bridge30 is now −8.8 %** (its skin −19.4 %), which is the anchor having masked
+remains), thin unchanged. Twelve-model panel, re-measured 2026-12-09 after this change: **3 between the
+references (cone, stress_gear, Benchy) / 8 below / 0 above**, median **−2.0 %**, mean **−2.5 %**; every row
+moved down 0.3–1.0 points because the anchor's plastic left, and the 15 % overlap added a little back (was
+6/5/0, −1.0, −1.1). **bridge30 is now −8.6 %** (its skin −19.2 %), which is the anchor having masked
 its 2 mm-leg deficit. At 100 % density the cube's plan/mesh ratio is **1.0070 → 0.9826** against the
 references' 0.996 (OrcaSlicer) and 1.011 (PrusaSlicer). The row is below the lower reference by 1.3 %; that
 deficit is the next class question, not over-extrusion.

@@ -3,7 +3,7 @@
 > **RESOLVED 2026-11-19.** The ring walk described here was deleted. The offset is
 > now a winding-number union on an integer lattice, and the closing that uses it
 > took the plate from 104.8 s to 21.9 s with 3DBenchy keeping its outline. Read
-> `docs/SLICE-SPEED-STATUS.md` for the outcome and the numbers; this file is kept
+> `SLICE-SPEED-STATUS-2026-11-19.md` beside it for the outcome and the numbers; this file is kept
 > as the record of the failure and the questions that resolved it.
 
 This is a self-contained brief for an outside reviewer. It states what the

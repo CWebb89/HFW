@@ -1431,8 +1431,8 @@ threaded-vs-synchronous test could see. It is now `Settings::finish_infill`, cal
 to assume; a profile that states the key wins, and the ratio (not the millimetre value) is what travels so
 it can follow a width change.
 
-**Measured.** Benchy skin 2953 → 2718 (+0.4 % against the mean), solid over-wall 48.3 → 6.5 %, panel
-6/5/0 → 2/9/0 rows with median −1.0 → −2.2 % and mean −1.1 → −2.8 %. The whole move is the anchor's
+**Measured.** Benchy skin 2953 → 2742 (+1.3 % against the mean), solid over-wall 48.3 → 6.5 %, panel
+6/5/0 → 3/8/0 rows with median −1.0 → −2.0 % and mean −1.1 → −2.5 %. The whole move is the anchor's
 over-deposit leaving; the under-deposit it was masking is the next defect, not a reason to put it back.
 
 **Reverses** by restoring `anchor: cx.anchor` on the skin Ctx; `a_solid_skin_is_not_anchored` names the

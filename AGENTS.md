@@ -1,13 +1,13 @@
 # HFW
 
-The slicing engine: mesh in, verified G-code out. Rust, 12 crates, ~32k lines,
+The slicing engine: mesh in, verified G-code out. Rust, 17 crates, ~73.5k lines,
 no third-party maths library. `docs/START-HERE.md` is the orientation; this file
 is the rules for working in the repository.
 
-`~/dev/next-layer` is the application that runs it. It calls `hfw-cli` as a
-subprocess today and will call `crates/capi` once phase 1 of
-`~/dev/next-layer/docs/rust-engine-plan.md` lands. The application is the grader:
-nothing in this repository is "done" because it compiles here.
+`~/dev/NextLayer-rust` is the live application: it links this engine's **Rust API
+directly** (no process, no C ABI on that path). The frozen Qt application
+`~/dev/NextLayer` still slices through `hfw-cli` and the C ABI, and is the interface
+reference. The application is the grader: nothing here is "done" because it compiles.
 
 ## Layout
 
@@ -15,8 +15,10 @@ nothing in this repository is "done" because it compiles here.
   outlines), `text` (outlines as extrude-ready prisms), `geometry` (integer
   nanometre points, exact predicates), `kernel` (float regions, indices, offsets),
   `slicing`, `walls`, `infill`, `supports`, `toolpath`, `gcode` (writer and
-  independent verifier), `engine` (the pipeline), `cli` (`hfw-cli`), `skeleton`
-  (skeletal beads, not the default path).
+  independent verifier), `engine` (the pipeline), `plate` (the document, project files,
+  arrange), `config` (presets, the settings surface), `capi` (the C ABI for the Qt
+  application), `cli` (`hfw-cli`), `skeleton` (skeletal beads, used by the wall stage
+  for the middle-bead case).
 - `fixtures/` — the test models. Numbers in the documents are measured on these.
 - `profiles/` — `voron_klipper.cfg`, `generic_marlin.cfg`.
 - `scripts/` — the gate (`test-hfw.fish`), benchmarks, oracle and defect-mesh
@@ -31,7 +33,7 @@ nothing in this repository is "done" because it compiles here.
 
 - **The gate is the contract.** `fish scripts/test-hfw.fish` must end
   `ALL HFW ENGINE CHECKS PASSED.` It runs fmt, Clippy with `-D warnings`, the
-  tests, the release build and ~82 end-to-end sections against the real binary.
+  tests, the release build and 88 end-to-end sections against the real binary.
   A change that has not run it is not finished.
 - **Determinism is a feature.** The same input must produce byte-identical
   G-code, single-threaded and multi-threaded (`HFW_THREADS`). A change that

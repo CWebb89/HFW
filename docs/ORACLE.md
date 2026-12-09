@@ -1,5 +1,9 @@
 # Oracle results: hfw against OrcaSlicer and PrusaSlicer
 
+> **This file is the measurement log, newest first.** The current twelve-model panel and its
+> reading are in `STATUS.md` ("The parity panel"); the plain-language explanation is in
+> `EXPLAINED.md` §3c. Each section below is dated and keeps the numbers of its own day.
+
 An internal metric cannot prove a slicer correct. `extruded_over_mesh = 0.9963`
 proves only self-consistency: the same wrong geometry would score the same. This
 document records what two independent, widely used slicers deposit for the same
@@ -287,7 +291,7 @@ Refresh with `scripts/oracle.py fixtures/{cube,sphere,torus,cone}.stl --density 
 All three slicers now sit just above the model's own volume, because a wall bead
 overlaps the loop behind it by the configured amount and the skin overlaps the
 innermost loop; the earlier rows in this document had hfw 2-3% *below* the model,
-from the skin clip fixed on 2026-11-19 (`SLICE-SPEED-STATUS.md`, "The two defects
+from the skin clip fixed on 2026-11-19 (`archive/SLICE-SPEED-STATUS-2026-11-19.md`, "The two defects
 of this section, both fixed").
 
 The independent verifier reproduces hfw's own G-code volume to within 0.3%, which

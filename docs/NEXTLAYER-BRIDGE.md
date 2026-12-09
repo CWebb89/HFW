@@ -1,8 +1,14 @@
-# Next-layer bridge audit (P8)
+# The application boundary
 
-Read-only toward next-layer. Written 2026-11-19 against
-`~/dev/next-layer/src/qt/src/HfwEngine.cpp` at the state on disk. No file in
-next-layer was modified.
+Read-only toward the application. Written 2026-11-19 against the Qt application's
+`HfwEngine.cpp`; **updated 2026-12-09** for the present boundary.
+
+> **Which application reads this.** The live application is `~/dev/NextLayer-rust`, and it links
+> this engine's **Rust API directly** (`crates/plate`, `crates/engine`, `crates/gcode`, the preview
+> document and the move plan) — no process and no C ABI on that path. The C ABI described below
+> serves the frozen Qt application, and it is still the contract for anything that holds the engine
+> without linking Rust. The CLI handoff in §P8.1 is the Qt path; the Rust application builds a
+> `Plate` and asks for G-code.
 
 `next-layer-qt` is not built in this checkout (`build/src/next-layer-qt/` is
 absent), so nothing in this file that needs the application binary was measured.
@@ -724,7 +730,8 @@ range), no closed cross-section on a layer (location and measured gap, with
 `strict` making it fatal), plate fit, vase-with-support, and mesh preparation
 failure. The report JSON carries per-class volumes, timings, the mesh repair
 counters and the list of settings that could not apply — which is what the
-application needs to show 175 of 352 controls rather than silently differing.
+application needs to show only the controls whose setting the ledger marks applied — 312 of 374
+today — rather than silently differing.
 
 ## P8.4 Preview data
 
