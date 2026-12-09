@@ -1902,12 +1902,61 @@ probed half a bead out, then two beads out). Half-bead guard:
 1.86 mm bar 1.079 with the probe at two beads. Reverted; the two guards and this table are the evidence
 for the next attempt, which is 0.02-0.045 mm a side if the enclosed case ever needs it.
 
-**What the numbers say to do instead.** The Benchy's −11 % and the taper's −69 % are *strips we do not
-detect*, not beads we print too narrow, and the sub-0.1 mm beads we do print (134 against PrusaSlicer's
-322 and OrcaSlicer's 1 135) are the other half of the same question: which strips count. That is a
-detection experiment — per layer, per strip, both references' `;TYPE:` blocks against ours, on
-`fixtures/taper_wall.stl` first because its deficit is the largest and its geometry is one wedge — and
-it is not a width constant.
+**What the detection experiment found, run the same day (below).** The taper's −69 % is a class *label*,
+not a material deficit: taking wall and thin together, this engine lays 537.7 mm³ where OrcaSlicer lays
+543.0 and PrusaSlicer 568.3, which is −1.0 % and −5.4 % — inside the references' own 7.3 % spread, and the
+same material is filed under `wall` here. The Benchy says the same thing from the other side: its thin is
+−11 % while its skin is **+7.1 %**, at a total of −0.3 %. What is left is the sub-0.1 mm beads (134 against
+322 and 1 135), and that is a floor question, not a width or a detection one.
+
+---
+
+## The taper's thin class is a label, and two fixes for it measured nothing (2026-12-09)
+
+**The question.** `fixtures/taper_wall.stl` is a 30 mm wedge 0.24 mm wide at one end and 3.0 mm at the
+other, 12 mm tall, three perimeters: 60 identical layers. Its thin class is 19.0 mm³ here against 59.3
+(OrcaSlicer) and 65.2 (PrusaSlicer), the largest class gap in the panel.
+
+**What the geometry says.** Taking the layer apart with a test that prints every line
+(`cargo test --release -p hfw-walls --test field_beads print_the_wedge -- --ignored --nocapture`, a
+temporary test, not kept) shows three loops — 46.5 mm at 0.413 mm, 28.0 at 0.354, 19.9 at 0.427 — plus gap
+strands at the wall's middle. The wedge's own cross-section is 48.5 mm²; this engine's layer is 44.8 mm²
+(8.96 mm³ of plastic), OrcaSlicer's is 45.2 and PrusaSlicer's 47.1 (per-layer volumes from
+`scripts/oracle.py fixtures/taper_wall.stl --layers`).
+
+**Why the class differs.** The references file the *narrow end of the wedge* under gap fill (`Gap fill`,
+`Gap infill`) and this engine files it under `Side(0)`, because a sub-bead width is a loop the ladder
+shrinks rather than a strand the gap pass lays. Measured both ways round:
+
+| class | this engine | OrcaSlicer | PrusaSlicer |
+| --- | ---: | ---: | ---: |
+| wall | 518.7 (+5.1 %) | 483.7 | 503.1 |
+| thin | 19.0 (−69.5 %) | 59.3 | 65.2 |
+| **wall + thin** | **537.7** | **543.0** | **568.3** |
+| total | 538.4 (−4.6 %) | 543.1 | 585.8 |
+
+So 40 of the 40.3 mm³ "missing" from thin is printed as wall, and the material is −1.0 % against Orca and
+−5.4 % against Prusa — inside their 7.3 % spread. PrusaSlicer's own skin column (17.5 against 0.2 and 0.7)
+is a third label in the same place.
+
+**Two candidate fixes, both measured, both reverted.**
+
+1. *The claim tolerance in the gap walk.* A sample is claimed by cell, and the claim was held for
+   `1.5 * step` of arc while samples step into a 0.3 mm cell three times, so every third sample of a
+   straight walk was unclaimed and long strands were cut into two-sample pieces. Widening the tolerance to
+   `cell + 1.5 * step` changed **nothing at all**: the wedge's runs and strands came back byte-identical
+   (the fragments were not caused by the tolerance).
+2. *The band's width in the ladder's bookkeeping.* `without_the_band` subtracted each loop's bead using
+   `line.width[0]` — the **first vertex's** width, which on a merged loop is a seam point measuring
+   widest. Using the median cleans the leftover region from three nested slivers (25.5, 24.2, 10.1 mm² of
+   boolean artifact) to three honest strips (0.64, 0.64, 1.16 mm²), but the strands it then lays are
+   1.16 mm² against 1.42, and **every fixture in the panel is unchanged to the tenth of a mm³**. Reverted
+   as no evidence of an improvement; the finding is recorded here for the next attempt.
+
+**What is actually left.** The sub-0.1 mm beads: 134 on the Benchy against PrusaSlicer's 322 and
+OrcaSlicer's 1 135 (`docs/BUGS.md`, B-6). That is a question about the narrowest strand worth laying, and
+it is one number in one place (`narrowest` in `poly::gap_fill`), so it can be answered by sweeping it —
+with the bar contract in `field_beads` as the brake.
 
 ---
 
