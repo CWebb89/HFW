@@ -1835,6 +1835,36 @@ the fix is to reuse it, and then the two candidate causes are separable on the s
 
 Gate: now covers all eleven fixtures (this entry's finding came from that change).
 
+## The sparse inset alone is not the fix: measured, and what it costs (2026-12-09)
+
+**The claim it tests.** `corpus/jobs.toml` records that on the sphere this engine's sparse bead is 12 % wide
+(0.0802 mm² per mm of path against the references' 0.0714) and its sparse path is 9 % short (418 mm² of each
+layer against 457 and 462), and that the inset is the first of the two to fix.
+
+**The experiment.** `InfillParams::inner_offset` was changed from `thick_radius + width/2 - overlap` to
+`thick_radius - overlap` — the fill's centreline, rather than its edge, meets the perimeter shell. Panel,
+same command as `STATUS.md`:
+
+| model | sparse before | sparse after | total before | total after |
+|---|---:|---:|---:|---:|
+| cube | −1.8 % | **+3.2 %** | −1.0 % | **+0.7 % (above both references)** |
+| sphere | +0.6 % | +0.9 % | −2.3 % | −2.2 % |
+| torus | +1.6 % | **+3.3 %** | −1.1 % | −0.4 % |
+| 3DBenchy | −8.3 % | −7.3 % | −0.2 % | +0.7 % |
+
+**Why it is not the fix.** Widening the path while the bead stays 0.4 mm wide adds plastic everywhere; the
+note already said changing the bead alone would read −9.2 %, and this is the other end of the same pair. The
+references get 9 % more path *and* the same area because their sparse bead is narrower (0.357 mm), their
+lines are closer together, and their *bead rectangle* is clipped at the infill boundary rather than their
+centreline. The Benchy barely moves (1 point), so its −8.3 % is a region shortfall, not a boundary inset.
+
+**What is left to do, in order.** (1) Clip the sparse bead's *area* at the infill boundary instead of its
+centreline, which is what gains the half bead without over-extruding; (2) measure the Benchy's per-layer
+sparse coverage against both references before touching its region. Reverted; the tree is byte-identical to
+`6c4205a`.
+
+---
+
 ## The internal-bridge label is a policy difference, not a defect, and nothing separates the layers
 
 **Measured and closed 2026-12-07.** The last behavioural difference the Benchy showed: this engine
