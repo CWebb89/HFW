@@ -1902,6 +1902,39 @@ sparse coverage against both references before touching its region. Reverted; th
 
 ---
 
+## bridge30's −5.7 % is how much of the part is printed solid, not how much plastic it needs (2026-12-09)
+
+**The claim to test.** bridge30 is the only large row left in the panel against OrcaSlicer: total
+−5.7 %, and the whole of it in the skin class (this engine 814.8 mm³, OrcaSlicer 946.9, PrusaSlicer
+1057.4).
+
+**At 100 % density the engine is right, and better than the reference.** `scripts/oracle.py
+fixtures/bridge30.stl --density 1.0 --truth`:
+
+| | deposited | model | vs model |
+| --- | ---: | ---: | ---: |
+| this engine | 2 816.3 | 2 800.0 | **+0.58 %** |
+| OrcaSlicer | 2 733.4 | 2 800.0 | −2.39 % |
+| PrusaSlicer | 2 887.4 | 2 800.0 | +3.12 % |
+
+Asked to fill the part, this engine deposits the part: within 0.6 % of its own volume, and closer
+than either reference. So the −5.7 % at 15 % density is **not missing plastic from the geometry**.
+
+**What it is.** At 15 % density the only plastic is walls, the solid surfaces and the sparse fill, and
+which cells are "solid" is a classifier decision. There the engine marks *less* of the deck and the
+bridge underside as solid than OrcaSlicer does (814.8 against 946.9 mm³), while at 100 % density it
+marks *more* than OrcaSlicer (+5.6 % of that class) — the two directions cannot both be a region
+error, so the difference is the solid-region policy, not the geometry. The candidate is the same one
+the sphere's nine layers expose: the reference's `ensure_vertical_shell_thickness` band, which adds a
+ring inside the boundary scaled by the local slope, and which this engine's `band_for` drops whenever
+the recession over the window is under one bead — every interesting case on a curved or steep part.
+
+**Why it is not being chased further.** Reproducing that band means reproducing the reference's
+per-cell slope dilation, and the two references disagree with each other by 14 % on this class for
+this model (946.9 against 1057.4). Matching OrcaSlicer's solid-region policy here would move the
+engine *away* from the model it already matches at +0.58 %. The number is explained; closing it is a
+policy decision, not a defect fix.
+
 ## The wall bead's rounded corners are what keeps the deposit true (measured, kept)
 
 **The question.** This engine deposits `w h - h^2 (1 - pi/4)` of a rectangle for a wall bead — 89.3 %
