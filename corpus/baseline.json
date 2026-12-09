@@ -3,7 +3,7 @@
  "jobs": [
   {
    "band": 0.1,
-   "gap_percent": -0.969,
+   "gap_percent": -0.828,
    "job": "cube-0.2",
    "models": [
     "fixtures/cube.stl"
@@ -20,13 +20,13 @@
     "hfw": {
      "layers": 100,
      "mm3": {
-      "skin": 599.504,
+      "skin": 604.136,
       "sparse": 1048.618,
       "thin": 0.0,
       "wall": 1611.144
      },
-     "seconds": 953.0,
-     "total": 3259.267
+     "seconds": 954.0,
+     "total": 3263.899
     },
     "orca": {
      "layers": 100,
@@ -54,7 +54,7 @@
   },
   {
    "band": 0.1,
-   "gap_percent": -2.348,
+   "gap_percent": -2.16,
    "job": "sphere-0.2",
    "models": [
     "fixtures/sphere.stl"
@@ -71,13 +71,13 @@
     "hfw": {
      "layers": 150,
      "mm3": {
-      "skin": 709.537,
-      "sparse": 1859.247,
+      "skin": 713.884,
+      "sparse": 1864.18,
       "thin": 0.0,
       "wall": 2249.815
      },
-     "seconds": 1328.0,
-     "total": 4818.599
+     "seconds": 1330.0,
+     "total": 4827.879
     },
     "orca": {
      "layers": 150,
@@ -105,7 +105,7 @@
   },
   {
    "band": 0.1,
-   "gap_percent": 0.51,
+   "gap_percent": 0.922,
    "job": "stress-pattern",
    "models": [
     "fixtures/stress_gear.stl"
@@ -122,13 +122,13 @@
     "hfw": {
      "layers": 30,
      "mm3": {
-      "skin": 1996.302,
+      "skin": 2019.467,
       "sparse": 2319.66,
       "thin": 35.164,
       "wall": 1300.054
      },
-     "seconds": 1284.0,
-     "total": 5651.18
+     "seconds": 1290.0,
+     "total": 5674.345
     },
     "orca": {
      "layers": 30,
@@ -196,7 +196,7 @@
   },
   {
    "band": 0.07,
-   "gap_percent": -6.076,
+   "gap_percent": -5.936,
    "job": "overhang-support",
    "models": [
     "fixtures/overhang_tall.stl"
@@ -213,13 +213,13 @@
     "hfw": {
      "layers": 220,
      "mm3": {
-      "skin": 990.951,
+      "skin": 1000.925,
       "sparse": 1181.911,
       "thin": 0.0,
       "wall": 1784.827
      },
-     "seconds": 2224.0,
-     "total": 6704.613
+     "seconds": 2226.0,
+     "total": 6714.587
     },
     "orca": {
      "layers": 286,
@@ -247,7 +247,7 @@
   },
   {
    "band": 0.1,
-   "gap_percent": 0.322,
+   "gap_percent": 0.734,
    "job": "island-in-hole",
    "models": [
     "fixtures/island_in_hole.stl"
@@ -264,13 +264,13 @@
     "hfw": {
      "layers": 50,
      "mm3": {
-      "skin": 1243.132,
+      "skin": 1258.838,
       "sparse": 1059.793,
       "thin": 0.0,
       "wall": 1519.436
      },
      "seconds": 850.0,
-     "total": 3822.36
+     "total": 3838.067
     },
     "orca": {
      "layers": 50,

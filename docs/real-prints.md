@@ -72,13 +72,14 @@ verdict:  the bridge class passes: straight, unbroken strands with no sag, which
 
 ```
 file:       ~/print-test/benchy-hfw.gcode
-layers:     240, 4 055 mm of filament, 12.10 g, about 48 minutes
-verifier:   PASS (240 layers, 107 866 moves)
+layers:     240, 4 055 mm of filament, 12.10 g, about 47 minutes
+verifier:   PASS (240 layers, 107 866 moves); 1 196 travels cross a printed
+            perimeter, down from 1 263 before islands were ordered
 look at:    seam down the hull, the hull line, the chimney, the overhang
             underside, stringing between the cabin and the bow
 ```
 
-The verifier also reports **1 263 travels that cross a printed perimeter** on this
-model. That is the known missing setting — neither reference does it — and it is
-the first thing to look for on the Benchy's surface: scars or hairs where the
-nozzle crossed a wall.
+The verifier reports **1 196 travels that cross a printed perimeter** on this
+model, after the island ordering of DECISION-36 took it from 1 263. That is the
+first thing to look for on the Benchy's surface: scars or hairs where the nozzle
+crossed a wall.

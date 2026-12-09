@@ -1633,6 +1633,217 @@ fn order(
     (out, pos, travel)
 }
 
+/// Emits one rank group and carries the position and the travel forward.
+fn emit(
+    group: Vec<Path>,
+    ordered: &mut Vec<Path>,
+    sim: &mut V2,
+    travel_total: &mut f64,
+    seam: Seam,
+    walls: &[(V2, V2)],
+) {
+    let (o, end, travelled) = order(group, *sim, seam, walls);
+    ordered.extend(o);
+    *sim = end;
+    *travel_total += travelled;
+}
+/// Emits a layer island by island and carries the position and the travel forward.
+fn emit_islands(
+    part: Vec<Path>,
+    ordered: &mut Vec<Path>,
+    sim: &mut V2,
+    travel_total: &mut f64,
+    seam: Seam,
+    walls: &[(V2, V2)],
+    line_width: f64,
+) {
+    let (o, end, travelled) = order_islands(part, *sim, seam, walls, line_width);
+    ordered.extend(o);
+    *sim = end;
+    *travel_total += travelled;
+}
+/// Splits a rank-sorted layer into one group per rank, in the order they print.
+fn rank_groups(paths: Vec<Path>) -> Vec<Vec<Path>> {
+    let mut groups: Vec<Vec<Path>> = Vec::new();
+    for p in paths {
+        match groups.last_mut() {
+            Some(group) if group[0].rank == p.rank => group.push(p),
+            _ => groups.push(vec![p]),
+        }
+    }
+    groups
+}
+
+/// The segments a path draws, as start and end pairs.
+fn path_segments(p: &Path) -> Vec<(V2, V2)> {
+    let n = p.pts.len();
+    if n < 2 {
+        return Vec::new();
+    }
+    let last = if p.closed { n } else { n - 1 };
+    (0..last).map(|k| (p.pts[k], p.pts[(k + 1) % n])).collect()
+}
+
+/// True when two segments come within `margin` of each other.
+///
+/// The axis tests are the cheap rejection: if the boxes of the two segments are further
+/// apart than the margin along either axis, no part of them is close enough.
+fn segments_touch(a: (V2, V2), b: (V2, V2), margin: f64) -> bool {
+    let ((a1, a2), (b1, b2)) = (a, b);
+    let gap_x = (b1.x.min(b2.x) - a1.x.max(a2.x)).max(a1.x.min(a2.x) - b1.x.max(b2.x));
+    let gap_y = (b1.y.min(b2.y) - a1.y.max(a2.y)).max(a1.y.min(a2.y) - b1.y.max(b2.y));
+    if gap_x > margin || gap_y > margin {
+        return false;
+    }
+    if crosses(a1, a2, &[(b1, b2)]) {
+        return true;
+    }
+    point_segment(b1, a1, a2) <= margin
+        || point_segment(b2, a1, a2) <= margin
+        || point_segment(a1, b1, b2) <= margin
+        || point_segment(a2, b1, b2) <= margin
+}
+
+/// True when two footprints come within `margin` of each other.
+fn footprints_touch(a: &[(V2, V2)], b: &[(V2, V2)], margin: f64) -> bool {
+    for &sa in a {
+        for &sb in b {
+            if segments_touch(sa, sb, margin) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Labels each part path with the island it belongs to.
+///
+/// An island is a set of paths whose footprints touch: the outer loop of a part and
+/// everything inside it, or the same for a second part on the plate. Touch is measured
+/// between the drawn segments, not between bounding boxes, because a bounding box cannot
+/// tell a ring from the hole it surrounds: the cabin of a boat sits inside the hull cross
+/// section and is its own island, and a box test would weld the two together.
+///
+/// The margin is what makes the answer stable: a gap strand sits a bead away from the
+/// wall it fills against and belongs with it, while two parts printed side by side are
+/// millimetres apart and do not. Candidates come from a grid of `margin`-sized cells so
+/// the pass stays near linear in the number of segments; the distance itself is exact.
+///
+/// The label is the smallest path index in the island, so it is deterministic and an
+/// island first appears at its first path.
+fn islands(paths: &[Path], margin: f64) -> Vec<usize> {
+    let mut parent: Vec<usize> = (0..paths.len()).collect();
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    let cell = (margin * 2.0).max(0.5);
+    let key = |x: f64, y: f64| ((x / cell).floor() as i64, (y / cell).floor() as i64);
+    let mut grid: std::collections::BTreeMap<(i64, i64), Vec<usize>> =
+        std::collections::BTreeMap::new();
+    let mut pairs: std::collections::BTreeSet<(usize, usize)> = std::collections::BTreeSet::new();
+    let mut segs: Vec<Vec<(V2, V2)>> = Vec::with_capacity(paths.len());
+    segs.extend(paths.iter().map(path_segments));
+    for (i, own) in segs.iter().enumerate() {
+        let mut cells: std::collections::BTreeSet<(i64, i64)> = std::collections::BTreeSet::new();
+        for &(a, b) in own {
+            let (x0, y0) = key(a.x.min(b.x), a.y.min(b.y));
+            let (x1, y1) = key(a.x.max(b.x), a.y.max(b.y));
+            for gx in x0..=x1 {
+                for gy in y0..=y1 {
+                    cells.insert((gx, gy));
+                }
+            }
+        }
+        for c in &cells {
+            for &j in grid.get(c).map_or(&[][..], |v| v.as_slice()) {
+                pairs.insert((j, i));
+            }
+        }
+        for c in cells {
+            grid.entry(c).or_default().push(i);
+        }
+    }
+    for (j, i) in pairs {
+        if paths[j].object != paths[i].object || !footprints_touch(&segs[j], &segs[i], margin) {
+            continue;
+        }
+        let (a, b) = (root(&mut parent, j), root(&mut parent, i));
+        if a != b {
+            let (lo, hi) = if a < b { (a, b) } else { (b, a) };
+            parent[hi] = lo;
+        }
+    }
+    (0..paths.len()).map(|i| root(&mut parent, i)).collect()
+}
+
+/// Prints a layer one island at a time, each island in rank order.
+///
+/// The rank-major order this replaces visits every island once per rank: the outer walls
+/// of all of them, then the inner walls of all of them, and so on. Every step from one
+/// island to the next is a travel that starts inside walls already printed, and no route
+/// can leave a closed loop without crossing it. Island-major keeps the travels inside the
+/// island being printed, where the router can take them around the walls instead, and pays
+/// for the crossings that remain once per island rather than once per rank pass.
+fn order_islands(
+    paths: Vec<Path>,
+    mut pos: V2,
+    seam: Seam,
+    walls: &[(V2, V2)],
+    line_width: f64,
+) -> (Vec<Path>, V2, f64) {
+    let labels = islands(&paths, line_width * 1.5);
+    let mut slots: Vec<Option<Path>> = paths.into_iter().map(Some).collect();
+    let mut buckets: std::collections::BTreeMap<usize, Vec<usize>> =
+        std::collections::BTreeMap::new();
+    for (i, label) in labels.iter().enumerate() {
+        buckets.entry(*label).or_default().push(i);
+    }
+    let mut out = Vec::with_capacity(slots.len());
+    let mut travel = 0.0;
+    while !buckets.is_empty() {
+        let mut next: Option<(usize, f64)> = None;
+        for (&label, members) in &buckets {
+            let mut best = f64::INFINITY;
+            for &i in members {
+                let p = slots[i].as_ref().expect("an islands paths are taken once");
+                let d = if p.closed {
+                    nearest_entry(p, pos)
+                } else {
+                    p.pts[0].dist(pos).min(p.pts[p.pts.len() - 1].dist(pos))
+                };
+                if d < best {
+                    best = d;
+                }
+            }
+            if next.is_none_or(|(_, d)| best < d) {
+                next = Some((label, best));
+            }
+        }
+        let label = next.expect("buckets is not empty").0;
+        let members = buckets.remove(&label).expect("the label was just read");
+        let mut by_rank: std::collections::BTreeMap<i32, Vec<usize>> =
+            std::collections::BTreeMap::new();
+        for i in members {
+            let rank = slots[i].as_ref().expect("taken once").rank;
+            by_rank.entry(rank).or_default().push(i);
+        }
+        for (_, member) in by_rank {
+            let group: Vec<Path> = member
+                .iter()
+                .map(|&i| slots[i].take().expect("taken once"))
+                .collect();
+            let (o, end, travelled) = order(group, pos, seam, walls);
+            out.extend(o);
+            pos = end;
+            travel += travelled;
+        }
+    }
+    (out, pos, travel)
+}
 /// Acceleration for a feature, or 0 when the profile asks for none.
 ///
 /// A feature value wins over `default_accel`; the first layer wins over both; a
@@ -4008,28 +4219,47 @@ pub fn generate_with_extras(
             }
         }
         paths.sort_by_key(|p| p.rank);
-        let mut groups: Vec<(i32, Vec<Path>)> = Vec::new();
-        for p in paths {
-            match groups.last_mut() {
-                Some((rank, group)) if *rank == p.rank => group.push(p),
-                _ => groups.push((p.rank, vec![p])),
-            }
-        }
         let mut ordered: Vec<Path> = ordered;
-        for (_, group) in groups {
-            // The order can avoid a crossing the router cannot, and the trade is measured:
-            // on the torus, 127 crossings unrouted become 113 from the order alone for 26
-            // millimetres more travel in 6 648 (0.4 %). It stays behind the flag the router
-            // uses, because a setting that says "do not avoid crossings" has to mean it;
-            // with both, the cut is 18.1 % against the router's 14.2 % on its own.
-            let (o, end, travelled) = if cfg.avoid_crossing_perimeters {
-                order(group, sim, cfg.seam, &layer_walls)
-            } else {
-                order(group, sim, cfg.seam, &[])
-            };
-            ordered.extend(o);
-            sim = end;
-            travel_total += travelled;
+        // Adhesion and support first, one rank at a time, exactly as before: the skirt and
+        // the brim have to go down before any part does, and support before the part it
+        // holds. Ranks below zero are not islands; they belong to the plate.
+        let (early, part): (Vec<Path>, Vec<Path>) = paths.into_iter().partition(|p| p.rank < 0);
+        for group in rank_groups(early) {
+            emit(
+                group,
+                &mut ordered,
+                &mut sim,
+                &mut travel_total,
+                cfg.seam,
+                &layer_walls,
+            );
+        }
+        // The order can avoid a crossing the router cannot, and the trade is measured: on
+        // the torus, 127 crossings unrouted become 113 from the order alone for 26
+        // millimetres more travel in 6 648 (0.4 %). It stays behind the flag the router
+        // uses, because a setting that says "do not avoid crossings" has to mean it; with
+        // both, the cut is 18.1 % against the router's 14.2 % on its own.
+        if cfg.avoid_crossing_perimeters && part.len() > 1 {
+            emit_islands(
+                part,
+                &mut ordered,
+                &mut sim,
+                &mut travel_total,
+                cfg.seam,
+                &layer_walls,
+                cfg.line_width,
+            );
+        } else {
+            for group in rank_groups(part) {
+                emit(
+                    group,
+                    &mut ordered,
+                    &mut sim,
+                    &mut travel_total,
+                    cfg.seam,
+                    &[],
+                );
+            }
         }
         w.prev_bridges = std::mem::take(&mut w.layer_bridges);
         let raft_speed = if w.over_raft {
@@ -4561,6 +4791,95 @@ mod tests {
         );
     }
 
+    /// A footprint for the island tests: a closed ring of eight vertices.
+    fn ring(cx: f64, cy: f64, r: f64, feature: Feature, rank: i32) -> Path {
+        let n = 8;
+        let pts: Vec<V2> = (0..n)
+            .map(|k| {
+                let a = k as f64 * std::f64::consts::TAU / n as f64;
+                V2::new(cx + r * a.cos(), cy + r * a.sin())
+            })
+            .collect();
+        Path {
+            width: vec![0.4; n],
+            pts,
+            closed: true,
+            feature,
+            rank,
+            span: 0.0,
+            flow: 1.0,
+            overhang: 0.0,
+            hole: false,
+            object: 0,
+        }
+    }
+
+    /// Islands are measured between drawn segments, not between boxes.
+    ///
+    /// A box cannot tell a ring from the hole it surrounds: the inner loop of a wall sits
+    /// inside the outer loop and is its own footprint, two beads in. The ring two beads out
+    /// is the same island, because a gap strand belongs with the wall it fills against.
+    #[test]
+    fn an_island_is_measured_between_the_beads_not_between_the_boxes() {
+        let paths = vec![
+            ring(0.0, 0.0, 10.0, Feature::Outer, 0),
+            ring(0.0, 0.0, 8.0, Feature::Solid, 40),
+        ];
+        let labels = islands(&paths, 0.6);
+        assert_ne!(
+            labels[0], labels[1],
+            "a solid two millimetres inside a wall is its own footprint"
+        );
+
+        let touching = vec![
+            ring(0.0, 0.0, 10.0, Feature::Outer, 0),
+            ring(0.0, 0.0, 9.8, Feature::Thin, 30),
+        ];
+        let labels = islands(&touching, 0.6);
+        assert_eq!(
+            labels[0], labels[1],
+            "a strand a fifth of a millimetre from the wall belongs with it"
+        );
+
+        let apart = vec![
+            ring(0.0, 0.0, 10.0, Feature::Outer, 0),
+            ring(100.0, 0.0, 10.0, Feature::Outer, 0),
+        ];
+        let labels = islands(&apart, 0.6);
+        assert_ne!(labels[0], labels[1], "two parts on a plate are two islands");
+    }
+
+    /// One island is printed to completion before the next one starts.
+    ///
+    /// The rank-major order this replaces prints every island once per rank, and every hop
+    /// between islands is a travel out of walls that are already there. Measured on the
+    /// Benchy: 34 288 mm of travel and 1 263 crossings rank-major, 27 948 mm and 1 196 with
+    /// islands, and 2 544 retractions become 2 248.
+    #[test]
+    fn an_island_finishes_before_the_next_one_starts() {
+        let paths = vec![
+            ring(0.0, 0.0, 10.0, Feature::Outer, 0),
+            ring(0.0, 0.0, 9.9, Feature::Solid, 40),
+            ring(100.0, 0.0, 10.0, Feature::Outer, 0),
+            ring(100.0, 0.0, 9.9, Feature::Solid, 40),
+        ];
+        let (out, _, _) = order_islands(paths, V2::new(-1.0, 0.0), Seam::Nearest, &[], 0.4);
+        let order: Vec<Feature> = out.iter().map(|p| p.feature).collect();
+        assert_eq!(
+            order,
+            vec![
+                Feature::Outer,
+                Feature::Solid,
+                Feature::Outer,
+                Feature::Solid
+            ],
+            "the first island is finished before the second one is touched"
+        );
+        assert!(
+            out[2].pts[0].x > 50.0 && out[3].pts[0].x > 50.0,
+            "and the second island is the one a hundred millimetres away"
+        );
+    }
     #[test]
     fn a_collapsed_ring_is_not_printed() {
         // Three vertices on top of one another enclose nothing: a blob where the nozzle stood still,

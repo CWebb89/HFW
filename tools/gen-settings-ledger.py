@@ -649,8 +649,18 @@ HFW_CAVEATS = {
         "what routing and ordering can remove. What is left is not a bug in the router: a "
         "travel that begins inside a closed loop cannot leave it without crossing the loop, "
         "and two islands printed one after the other need a route between them that does not "
-        "exist at that layer. Upstream reduces those by planning the layer as a whole, which "
-        "this engine does not do yet",
+        "exist at that layer. Upstream reduces those by planning the layer as a whole, and the "
+        "island half of that is now done: a layer is split into islands by measuring the gap "
+        "between the beads themselves, since a bounding box cannot tell a ring from the hole "
+        "inside it, and one island is printed to completion before the next one starts, so the "
+        "hops that remain happen between islands rather than once per rank pass. Measured on "
+        "`~/downloads/3DBenchy.stl` at `profiles/voron_klipper.cfg`, 3 walls and 15 %: 34 288 mm "
+        "of travel and 1 263 crossings rank-major, 27 948 mm and 1 196 by island, and 2 544 "
+        "retractions become 2 248; the estimate falls from 47.8 to 47.2 minutes. On "
+        "`fixtures/island_in_hole.stl` the same change takes 8 319 mm to 6 942 and 265 crossings "
+        "to 260. Still not done is shell-level planning inside an island, which is where the "
+        "remaining Benchy crossings come from: hops per rank per layer between the hull, the "
+        "cabin and the chimney",
     ),
     "avoid_crossing_perimeters_max_detour": (
         "applied",

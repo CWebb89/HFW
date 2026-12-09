@@ -1461,3 +1461,40 @@ nine sphere layers are the reference's contour-comparison rule, not this constru
 
 **Reverses** by deleting `shell_lines` and letting the skin pattern fill the band again;
 `the_vertical_shell_band_is_filled_along_itself` fails at 87-91 % of the area's path.
+
+## DECISION-36 — a layer is ordered by island, and the island is measured between beads
+
+**The question.** Travels cross printed perimeters. The router can go around a wall, and the
+order can put a move where the wall is not yet printed, so what is left for the order to do?
+
+**What the order was doing.** Rank-major: every outer wall on the layer, then every inner wall,
+then every gap strand, then the fills. On a part with one cross-section that is the whole story,
+and it is why `fixtures/stress_gear.stl` did not move when this changed. On the Benchy it is not:
+at most layers there is a hull, a cabin and a chimney, and the rank-major pass visits all three
+once per rank. Every hop between them starts inside walls that are already printed, and no route
+out of a closed loop avoids crossing it — the hop is spent once per rank, not once per layer.
+
+**The change.** The layer is split into islands and each island is printed to completion, in rank
+order, before the next one starts. Islands are found by measuring the gap between the drawn beads,
+not between bounding boxes: a box cannot tell a ring from the hole it holds, so on a boat the hull
+cross-section and the cabin inside it have overlapping boxes and would be welded into one island.
+The gap test is exact, run over candidates from a grid of bead-sized cells so it stays near linear,
+and the island label is the smallest path index in it, which keeps the order deterministic.
+
+**Measured**, `profiles/voron_klipper.cfg`, 3 walls, 15 %, `hfw-cli --check-gcode` for the count:
+
+| | travel | crossings | retractions | estimate |
+|---|---:|---:|---:|---:|
+| Benchy, rank-major | 34 288 mm | 1 263 | 2 544 | 47.8 min |
+| Benchy, by island | 27 948 mm | 1 196 | 2 248 | 47.2 min |
+| island_in_hole, rank-major | 8 319 mm | 265 | 405 | 16.2 min |
+| island_in_hole, by island | 6 942 mm | 260 | 383 | 16.1 min |
+
+**Why the crossings only fall 5 %.** The remaining ones are inside one island: the hull, cabin and
+chimney are joined by the deck fill, so they are one island and the rank passes still visit all
+three. Splitting an island into its shells — the faces of the loop nesting — is the next step, and
+it is the piece upstream calls planning the layer as a whole.
+
+**Reverses** by setting `avoid_crossing_perimeters` false, which restores rank-major ordering and
+the old numbers; `an_island_finishes_before_the_next_one_starts` and
+`an_island_is_measured_between_the_beads_not_between_the_boxes` fail.

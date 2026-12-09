@@ -125,8 +125,9 @@ layer. It is not visible as a hole; it is visible as a surface that comes out ve
 2. **The vertical-shell band** (`BUGS.md`, 2026-12-09): one distance transform over masks the engine
    already builds, closing the sphere's nine layers and bridge30's skin together — if a print shows a
    thin wall or gaps in a top surface, this is the first thing to fix.
-3. **The five ledger rows that are real work**, cheapest first: the volumetric-rate slopes' remaining
-   move split, `avoid_crossing_perimeters`, snug support, lightning infill.
+3. **The four ledger rows that are real work**, cheapest first: the volumetric-rate slopes' remaining
+   move split, shell-level planning inside an island (`avoid_crossing_perimeters`), snug support,
+   lightning infill.
 4. **Breadth**, not mechanism: more per-object keys (52 reach an object), the tiled field (no output
    change), AMF. The engine is at performance parity and behind on breadth, not on geometry.
 
@@ -134,6 +135,11 @@ layer. It is not visible as a hole; it is visible as a surface that comes out ve
 
 Newest first; each has its measurement and repro in `docs/BUGS.md`.
 
+- **DECISION-36 (2026-12-09): a layer is ordered by island.** One cross-section finishes before the
+  next starts, and islands are measured between the drawn beads because a bounding box cannot tell a
+  ring from the hole inside it. Benchy: travel 34 288 → 27 948 mm, crossings 1 263 → 1 196,
+  retractions 2 544 → 2 248, estimate 47.8 → 47.2 min. `island_in_hole`: 8 319 → 6 942 mm.
+  `stress_gear`, `torus` and `sphere` are one island per layer and do not move.
 - **B-11 (2026-12-09): the vertical-shell band is filled along the ring.** The band is a ring one or
   more beads wide; it was filled by the layer's rectilinear skin pattern, whose chords lose the curved
   end gap (9–18 % of the ring). Sphere skin −18.0 → −13.4 %, torus −10.6 → −6.7 %, panel mean −2.5 → −2.0 %.
