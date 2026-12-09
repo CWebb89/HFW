@@ -210,10 +210,17 @@ fn solid_infill_reproduces_the_published_volume_ratios() {
     // engine from 1.1-1.7 % under the *model's own volume* to 0.15-0.71 % under it at 100 %
     // density on five fixtures (`scripts/oracle.py --density 1.0 --truth`), which is the
     // number this test is a proxy for.
+    //
+    // Re-measured 2026-12-09 again, when the fill rows are joined end to end: cube
+    // 0.9929 -> 1.0028, sphere 0.9947 -> 0.9964, torus 0.9958 -> 0.9965. The join lays one
+    // bead across the gap between two rows, which a solid fill already covers: 1 % of a
+    // solid cube, 0.2 % of the sphere and 0.07 % of the torus, and 0.6 % of the Benchy at
+    // 15 %. It buys 3 046 unretracted hops and 3 792 mm of travel on that model, so it is
+    // kept and the numbers are pinned.
     for (name, expected) in [
-        ("cube.stl", 0.9929),
-        ("sphere.stl", 0.9947),
-        ("torus.stl", 0.9958),
+        ("cube.stl", 1.0028),
+        ("sphere.stl", 0.9964),
+        ("torus.stl", 0.9965),
     ] {
         let m = mesh(name);
         let mut s = settings(3);

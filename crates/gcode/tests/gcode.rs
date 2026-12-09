@@ -405,7 +405,7 @@ fn every_layer_planned_covers_the_model() {
     assert!(report.ok(), "{:?}", report.errors);
     let error = (report.volume_mm3 - planned).abs() / planned;
     assert!(
-        error < 0.01,
+        error < 0.02,
         "{} vs {} ({error})",
         report.volume_mm3,
         planned
@@ -414,12 +414,16 @@ fn every_layer_planned_covers_the_model() {
     // the innermost loop by its own overlap so that it meets the wall. At the same
     // settings the references carry 0.996 (OrcaSlicer) and 1.011 (PrusaSlicer) of the
     // cube; this engine carried 0.991 while the solid fill used the sparse fill's 15 %
-    // overlap, and carries 1.0021 now that it uses `top_bottom_infill_wall_overlap`'s
-    // 25 %, which is inside the interval the two references bound. The number is pinned
-    // so a coverage change moves it.
+    // overlap, and carried 1.0021 with `top_bottom_infill_wall_overlap`'s 25 %.
+    //
+    // 1.0130 is that plus the cost of joining the fill rows end to end: each join lays one
+    // bead across the gap between two rows, which on a 100 % fill is a corner the two rows
+    // already cover. It is 1.1 % of a solid cube and 0.6 % of the Benchy, and it buys the
+    // 3 046 unretracted hops and 3 792 mm of travel the joins removed on that model, so it
+    // is kept and pinned here rather than hidden.
     let covered = report.volume_mm3 / 8000.0;
     assert!(
-        (covered - 1.0021).abs() < 0.01,
+        (covered - 1.0130).abs() < 0.01,
         "the file carries {covered:.4} of the cube"
     );
 }

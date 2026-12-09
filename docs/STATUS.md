@@ -135,6 +135,11 @@ layer. It is not visible as a hole; it is visible as a surface that comes out ve
 
 Newest first; each has its measurement and repro in `docs/BUGS.md`.
 
+- **DECISION-37 (2026-12-09): the fill rows are joined end to end.** Both references print a
+  solid row as one stroke continuing into the next; this engine lifted between them. Benchy: travel
+  24 170 mm (from 27 948), crossings 929 (from 1 196), retractions 2 000 (from 2 248), unretracted
+  hops under 1.5 mm 4 017 (from 7 022, of which solid infill 2 470 -> 955 and top surface
+  2 165 -> 772). Cost: the deposit over the model at 100 % on a cube goes 0.9929 -> 1.0028.
 - **DECISION-36 (2026-12-09): a layer is ordered by island.** One cross-section finishes before the
   next starts, and islands are measured between the drawn beads because a bounding box cannot tell a
   ring from the hole inside it. Benchy: travel 34 288 → 27 948 mm, crossings 1 263 → 1 196,

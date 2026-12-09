@@ -71,10 +71,13 @@ verdict:  the bridge class passes: straight, unbroken strands with no sag, which
 ### Part 4 — 3DBenchy — file ready, 2026-12-09
 
 ```
-file:       ~/print-test/benchy-hfw.gcode
-layers:     240, 4 055 mm of filament, 12.10 g, about 47 minutes
-verifier:   PASS (240 layers, 107 866 moves); 1 196 travels cross a printed
-            perimeter, down from 1 263 before islands were ordered
+file:       ~/print-test/benchy-hfw.gcode (re-sliced after DECISION-37)
+layers:     240, 4 043 mm of filament, 12.06 g, about 47 minutes
+verifier:   PASS (240 layers); 929 travels cross a printed perimeter, down from
+            1 196 before the fill rows were joined and 1 263 before islands
+printed:    Klipper ran the previous file in 3 290 s (54.8 min) and used 4 065 mm
+            of filament against the 4 055 the estimate said, so the machine
+            deposited what the file asked for
 look at:    seam down the hull, the hull line, the chimney, the overhang
             underside, stringing between the cabin and the bow
 ```

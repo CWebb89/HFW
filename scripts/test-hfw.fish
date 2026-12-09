@@ -118,17 +118,24 @@ for model in cube sphere torus cone stress_gear
     # 1.011 (PrusaSlicer) on the cube. cone and stress_gear join the table at the same time
     # and are the two fixtures where the engine is closest to the truth (0.65 % and 0.23 %
     # under it). A number is still a number: it is pinned, not widened.
+    #
+    # Re-measured again the same day, when the fill rows are joined end to end so the
+    # nozzle stops lifting between them: cube 0.9929 -> 1.0028, sphere 0.9947 -> 0.9964,
+    # torus 0.9958 -> 0.9965, cone 0.9935 -> 0.9955, stress_gear 0.9977 -> 0.9983. The join
+    # lays one bead across the gap between two rows, which a solid fill already covers, so
+    # the cube pays 1 % and the others a fifth of that or less; on the Benchy at 15 % it is
+    # 0.6 %. In exchange the model loses 3 046 unretracted hops and 3 792 mm of travel.
     switch $model
         case cube
-            set want 0.9929
+            set want 1.0028
         case sphere
-            set want 0.9947
+            set want 0.9964
         case torus
-            set want 0.9958
+            set want 0.9965
         case cone
-            set want 0.9935
+            set want 0.9955
         case stress_gear
-            set want 0.9977
+            set want 0.9983
     end
     set -l delta (math "abs($got - $want)")
     test -n "$delta"; or fail "could not compute the deviation for $model"
@@ -190,9 +197,10 @@ test -n "$cube_mm"; or fail 'no layer and filament summary was printed'
 # docs/BUGS.md B-10). 1153.1 is the solid fill taking the reference's own wall overlap,
 # `top_bottom_infill_wall_overlap` of 25 % of the width instead of the sparse fill's
 # 15 %: +2.8 mm of filament on this cube, and the same change is worth 0.7 of a point
-# against the model's own volume at 100 % density on five fixtures.
-set drift (math "abs($cube_mm - 1153.1)")
-awk -v d="$drift" 'BEGIN { exit !(d < 2) }'; or fail "the filament total drifted $drift mm from 1153.1 mm"
+# against the model's own volume at 100 % density on five fixtures. 1155.5 is the fill
+# rows joined end to end: +2.4 mm on this cube, the connector beads the joins add.
+set drift (math "abs($cube_mm - 1155.5)")
+awk -v d="$drift" 'BEGIN { exit !(d < 2) }'; or fail "the filament total drifted $drift mm from 1155.5 mm"
 $bin fixtures/cube.stl --profile profiles/voron_klipper.cfg --layer-height 0.2 \
     --out-dir "$tmp/gcode2" --gcode "$tmp/cube2.gcode" >/dev/null
 or fail 'the second G-code run failed'
@@ -2066,8 +2074,11 @@ cp "$tmp/base.cfg" "$tmp/rate0.cfg"
 printf 'max_volumetric_extrusion_rate_slope_positive = 0\nmax_volumetric_extrusion_rate_slope_negative = 0\n' >>"$tmp/rate0.cfg"
 cp "$tmp/rate0.cfg" "$tmp/rate1.cfg"
 printf 'max_volumetric_extrusion_rate_slope_positive = 1\nmax_volumetric_extrusion_rate_slope_negative = 1\n' >>"$tmp/rate1.cfg"
+# The cube is the wrong fixture for this now that fill rows are joined end to end: the join
+# leaves the cube 16 lines for the ramp to act on, so a working ramp cannot move more than
+# 50 of them. The sphere keeps 2 431, because its fill is sparse and not joined.
 for slope in 0 1
-    $bin fixtures/cube.stl --profile "$tmp/rate$slope.cfg" --layer-height 0.2 \
+    $bin fixtures/sphere.stl --profile "$tmp/rate$slope.cfg" --layer-height 0.2 \
         --out-dir "$tmp/rate$slope" --gcode "$tmp/rate$slope.gcode" >"$tmp/rate$slope.log" 2>&1
      or fail "the $slope mm3/s2 ramp profile failed to slice"
     grep -q 'verify RESULT PASS' "$tmp/rate$slope.log"

@@ -657,154 +657,81 @@ fn scatter_index(pts: &[V2]) -> usize {
 /// How far below the rearmost vertex another vertex may sit and still count as
 /// level with it when the seam is chosen, in millimetres.
 const SEAM_BAND: f64 = 0.2;
-/// Where one closed loop started on a layer, and enough of the loop itself to find it
-/// again on the layer above.
-#[derive(Clone, Debug)]
-struct SeamMark {
-    /// Points of the loop, thinned, in the order the loop runs.
-    samples: Vec<V2>,
-    /// The vertex the loop started at.
-    at: V2,
-}
-
-/// How close two points of a loop and the loop below must be to count as the same
-/// loop, in millimetres.
-const SEAM_MATCH: f64 = 0.35;
-/// Samples kept per loop when matching it against the layer below.
-const SEAM_SAMPLES: usize = 48;
-
-/// Holds each object's seams where they were on the layer below.
+/// The rear centre of each object footprint over the whole stack, in machine millimetres.
 ///
-/// A seam chosen from the cross-section alone follows the cross-section, and a
-/// cross-section can offer two rear candidates whose heights swap from one layer to
-/// the next — the rear edge of a part that tapers alternately left and right does
-/// exactly that. The seam then crosses the whole rear face, which is the diagonal
-/// streak a printed wall shows. Each loop is paired with the loop it grew out of and
-/// starts at the vertex nearest that loop's seam. Where nothing was printed below,
-/// the fresh choice from [`seam_index`] stands.
-///
-/// The pairing is the part that has to be right. Comparing loop centres looks cheap
-/// and fails on a part whose loops are long and thin: an arc's centre can sit nearer
-/// the wrong loop than its own, and two loops of equal area swap on a rounding error,
-/// which moves both seams to the far side of the part. Points cannot: a loop is matched
-/// to the loop below it that it actually lies on, by counting how many of its own
-/// sampled points land within [`SEAM_MATCH`] of that loop's.
-fn align_seams(
-    paths: &mut [Path],
-    prev: &mut HashMap<(u16, u8), Vec<SeamMark>>,
-    painted: impl Fn(u16, &[V2]) -> Option<Vec<Painted>>,
-) {
-    let mut groups: HashMap<(u16, u8), Vec<usize>> = HashMap::new();
-    for (i, p) in paths.iter().enumerate() {
-        if p.pts.len() >= 3 && is_perimeter(p.feature) {
-            groups
-                .entry((p.object, p.feature as u8))
-                .or_default()
-                .push(i);
-        }
-    }
-    let mut now: HashMap<(u16, u8), Vec<SeamMark>> = HashMap::new();
-    for (key, idxs) in groups {
-        let before = prev.remove(&key).unwrap_or_default();
-        let mut grid: HashMap<(i64, i64), Vec<(usize, V2)>> = HashMap::new();
-        for (a, m) in before.iter().enumerate() {
-            for q in &m.samples {
-                grid.entry(cell_of(*q, SEAM_MATCH))
-                    .or_default()
-                    .push((a, *q));
-            }
-        }
-        let mut pairs: Vec<(usize, usize, usize, f64)> = Vec::new();
-        for (n, &i) in idxs.iter().enumerate() {
-            let sample = thin(&paths[i].pts, SEAM_SAMPLES);
-            let mut hits = vec![0usize; before.len()];
-            for q in &sample {
-                let (kx, ky) = cell_of(*q, SEAM_MATCH);
-                for dx in -1..=1 {
-                    for dy in -1..=1 {
-                        let Some(list) = grid.get(&(kx + dx, ky + dy)) else {
-                            continue;
-                        };
-                        for (a, r) in list {
-                            if r.dist(*q) <= SEAM_MATCH {
-                                hits[*a] += 1;
-                            }
-                        }
-                    }
-                }
-            }
-            for (a, count) in hits.iter().enumerate() {
-                if count * 2 < sample.len() {
-                    continue;
-                }
-                pairs.push((n, a, *count, before[a].at.dist(paths[i].pts[0])));
-            }
-        }
-        pairs.sort_by(|x, y| y.2.cmp(&x.2).then(x.3.total_cmp(&y.3)));
-        let mut from = vec![usize::MAX; idxs.len()];
-        let mut used = vec![false; before.len()];
-        for (n, a, _, _) in pairs {
-            if from[n] != usize::MAX || used[a] {
+/// An aligned seam has to sit in the same place on every layer, so the place cannot be
+/// read off one cross-section: a rear face that tapers alternately left and right offers
+/// two rear candidates, the winner swaps from layer to layer, and the seam then wanders
+/// across the part instead of stacking. Measured on the Benchy at `seam = aligned`, the
+/// hull seam landed in 49 distinct millimetre positions over 240 layers before this.
+/// The anchor is measured once, over every layer of the object, and each loop starts at
+/// the vertex nearest it.
+fn object_seam_anchors(layers: &[PlannedLayer], tx: f64, ty: f64) -> HashMap<u16, V2> {
+    let mut boxes: HashMap<u16, (V2, V2)> = HashMap::new();
+    for layer in layers {
+        for line in &layer.paths {
+            if !matches!(line.kind, Kind::Side(_)) || line.pts.is_empty() {
                 continue;
             }
-            from[n] = a;
-            used[a] = true;
-        }
-        for (n, &i) in idxs.iter().enumerate() {
-            let states = painted(paths[i].object, &paths[i].pts);
-            let pinned = states
-                .as_ref()
-                .is_some_and(|states| states.contains(&Painted::Enforced));
-            let p = &mut paths[i];
-            if from[n] != usize::MAX && !pinned {
-                let aim = before[from[n]].at;
-                let mut at = 0;
-                let mut best = f64::INFINITY;
-                for (k, q) in p.pts.iter().enumerate() {
-                    let d = q.dist(aim);
-                    if d < best {
-                        best = d;
-                        at = k;
+            for p in &line.pts {
+                let q = V2::new(p.x + tx, p.y + ty);
+                match boxes.get_mut(&line.object) {
+                    Some((min, max)) => {
+                        min.x = min.x.min(q.x);
+                        min.y = min.y.min(q.y);
+                        max.x = max.x.max(q.x);
+                        max.y = max.y.max(q.y);
                     }
-                }
-                let blocked = |index: usize| {
-                    states
-                        .as_ref()
-                        .is_some_and(|states| states[index] == Painted::Blocked)
-                };
-                if blocked(at) {
-                    match (0..p.pts.len()).find(|index| !blocked(*index)) {
-                        Some(index) => at = index,
-                        None => at = 0,
+                    None => {
+                        boxes.insert(line.object, (q, q));
                     }
-                }
-                if at > 0 && best <= 2.0 * SEAM_MATCH {
-                    p.pts.rotate_left(at);
-                    p.width.rotate_left(at);
                 }
             }
-            let m = SeamMark {
-                samples: thin(&p.pts, SEAM_SAMPLES),
-                at: p.pts[0],
-            };
-            now.entry(key).or_default().push(m);
         }
     }
-    *prev = now;
+    boxes
+        .into_iter()
+        .map(|(object, (min, max))| (object, V2::new(0.5 * (min.x + max.x), max.y)))
+        .collect()
 }
 
-/// The grid cell a point falls in, at the given cell size.
-fn cell_of(p: V2, cell: f64) -> (i64, i64) {
-    ((p.x / cell).floor() as i64, (p.y / cell).floor() as i64)
-}
-
-/// At most `keep` points of a loop, evenly spaced along it.
-fn thin(pts: &[V2], keep: usize) -> Vec<V2> {
-    if pts.len() <= keep {
-        return pts.to_vec();
+/// Starts each closed perimeter loop at the vertex nearest its object seam anchor.
+///
+/// Paint wins: a loop carrying an enforced seam point keeps it, and one carrying a
+/// blocked point is left where [`path_from`] put it.
+fn align_to_anchor(
+    paths: &mut [Path],
+    anchors: &HashMap<u16, V2>,
+    painted: impl Fn(u16, &[V2]) -> Option<Vec<Painted>>,
+) {
+    for p in paths.iter_mut() {
+        if !p.closed || p.pts.len() < 3 || !is_perimeter(p.feature) {
+            continue;
+        }
+        let Some(anchor) = anchors.get(&p.object) else {
+            continue;
+        };
+        let states = painted(p.object, &p.pts);
+        if states
+            .as_ref()
+            .is_some_and(|states| states.contains(&Painted::Enforced))
+        {
+            continue;
+        }
+        let mut at = 0usize;
+        let mut best = f64::INFINITY;
+        for (k, q) in p.pts.iter().enumerate() {
+            let d = q.dist(*anchor);
+            if d < best {
+                best = d;
+                at = k;
+            }
+        }
+        if at > 0 {
+            p.pts.rotate_left(at);
+            p.width.rotate_left(at);
+        }
     }
-    let stride = pts.len() / keep;
-    pts.iter().step_by(stride.max(1)).copied().collect()
 }
 
 /// The loop vertex at the rear of its own cross-section, on the bed's +Y side.
@@ -2661,7 +2588,6 @@ struct Writer<'a> {
     /// Bridges of the layer being written, moved into `prev_bridges` at its end.
     layer_bridges: Vec<(V2, V2)>,
     /// Seam of every closed loop written on the layer below, by object and feature.
-    seam_prev: HashMap<(u16, u8), Vec<SeamMark>>,
     /// Every move written, for the preview (see [`crate::MovePlan`]).
     moves: MovePlan,
     /// Layer the moves being written belong to.
@@ -3886,7 +3812,6 @@ pub fn generate_with_extras(
         over_raft: false,
         prev_bridges: Vec::new(),
         layer_bridges: Vec::new(),
-        seam_prev: HashMap::new(),
         moves: MovePlan::default(),
         layer: 0,
         head_z: 0.0,
@@ -4117,6 +4042,7 @@ pub fn generate_with_extras(
             .get(object as usize)
             .filter(|paint| !paint.is_empty())
     };
+    let anchors = object_seam_anchors(layers, tx, ty);
     let mut printed = 0usize;
     let z_shift = cfg.z_offset;
     for layer in layers {
@@ -4150,7 +4076,7 @@ pub fn generate_with_extras(
             .collect();
         mark_holes(&mut paths);
         if cfg.seam == Seam::Aligned {
-            align_seams(&mut paths, &mut w.seam_prev, |object, pts| {
+            align_to_anchor(&mut paths, &anchors, |object, pts| {
                 painted(object).map(|paint| {
                     pts.iter()
                         .map(|q| paint.state([q.x - tx, q.y - ty, layer.print_z], cfg.line_width))
@@ -4880,6 +4806,41 @@ mod tests {
             "and the second island is the one a hundred millimetres away"
         );
     }
+    /// The seam of every loop of one object lands on the vertex nearest the anchor.
+    ///
+    /// Measured on the Benchy hull before this: the rear-face seam wandered between
+    /// 174.4 and 178.5 mm and alternated with 172.9 mm, which is the diagonal streak a
+    /// printed wall shows. With a fixed anchor per object, layers 42 to 53 put it between
+    /// 174.4 and 175.5 mm.
+    #[test]
+    fn an_aligned_seam_starts_at_the_vertex_nearest_its_object_anchor() {
+        let mut paths = vec![
+            ring(0.0, 0.0, 10.0, Feature::Outer, 0),
+            ring(50.0, 0.0, 4.0, Feature::Outer, 0),
+        ];
+        let mut anchors = HashMap::new();
+        anchors.insert(0u16, V2::new(0.0, 10.0));
+        align_to_anchor(&mut paths, &anchors, |_, _| None);
+        for p in &paths {
+            let first = p.pts[0];
+            let nearest = p.pts.iter().cloned().fold(first, |a, b| {
+                if b.dist(V2::new(0.0, 10.0)) < a.dist(V2::new(0.0, 10.0)) {
+                    b
+                } else {
+                    a
+                }
+            });
+            assert_eq!(
+                first, nearest,
+                "the loop starts at the anchor-nearest vertex"
+            );
+        }
+        assert!(
+            paths[0].pts[0].y > 9.0,
+            "which for the ring is its rear vertex"
+        );
+    }
+
     #[test]
     fn a_collapsed_ring_is_not_printed() {
         // Three vertices on top of one another enclose nothing: a blob where the nozzle stood still,
@@ -5321,22 +5282,17 @@ mod tests {
     }
 
     #[test]
-    fn a_seam_holds_the_vertex_the_layer_below_started_on() {
+    fn a_seam_keeps_its_enforced_paint_point() {
         let flat = [(-10.0, -4.0), (10.0, -4.0), (10.0, 4.0), (-10.0, 4.0)];
         let mut paths = vec![loop_of(&flat)];
-        let mut prev = HashMap::new();
-        prev.insert(
-            (0u16, Feature::Inner as u8),
-            vec![SeamMark {
-                samples: thin(&loop_of(&flat).pts, SEAM_SAMPLES),
-                at: V2::new(10.0, 4.0),
-            }],
-        );
-        align_seams(&mut paths, &mut prev, |_, _| None);
+        let mut anchors = HashMap::new();
+        anchors.insert(0u16, V2::new(0.0, 20.0));
+        let states = vec![Painted::Enforced; paths[0].pts.len()];
+        align_to_anchor(&mut paths, &anchors, |_, _| Some(states.clone()));
         assert_eq!(
             paths[0].pts[0],
-            V2::new(10.0, 4.0),
-            "the layer below started here, so this one does too"
+            V2::new(-10.0, -4.0),
+            "an enforced seam point is not moved by the anchor"
         );
         assert_eq!(paths[0].width[0], 0.4, "the width follows its vertex");
     }

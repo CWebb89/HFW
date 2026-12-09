@@ -1498,3 +1498,49 @@ it is the piece upstream calls planning the layer as a whole.
 **Reverses** by setting `avoid_crossing_perimeters` false, which restores rank-major ordering and
 the old numbers; `an_island_finishes_before_the_next_one_starts` and
 `an_island_is_measured_between_the_beads_not_between_the_boxes` fail.
+
+## DECISION-37 — the fill rows are joined, in the plan, and the join costs 1 % of a solid cube
+
+**The question.** A printed Benchy had 7 022 travels shorter than the retraction threshold, and
+they hair. Where do they come from?
+
+**The measurement.** Every slicer was counted the same way, from its own G-code, with travels
+under 1.5 mm separated from the rest: this engine 7 022, OrcaSlicer 2 805, PrusaSlicer 2 680. The
+excess was in the fill: 2 662 in solid infill and 2 165 on top surfaces, against 712 and 667 for
+OrcaSlicer. Both references print a solid row as one stroke continuing into the next row; this
+engine printed each row on its own, and the row ends are one line width apart, under the
+retraction threshold, so every boundary was a hop that left the nozzle pressure on the surface.
+
+**The change.** `hfw_toolpath::connect_open_fills` joins consecutive open fill rows whose ends
+meet within 1.5 line widths, reversing the second row when its far end is the one that meets. The
+link is a bead of the narrower of the two widths, and both rows give half a bead back at the end
+that joins: without that trim a 100 % cube carried 1.038 of its own volume, plastic printed twice
+in the corner every join sits in.
+
+**Why in the plan and not in the writer.** The first version ran in the writer, after planning,
+and the gate caught it: `every_layer_planned_covers_the_model` found the file 3.6 % over the plan
+that was supposed to describe it. A join the plan does not know about is invisible to every volume
+number the engine reports. In the plan stage `PlannedLayer::recount` sees the join, so the plan
+and the file agree again.
+
+**Measured**, `profiles/voron_klipper.cfg`, 3 walls, 15 %, `hfw-cli --check-gcode` for the counts:
+
+| | travel | crossings | retractions | short hops | estimate |
+|---|---:|---:|---:|---:|---:|
+| Benchy, printed | 27 948 mm | 1 196 | 2 248 | 7 022 | 47.2 min |
+| Benchy, joined | 24 170 mm | 929 | 2 000 | 4 017 | 46.8 min |
+
+where the short hops are 955 in solid infill (from 2 470) and 772 on top surfaces (from 2 165).
+The internal bridge keeps its 687: a bridge bead is anchored at both ends and joining two of
+them would print across the span, so bridge rows are excluded.
+
+**What it costs.** The deposit over the model at 100 % density, re-measured on five fixtures: cube
+0.9929 -> 1.0028, sphere 0.9947 -> 0.9964, torus 0.9958 -> 0.9965, cone 0.9935 -> 0.9955,
+stress_gear 0.9977 -> 0.9983. The cube pays 1 % because its fill is solid everywhere; the Benchy
+at 15 % carries 4 043 mm of filament against 4 055 before, so it costs nothing there. The first
+layer is left unjoined: it carries the skirt and its own width scaling, and the first-layer tests
+pin that number.
+
+**Reverses** by deleting the two `connect_open_fills` calls in `crates/engine/src/lib.rs`;
+`two_fill_rows_that_meet_become_one_stroke` fails, and so do the five pinned ratios in
+`scripts/test-hfw.fish`.

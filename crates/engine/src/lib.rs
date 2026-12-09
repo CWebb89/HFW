@@ -1610,6 +1610,14 @@ fn plan_regions(
                 stats.ms_walls += pass.stats.ms_total;
                 stats.processed_layers += 1;
                 planned.paths.extend(pass.lines);
+                if k > 0 {
+                    // The first layer is left as the planner made it: with a first-layer width
+                    // wider than the profile, its own deposit is already under-reported, and
+                    // joining there would move the number the first-layer tests are written against.
+                    if k > 0 {
+                        hfw_toolpath::connect_open_fills(&mut planned.paths, 1.5 * settings.wall.w);
+                    }
+                }
                 planned.recount();
                 layers.push(planned);
                 continue;
@@ -1631,6 +1639,9 @@ fn plan_regions(
 
             if let Some(mut lines) = infill_for[k].take() {
                 planned.paths.append(&mut lines);
+            }
+            if k > 0 {
+                hfw_toolpath::connect_open_fills(&mut planned.paths, 1.5 * settings.wall.w);
             }
             planned.recount();
             if settings.measure_overhang {

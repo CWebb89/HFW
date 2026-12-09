@@ -144,6 +144,100 @@ pub struct LayerCounts {
     pub starts_stops: usize,
 }
 
+/// Joins consecutive open fill strands into one stroke where their ends nearly meet.
+///
+/// Both reference slicers print solid skin as one continuous stroke: the end of a row
+/// turns into the start of the next, so the nozzle never lifts inside the skin. This
+/// engine emitted each row on its own, and the rows are one line width apart, under the
+/// retraction threshold, so every row boundary was an unretracted hop that left the
+/// nozzle pressure on the surface: on the Benchy 2 670 such hops in solid infill and
+/// 2 165 on top surfaces, against 712 and 667 for OrcaSlicer.
+///
+/// The join is one bead of the narrower of the two widths, laid where the rows meet,
+/// which is what the references print too. It happens here rather than in the writer
+/// because the plan is what the deposit is checked against: a join the writer made
+/// without the plan knowing added 3.6 % to a cube the plan said it had covered.
+///
+/// `limit` is how far apart two ends may be to count as meeting. Past it they belong to
+/// different regions and joining them would print across a gap.
+/// Shortens a line at its end by `d` along its last segment.
+///
+/// The join between two rows has to be a bead, and a bead laid on top of the two rows
+/// that already cover that corner is plastic printed twice: measured on a 100 % cube,
+/// joining without the trim carried 1.038 of the model volume. Half a bead back at each
+/// end leaves the join its own width and the rows what they had.
+fn trim_end(line: &mut Line, d: f64) {
+    let n = line.pts.len();
+    if n < 2 || !(d.is_finite() && d > 0.0) {
+        return;
+    }
+    let tail = line.pts[n - 1];
+    let prev = line.pts[n - 2];
+    let len = tail.dist(prev);
+    if len <= 3.0 * d {
+        return;
+    }
+    line.pts[n - 1] = prev + (tail - prev) * ((len - d) / len);
+}
+
+/// Shortens a line at its start by `d` along its first segment.
+fn trim_start(line: &mut Line, d: f64) {
+    let n = line.pts.len();
+    if n < 2 || !(d.is_finite() && d > 0.0) {
+        return;
+    }
+    let head = line.pts[0];
+    let next = line.pts[1];
+    let len = head.dist(next);
+    if len <= 3.0 * d {
+        return;
+    }
+    line.pts[0] = next + (head - next) * ((len - d) / len);
+}
+/// Joins consecutive open fill strands into one stroke where their ends nearly meet.
+///
+/// The link is a bead, so both rows give half a bead back at the end that joins: without
+/// that trim a 100 % cube carried 1.038 of its own volume, plastic printed twice in the
+/// corner every join sits in.
+pub fn connect_open_fills(lines: &mut Vec<Line>, limit: f64) {
+    if !(limit.is_finite() && limit > 0.0) {
+        return;
+    }
+    let joinable = |k: Kind| matches!(k, Kind::Solid | Kind::TopSolid | Kind::Infill);
+    let mut out: Vec<Line> = Vec::with_capacity(lines.len());
+    for mut line in lines.drain(..) {
+        if joinable(line.kind) && !line.closed && line.pts.len() >= 2 {
+            if let Some(last) = out.last_mut() {
+                let tail = last.pts[last.pts.len() - 1];
+                let same = last.kind == line.kind && last.object == line.object && !last.closed;
+                if same
+                    && tail.dist(line.pts[0]) > limit
+                    && tail.dist(line.pts[line.pts.len() - 1]) <= limit
+                {
+                    line.pts.reverse();
+                    line.width.reverse();
+                }
+            }
+            if let Some(last) = out.last_mut() {
+                let tail = last.pts[last.pts.len() - 1];
+                let gap = tail.dist(line.pts[0]);
+                let same = last.kind == line.kind && last.object == line.object && !last.closed;
+                if same && gap > 1e-9 && gap <= limit {
+                    let width = last.width[last.width.len() - 1].min(line.width[0]);
+                    trim_end(last, 0.5 * width);
+                    trim_start(&mut line, 0.5 * width);
+                    last.pts.push(line.pts[0]);
+                    last.width.push(width);
+                    last.pts.extend(line.pts[1..].iter().copied());
+                    last.width.extend(line.width[1..].iter().copied());
+                    continue;
+                }
+            }
+        }
+        out.push(line);
+    }
+    *lines = out;
+}
 /// One layer, ready to export.
 #[derive(Clone, Debug, Default)]
 pub struct PlannedLayer {
@@ -358,6 +452,45 @@ impl JobTotals {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two rows of a skin that meet end to end become one stroke, with the link trimmed
+    /// out of both ends so the join does not print the corner twice.
+    #[test]
+    fn two_fill_rows_that_meet_become_one_stroke() {
+        let row = |y: f64, left_to_right: bool| {
+            let (a, b) = if left_to_right {
+                (0.0, 10.0)
+            } else {
+                (10.0, 0.0)
+            };
+            Line {
+                pts: vec![V2::new(a, y), V2::new(b, y)],
+                width: vec![0.4, 0.4],
+                closed: false,
+                kind: Kind::TopSolid,
+                flow: 1.0,
+                overhang: 0.0,
+                object: 0,
+            }
+        };
+        let mut joined = vec![row(0.0, true), row(0.45, false)];
+        connect_open_fills(&mut joined, 0.6);
+        assert_eq!(joined.len(), 1, "the two rows are one stroke");
+        assert_eq!(joined[0].pts.len(), 4, "with the join segment between them");
+        assert_eq!(joined[0].width.len(), joined[0].pts.len());
+
+        let mut apart = vec![row(0.0, true), row(5.0, true)];
+        connect_open_fills(&mut apart, 0.6);
+        assert_eq!(apart.len(), 2, "rows five millimetres apart stay separate");
+
+        let mut same_side = vec![row(0.0, true), row(0.45, true)];
+        connect_open_fills(&mut same_side, 0.6);
+        assert_eq!(same_side.len(), 1, "a row whose far end meets is reversed");
+        assert!(
+            same_side[0].pts.last().unwrap().x < 1.0,
+            "and the stroke turns back, leaving the second row under the first"
+        );
+    }
 
     fn layer() -> PlannedLayer {
         let mut l = PlannedLayer {
