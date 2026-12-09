@@ -25,15 +25,30 @@ verdict:  the wall prints at its nominal width. The 89.3 % rounded-section
 Read this first if you only read one block: it is the engine's first physical
 print, and the one open question about wall flow was the reason to print it.
 
-### Part 2 — 3-wall cube
+### Part 2 — 3-wall cube — **done, printed 2026-12-09**
 
 ```
-X: HWF ___  Orca ___      Y: HWF ___  Orca ___      Z: HWF ___  Orca ___
-top surface:   HWF ___   Orca ___   (smooth / slightly rough / gaps)
-seam:          HWF ___   Orca ___   (line / ridge / scar)
-light through walls:  HWF ___   Orca ___
-verdict:     <one line>
+X: 20.13      Y: 20.08      Z: 20.05      (nominal 20.0; tolerance was +-0.15)
+top surface:    good, no gaps between the lines
+one tiny gap:   on the X side (see the open question below)
+seam:           one corner, visible and just feelable
+light through:  none at all
+Orca:           not printed yet
+verdict:  dimensions and the top surface pass. No light through the walls, so
+          the three perimeters are continuous. One small gap on the X face and
+          a normal-looking corner seam are the only observations.
 ```
+
+**Open question on the tiny gap.** Needs three words to be useful: is it a short
+spot or a vertical line, how far from a corner, and is it between two wall lines
+or a missing patch of wall. A vertical line is a geometry or width question; a
+short spot is usually a retraction or a wet-filament artefact.
+
+The +0.13 / +0.08 / +0.05 on X, Y and Z are all in the same direction and inside
+the tolerance. The profile sets no XY size compensation and no elephant-foot
+compensation, so this is the printer and the filament (PLA swell at 0.95 flow),
+not the slicer: the outer dimension is where the outer wall is placed, and that
+is the same code the vase printed at 0.40 with.
 
 ### Part 3 — bridge30
 
