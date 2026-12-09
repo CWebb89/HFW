@@ -42,12 +42,17 @@ a user can see; the thin/gap class is the other unsettled one (below).
 **Why it is first:** it is the largest gap a user can see (a top surface printed thinner than
 either reference's), and unlike the remaining rows it has no setting to hide behind.
 
-**The first job is measurement, not code.** The two references disagree with each other by 9 % on
-the sphere's skin and 11 % on bridge30's, so "the reference answer" is not one number yet. The
-method that has worked for every other class: pick one layer where all three differ, dump each
-slicer's per-layer skin volume (`scripts/oracle.py --layers`), and name the rule that produces the
-difference before writing it. `docs/BUGS.md` B-7 has the current per-layer evidence and the
-questions already answered (the internal-bridge tag, the skin window, the anchor).
+**Done in this pass: the band was filled across the ring** (`docs/BUGS.md` B-11). The
+vertical-shell band is a ring, and it was filled by the layer's rectilinear skin pattern; the chords
+lost 9-18 % of the ring. It is now filled along itself. Sphere skin −18.0 → −13.4 %, torus −10.6 →
+−6.7 %, panel mean −2.5 → −2.0 %.
+
+**What is left is a rule, not a filler.** Nine sphere layers get no ring where both references lay
+one; their slope quantity is 0.88-0.99 of a bead and the layers both references leave *empty* sit at
+0.86, so no threshold on it separates them (`BUGS.md` B-7). The reference compares the contours
+*after* the perimeters; that construction — an exact polygon comparison, not a cell grid and not a
+constant — is the next attempt. bridge30 is a separate row: its skin is a top/bottom surface, and its
+top layer and bottom face are each about a third light.
 
 ### 2. bridge30's thin legs
 

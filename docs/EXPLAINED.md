@@ -129,9 +129,10 @@ A model whose walls are exact and whose infill is exact but whose solid skin is 
 | model | walls | skin | sparse | total |
 |---|---:|---:|---:|---:|
 | cube | −0.2 % | −1.5 % | −1.8 % | **−1.0 %** |
-| sphere | −0.8 % | **−18.0 %** | +0.6 % | **−3.1 %** |
+| sphere | −0.8 % | **−13.4 %** | +0.6 % | **−2.3 %** |
+| torus | −0.3 % | −6.7 % | +1.6 % | **−1.1 %** |
 | bridge30 | −1.0 % | **−19.2 %** | +2.4 % | **−8.6 %** |
-| 3DBenchy | −0.3 % | +1.3 % | −8.3 % | **−1.8 %** |
+| 3DBenchy | −0.3 % | +7.1 % | −8.3 % | **−0.2 %** |
 
 Read that table as three sentences:
 
@@ -141,9 +142,12 @@ Read that table as three sentences:
    and it is done.
 2. **Sparse infill is close.** Within 4 % on every fixture except the Benchy (−8.3 %), where the
    pattern the two references use differs in a way the total cannot resolve.
-3. **Solid skin is the deficit.** On curved or thin parts HFW lays 18–19 % less skin than the
-   references' average. That one class is most of the worst rows. It is the next real defect, and
-   `docs/BUGS.md` B-7 has the per-layer measurements that isolate it.
+3. **Solid skin is the deficit, and it used to be worse.** On curved parts HFW lays 6–19 % less
+   skin than the references' average: the sphere −13.4 % (it was −18.0 % until the ring was filled along
+   itself instead of across it), the torus −6.7 %, bridge30 −19.2 %. The Benchy reads +7.1 %, inside the
+   references' own 20 % spread on that class. On the sphere, nine layers still get no ring where both
+   references lay one; the criterion for those layers is the reference's comparison of the contours
+   *after* the perimeters, which this engine does not construct yet (`BUGS.md` B-7, B-11).
 
 The **thin/gap class** (features narrower than a bead) is unsettled in both directions: the torus
 reads +231 % on 19 mm³ where the references deposit 4.5 and 7.0, `taper_wall` −69.5 %, the Benchy
@@ -152,14 +156,15 @@ reads +231 % on 19 mm³ where the references deposit 4.5 and 7.0, `taper_wall` �
 
 **How big is 2 % in the hand?** A 20 mm cube is 8 000 mm³ of plastic. 2 % of that is 160 mm³, which
 spread over its six faces is about **0.07 mm** — a fifth of a 0.2 mm layer. It is not a hole and it
-is not a visible gap; it is a surface that prints very slightly thin. A 19 % skin deficit on a
-sphere is more visible: the top skin over sparse infill is thinner than the reference's, which can
+is not a visible gap; it is a surface that prints very slightly thin. A 19 % skin deficit on
+bridge30 is more visible: the top surface over sparse infill is thinner than the reference's, which can
 show as a slightly more translucent or less rigid top surface.
 
 ### The one-line answer
 
 **HFW is a working one-extruder slicer whose walls and infill already match the references within
-their own disagreement; its solid skin is measurably light on curved parts; it has no
+their own disagreement; its solid skin is still measurably light on curved parts (13–19 % on two
+shapes, 7 % heavy on a third); it has no
 multi-material, no STEP import, and no snug/organic supports; and 98 % of the settings a
 one-extruder machine can use do what the reference says.** That is much closer than the 83 %
 headline suggests and further away than "it slices" suggests, and both of those are true at once.

@@ -1005,6 +1005,79 @@ impl<'a> MaskCache<'a> {
         }
     }
 
+    /// Just the vertical-shell band of layer `k`, without the top and bottom skin.
+    ///
+    /// The band is a ring one or more beads wide just inside the perimeter shell. It is
+    /// filled along the ring (concentric) rather than across it: a rectilinear family
+    /// crossing a one-bead annulus leaves the curved end gap of every chord unprinted,
+    /// which measured 9-18 % of the ring on a sphere (`docs/BUGS.md`, the skin entry).
+    /// Empty unless `ensure_vertical_shell_thickness` is `enabled`.
+    pub fn shell_bits(&self, k: usize, ip: &InfillParams, start: f64) -> Vec<u64> {
+        let none = vec![0u64; self.grid.words];
+        if ip.vertical_shell != VerticalShell::Enabled {
+            return none;
+        }
+        let (top, bottom) = ip.window();
+        let all = self.solid_bits_shell(k, top, bottom, ip.layer_height, ip.width, start);
+        let skin = self.solid_bits(k, top, bottom);
+        all.iter().zip(&skin).map(|(a, s)| a & !*s).collect()
+    }
+
+    /// The vertical-shell band as loops that run along it, clipped to the band's cells.
+    ///
+    /// The band is a ring `n` beads wide just inside the perimeter shell, so it holds `n`
+    /// loops at `start + (i + 1/2) * width`. Filling it with the layer's skin pattern
+    /// instead (a rectilinear family crossing the ring) loses the curved end gap of every
+    /// chord: measured on a sphere, 9-18 % of the ring, which was most of the skin class's
+    /// deficit (`docs/BUGS.md`, the skin entry). Each loop is split wherever it leaves the
+    /// band's own cell mask, so a layer where the band overlaps top or bottom skin prints
+    /// those arcs once, by the skin pattern.
+    pub fn shell_lines(&self, k: usize, ip: &InfillParams, start: f64, width: f64) -> Vec<Line> {
+        let shell = self.shell_bits(k, ip, start);
+        if shell.iter().all(|word| *word == 0) {
+            return Vec::new();
+        }
+        let (top, bottom) = ip.window();
+        let grid = &self.grid;
+        let tol = |d: f64| (0.25 * d).max(0.05);
+        let mut out = Vec::new();
+        for body in bodies(&self.regions[k]) {
+            let band = self.band_for(k, &body, top, bottom, ip.layer_height, ip.width);
+            if band <= 0.0 {
+                continue;
+            }
+            let loops = (band / ip.width).round().max(1.0) as usize;
+            for i in 0..loops {
+                let d = start + (i as f64 + 0.5) * ip.width;
+                let ring = hfw_walls::offset_region(&body, -d, tol(d));
+                for pts in &ring.rings {
+                    let mut run: Vec<V2> = Vec::new();
+                    for pair in pts.windows(2) {
+                        let mid = (pair[0] + pair[1]) * 0.5;
+                        if grid.is_set(&shell, mid) {
+                            if run.is_empty() {
+                                run.push(pair[0]);
+                            }
+                            run.push(pair[1]);
+                        } else if run.len() >= 2 {
+                            out.push(shell_line(std::mem::take(&mut run), width));
+                        } else {
+                            run.clear();
+                        }
+                    }
+                    // Close the run across the seam if both ends are in the band.
+                    if run.len() >= 2 && grid.is_set(&shell, (run[0] + run[run.len() - 1]) * 0.5) {
+                        run.push(run[0]);
+                    }
+                    if run.len() >= 2 {
+                        out.push(shell_line(run, width));
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Bits marking the part of layer `k` that is neither top nor bottom skin.
     ///
     /// A cell stays sparse only while it remains covered `top` layers above and
@@ -1703,6 +1776,15 @@ pub fn infill_layer(
     for (c, a) in covered.iter_mut().zip(&air_spans) {
         *c &= !*a;
     }
+    // The vertical-shell band is a ring, not a skin area: it is filled along its own
+    // direction, so it is taken out of the masks the skin pattern fills. A rectilinear
+    // family crossing a one-bead ring loses the curved end gap of every chord (measured
+    // 9-18 % of the ring on a sphere); a concentric loop is the ring itself.
+    let shell = cache.shell_bits(k, ip, thr_solid);
+    let mut skin_covered = covered.clone();
+    for (c, s) in skin_covered.iter_mut().zip(&shell) {
+        *c &= !*s;
+    }
     let mut sparse = covered.clone();
     for (s, a) in sparse.iter_mut().zip(&air) {
         *s |= *a;
@@ -1712,11 +1794,11 @@ pub fn infill_layer(
             *s |= *strip;
         }
     }
-    let mut covered_top = covered.clone();
+    let mut covered_top = skin_covered.clone();
     for (c, t) in covered_top.iter_mut().zip(&top_skin) {
         *c &= *t;
     }
-    let mut covered_bottom = covered.clone();
+    let mut covered_bottom = skin_covered.clone();
     for (c, t) in covered_bottom.iter_mut().zip(&top_skin) {
         *c &= !*t;
     }
@@ -1834,6 +1916,7 @@ pub fn infill_layer(
             };
             lines.extend(filled);
         }
+        lines.extend(cache.shell_lines(k, ip, thr_solid, solid_width));
     }
     if forced_solid {
         let only_sparse = forced.clone();
@@ -2365,6 +2448,18 @@ fn concentric_skin(
     kind: Kind,
 ) -> Vec<Line> {
     concentric_skin_capped(grid, mask, spacing, width, kind, usize::MAX)
+}
+
+fn shell_line(pts: Vec<V2>, width: f64) -> Line {
+    Line {
+        width: vec![width; pts.len()],
+        pts,
+        closed: false,
+        kind: Kind::Solid,
+        overhang: 0.0,
+        object: 0,
+        flow: 1.0,
+    }
 }
 
 /// The same loops, but at most `levels` of them.
@@ -3170,6 +3265,40 @@ mod tests {
                 .iter()
                 .any(|w| *w != 0),
             "a plate with material under one edge only is a cantilever"
+        );
+    }
+
+    /// A band is filled *along* itself, not across it.
+    ///
+    /// Filling a one-bead ring with the layer's rectilinear family loses the curved end
+    /// gap of every chord: measured on a sphere, 9-18 % of the ring, which was most of
+    /// that model's skin deficit (`docs/BUGS.md`, the skin entry). A loop that runs along
+    /// the band is the ring itself, and its length is the circumference it sits on.
+    #[test]
+    fn the_vertical_shell_band_is_filled_along_itself() {
+        let regions = cone(20);
+        let cache = MaskCache::new(&regions, 0.1, 20);
+        let ip = InfillParams::new(0.4);
+        let p = WallParams::new(0.4, 3);
+        let start = ip.skin_offset(&p);
+        let lines = cache.shell_lines(5, &ip, start, 0.4);
+        assert!(!lines.is_empty(), "the cone earns a band");
+        // Filling a mask with lines one bead apart puts down `area / width` of path whatever
+        // direction they run in. Chords across a thin ring only reach 87-91 % of it, because
+        // the strip under each line is a rectangle and the ring's ends are curved; a loop
+        // along the ring is the whole path. 92 % separates the two.
+        let area: f64 = cache
+            .shell_bits(5, &ip, start)
+            .iter()
+            .map(|word| word.count_ones() as f64)
+            .sum::<f64>()
+            * 0.1
+            * 0.1;
+        let want = area / 0.4;
+        let got: f64 = lines.iter().map(|line| line.length()).sum();
+        assert!(
+            got >= 0.92 * want,
+            "the band's path is {got:.1} mm; its area holds {want:.1} mm at one bead wide"
         );
     }
 

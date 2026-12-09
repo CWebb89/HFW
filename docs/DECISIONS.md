@@ -1437,3 +1437,27 @@ over-deposit leaving; the under-deposit it was masking is the next defect, not a
 
 **Reverses** by restoring `anchor: cx.anchor` on the skin Ctx; `a_solid_skin_is_not_anchored` names the
 failure.
+
+## DECISION-35: a shell band is a ring, and a ring is filled along it
+
+The vertical-shell band is a ring one or more beads wide just inside the perimeter shell. It was added to
+the solid mask and then filled by whatever skin pattern the layer used; on a sphere that is a rectilinear
+family crossing the ring, and the union of chord strips loses the curved end gap of every chord — measured
+at 9-18 % of the ring's area (`docs/BUGS.md` B-11). The reference fills the same band with a concentric
+loop, which has no ends to lose.
+
+So the band gets its own filler: `MaskCache::shell_lines` offsets the body's contour to
+`start + (i + 1/2) * width` for each bead of the band and splits each loop where it leaves the band's
+own cell mask. The band is removed from the masks the skin pattern fills, so the two never overlap, and
+the arcs the band does not own (where it meets top or bottom skin) stay with the pattern that does.
+
+**Why not ask the concentric pattern to do it.** `concentric_skin` traces level sets of the distance to
+the mask's boundary; a ring exactly one bead wide has its only level at half the depth, which its
+`floor(depth / spacing)` drops, and the cell-quantised ridge fragments the loop. Exact contour offsets are
+the same construction the band's own mask uses, so the loop and the mask cannot disagree.
+
+**Measured.** Sphere skin −18.0 → −13.4 %, torus −10.6 → −6.7 %, panel mean −2.5 → −2.0 %. The remaining
+nine sphere layers are the reference's contour-comparison rule, not this construction (`BUGS.md` B-11).
+
+**Reverses** by deleting `shell_lines` and letting the skin pattern fill the band again;
+`the_vertical_shell_band_is_filled_along_itself` fails at 87-91 % of the area's path.

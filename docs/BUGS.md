@@ -8,6 +8,7 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 | entry | state |
 |---|---|
+| B-11 the shell band filled across the ring | fixed 2026-12-09 |
 | B-10 the sparse anchor applied to solid skin | fixed 2026-12-09 |
 | B-9 the vertical-shell band matched against a support | fixed 2026-12-09 |
 | B-8 two bridge families over one mask | fixed 2026-12-09 |
@@ -31,6 +32,49 @@ open question.
 
 
 
+
+## B-11 — the vertical-shell band was filled across the ring, so 9-18 % of it was never laid (fixed 2026-12-09)
+
+**Symptom.** After B-10 the skin class was the panel's deficit: sphere **−18.0 %** (671.5 mm³ against a
+reference mean of 819.1), torus −10.6 %, bridge30 −19.2 %, while walls stayed within 1 %.
+
+**Where it is.** `scripts/oracle.py fixtures/sphere.stl --layers --keep`, then each file's per-layer
+`;TYPE:Solid infill` volume and path length, binned by angle around the layer's centroid:
+
+- the ring was **angularly complete** on every layer that had one (72 of 72 five-degree bins), and
+- it was **9-18 % short in path**: at z = 8.0 the engine laid 68.0 mm of skin where the ring's own
+  circumference is 74.8 mm and PrusaSlicer laid 75.2; at z = 22.6, 60.3 mm against 73.3.
+
+**Cause.** The band `solid_bits_shell` adds is a ring one or more beads wide, but it was filled by the
+layer's **skin pattern** — a rectilinear family crossing the ring at 45°. Each line is a short chord with
+a square end, so the union of the chords leaves a curved end gap at both ends of every one of them:
+about 10 % of a one-bead ring, and more where the ring is tighter. The reference fills the same band with
+**one concentric loop**, which is the ring itself and has no ends to lose.
+
+**Fix.** `MaskCache::shell_lines`: for each body, the band is `n` loops at
+`start + (i + 1/2) * width`, each an exact inward offset of the body's own contour, split wherever it
+leaves the band's cell mask so a layer whose band overlaps top or bottom skin prints those arcs once, by
+the skin pattern. The band is taken out of the masks the skin pattern fills, so nothing is laid twice.
+`the_vertical_shell_band_is_filled_along_itself` pins the invariant: a mask filled one bead apart holds
+`area / width` of path, chords reach only 87-91 % of it, loops reach 93 % on a clipped cone.
+
+**Measured.** Sphere skin **671.5 → 709.5** (−18.0 → **−13.4 %**), torus **537.3 → 560.4** (−10.6 →
+−6.7 %), cone **1009.3 → 1107.7** (+3.7 % from −5.5), Benchy **2742.3 → 2899.2** (+1.3 → +7.1 %, inside
+the references' 20 % spread on that class), bridge30 **unchanged** (its skin is a top/bottom surface, not
+a band). Cube, overhangs and the gear are unchanged: a vertical wall earns no band. Panel: **3 between /
+8 below / 0 above, median −1.3 %, mean −2.0 %** (was 3/8/0, −2.0, −2.5).
+
+**What is still there, stated so it is not re-measured.** Nine layers (z = 9.0-9.6 and 19.2-20.0 on the
+sphere) get no ring where both references lay one. Their band's slope quantity is 0.88-0.99 of a bead,
+while the layers both references leave *empty* sit at 0.86 — the filled and empty sets overlap, which is
+the finding the skin entry below already recorded: no threshold on that quantity separates them, and
+fitting 0.85 is not a fix. The reference compares the contours *after* the perimeters; that construction
+is the next attempt, not a constant.
+
+**Gate.** The corpus recorded the sphere at +0.79 %; every pin at 100 % density is unchanged because a
+fully solid layer skips the band. `fish scripts/test-hfw.fish` ends `ALL HFW ENGINE CHECKS PASSED.`
+
+---
 
 ## B-10 — the sparse infill anchor was applied to solid skin, so fill landed on the walls (fixed 2026-12-09)
 

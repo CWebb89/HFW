@@ -25,15 +25,15 @@ does not score are colour mixing, purge and wipe volumes, which mean nothing to 
 Three programs slice the same twelve models; the number is the volume of plastic deposited, and the
 gap is against the average of PrusaSlicer's and OrcaSlicer's.
 
-**3 rows sit inside the interval the two references bound, 8 are below both, none is above both.
-The median gap is −2.0 % and the mean −2.5 %.**
+**3 rows sit inside the interval the two references bound, 9 are below both, none is above both.
+The median gap is −1.3 % and the mean −2.0 %.**
 
 | model | HFW mm³ | Orca mm³ | Prusa mm³ | gap vs mean |
 |---|---:|---:|---:|---:|
 | cube | 3259.3 | 3274.7 | 3307.6 | −1.0 % |
-| sphere | 4780.6 | 4878.0 | 4990.9 | −3.1 % |
-| torus | 2238.4 | 2244.1 | 2328.3 | −2.1 % |
-| cone | 3205.9 | 3152.1 | 3355.9 | −1.5 % (between) |
+| sphere | 4818.6 | 4878.0 | 4990.9 | −2.3 % |
+| torus | 2261.5 | 2244.1 | 2328.3 | −1.1 % |
+| cone | 3304.3 | 3152.1 | 3355.9 | +1.5 % (between) |
 | bridge30 | 2123.4 | 2257.1 | 2391.3 | −8.6 % |
 | overhang | 2424.9 | 2451.7 | 2527.2 | −2.6 % |
 | overhang_span | 4631.9 | 4637.9 | 4769.2 | −1.5 % |
@@ -41,7 +41,7 @@ The median gap is −2.0 % and the mean −2.5 %.**
 | stress_gear | 4553.2 | 4537.3 | 4603.1 | −0.4 % (between) |
 | taper_wall | 538.4 | 543.1 | 585.8 | −4.6 % |
 | thin_wall | 89.0 | 0.0 | 90.0 | −1.1 % (one reference) |
-| 3DBenchy | 10050.2 | 9913.7 | 10547.2 | −1.8 % (between) |
+| 3DBenchy | 10207.2 | 9913.7 | 10547.2 | −0.2 % (between) |
 
     cd ~/dev/HFW && python3 scripts/oracle.py fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl \
         fixtures/cone.stl fixtures/bridge30.stl fixtures/overhang.stl fixtures/overhang_span.stl \
@@ -51,11 +51,11 @@ The median gap is −2.0 % and the mean −2.5 %.**
 **What the panel says, in one line each.** Walls are right on eleven of twelve models (−0.2 to
 −1.0 %); the two exceptions are stress_gear (−2.3 %, its wall paths) and taper_wall (+5.1 %, whose
 profile asks for a width below one bead, so it is printed at its measured width). Sparse fill is
-within 4 % everywhere except the Benchy (−8.3 %). **Solid skin is the deficit**: −1.5 % on the
-cube, −18.0 % on the sphere, −19.2 % on bridge30 — and those two rows are most of the worst gap. The
-under-deposit is plastic the references lay where a surface curves, not a wall that is too thin.
-The thin class is unsettled in both directions (torus +231 %, taper_wall −69.5 %, thin_wall with one
-reference); one number cannot tune it. `docs/BUGS.md` B-7 has the per-layer measurements.
+within 4 % everywhere except the Benchy (−8.3 %). **Solid skin is still the deficit, and it used to be
+worse**: the sphere is −13.4 % (was −18.0 before B-11), torus −6.7 %, cone +3.7 %, the Benchy +7.1 %
+(inside the references' own 20 % spread on that class), and bridge30 is unchanged at −19.2 %. The thin
+class is unsettled in both directions (torus +231 %, taper_wall −69.5 %, thin_wall with one
+reference); one number cannot tune it. `docs/BUGS.md` B-7 and B-11 have the per-layer measurements.
 
 A 2 % total gap on a 20 mm cube is about 0.07 mm of material spread over each face — a fifth of one
 layer. It is not visible as a hole; it is visible as a surface that comes out very slightly thin.
@@ -94,7 +94,7 @@ layer. It is not visible as a hole; it is visible as a surface that comes out ve
 
 | item | cost | where it stands |
 |---|---|---|
-| **The skin deficit** — −18 % on the sphere, −19 % on bridge30 | weeks | the panel's only large number; the two references disagree with each other by 9–11 % on those rows, so the target is partially open (`BUGS.md` B-7) |
+| **The skin deficit** — −13.4 % on the sphere, −19.2 % on bridge30 | weeks | the panel's only large number. The band-filling defect is fixed (B-11); what is left on the sphere is nine layers where the reference lays a ring this engine does not, and its criterion is the contours after the perimeters (`BUGS.md` B-7, B-11) |
 | **bridge30's thin legs** | days | the last overhang row at −8.6 %; its walls are right, its skin is not (`BUGS.md` B-7) |
 | **The thin/gap class** | days | errors in opposite directions — torus +231 % on 19 mm³ (references 4.5 and 7.0), taper_wall −69.5 %, Benchy −16.0 % — so it is a rule question, not a constant (`BUGS.md` B-6) |
 | Lightning infill | a week | reported as a pattern, not printed: it is a spanning tree from the top surface, not a fill of the area |
@@ -110,10 +110,11 @@ layer. It is not visible as a hole; it is visible as a surface that comes out ve
 
 ## What is next, in order
 
-1. **The skin deficit** (`BUGS.md` B-7). It is the only large number left in the panel and it needs
-   measurement before code: the sphere and bridge30 lose 18–19 % of their skin against the
-   references' own 9–11 % disagreement, so the first job is to isolate one layer where all three
-   differ and say which rule produces it.
+1. **The skin deficit** (`BUGS.md` B-7, B-11). The band-filling half is fixed (sphere skin
+   −18.0 → −13.4 %). What is left on the sphere is nine layers where the reference lays a ring this
+   engine does not; the reference compares the contours after the perimeters, and that exact
+   construction is the next experiment. bridge30's top layer and bottom face are each about a third
+   light and are a separate row.
 2. **bridge30's thin legs** — the same measurement on a 2 mm leg.
 3. **The five algorithm rows** above, cheapest first.
 4. **Breadth**, not mechanism: more per-object keys, the tiled field, a corpus through libslic3r's
@@ -124,7 +125,10 @@ layer. It is not visible as a hole; it is visible as a surface that comes out ve
 
 Newest first; each has its measurement and repro in `docs/BUGS.md`.
 
-- **B-10 (2026-12-09): the sparse infill anchor is no longer applied to solid skin.** Skin is solid
+- **B-11 (2026-12-09): the vertical-shell band is filled along the ring.** The band is a ring one or
+  more beads wide; it was filled by the layer's rectilinear skin pattern, whose chords lose the curved
+  end gap (9–18 % of the ring). Sphere skin −18.0 → −13.4 %, torus −10.6 → −6.7 %, panel mean −2.5 → −2.0 %.
+- **B-10: the sparse infill anchor is no longer applied to solid skin.** Skin is solid
   from wall to wall; the anchor pushed 48 % of solid beads into the shell. Solid-fill beads
   overlapping a wall 48.3 → 6.5 %, the Benchy's skin class 2953 → 2718 mm³ against a reference mean
   of 2707, and the infill finish (overlap, skin resolution, sampling) became one function — the job
