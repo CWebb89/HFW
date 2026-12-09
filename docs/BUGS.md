@@ -1527,6 +1527,14 @@ width/spacing target above is still open: this prints the bridge bead at the pro
 
 ## The sphere's skin is one bead the reference lays and this engine does not, and no constant decides it
 
+**Confirmed with `scripts/class-map.py`, 2026-12-09.** The nine layers are a skin class the
+references have and this engine does not: at z = 19.20 and z = 20.00 both references print a
+**28.3 / 28.1 mm² and 30.5 / 27.5 mm²** skin ring (0.340-0.375 mm wide) and this engine prints
+**none**, while the wall class is the same volume in all three (92.8 against 93.3 / 93.1 mm² at
+z = 19.20). Our wall *path* on those layers is 10 % longer at a 10 % narrower mean bead
+(289.3 mm at 0.321 against 261.2 at 0.357) — the same "bead narrower than nominal" signature the
+bridge30 entry above found, which is now the leading candidate for more than one row of the panel.
+
 **Started 2026-12-07.** The residual is now attributed to the layer and its shape is measured; the rule is
 bounded to two candidate constructions and neither is a constant.
 
