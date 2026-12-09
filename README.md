@@ -30,11 +30,11 @@ cargo build --release --workspace
 fish scripts/test-hfw.fish
 ```
 
-The gate runs formatting, Clippy with `-D warnings`, **747 tests**, the release build, and **88
-end-to-end sections** that run the real binary and read the real output: layer counts, determinism,
-material ratios, every infill pattern, the verifier, profile rejection, the corpus, and the
-reference comparison when both other slicers are installed. It ends with
-`ALL HFW ENGINE CHECKS PASSED.`
+The gate runs formatting, Clippy with `-D warnings`, **749 tests (13 skipped)**, the release build,
+and **85 end-to-end sections** that run the real binary and read the real output: layer counts,
+determinism, material ratios against the model's own volume, every infill pattern, the verifier,
+profile rejection, the corpus, and the reference comparison when both other slicers are installed. It
+ends with `ALL HFW ENGINE CHECKS PASSED.`
 
 ## Use
 

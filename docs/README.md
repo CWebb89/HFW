@@ -1,6 +1,6 @@
 # The documents, and what each one is for
 
-Twenty-three documents live here. Each has one job, and no two answer the same question.
+Twenty-four documents live here. Each has one job, and no two answer the same question.
 "Generated" means a script writes it — edit the script, never the file.
 
 ## Start with these
@@ -53,6 +53,7 @@ with the measurement that produced it.
 | document | why it is here |
 |---|---|
 | `archive/SLICE-SPEED-STATUS-2026-11-19.md` | the speed campaign's measurements. Every volume and timing in it has moved; current numbers are in `STATUS.md` |
+| `archive/AUDIT-2026-12.md` | the December audit: the three instruments, the numbers against the model and against OrcaSlicer, the wall question, what is left ranked, and what can be removed |
 | `archive/AUDIT-2026-11.md` | the November pass's before/after table. Those phases all landed |
 | `archive/SLICE-SPEED-BRIEF.md` | the original speed brief. Superseded; the 6.3 s PrusaSlicer figure in it is wrong |
 | `archive/OFFSET-BRIEF.md` | the brief that asked for help with the ring walk. Resolved 2026-11-19 by deleting the walk |
