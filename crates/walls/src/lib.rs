@@ -639,6 +639,36 @@ mod tests {
         assert!(!output.lines.is_empty(), "the loop is still there");
     }
 
+    /// A gap strand never asks for a bead wider than a printable one.
+    ///
+    /// The walk measures the gap at every point and the writer takes the width per point, so a local
+    /// pinch left the nozzle with a bead 2.9 line widths wide: measured on the Benchy, this engine
+    /// emitted 1.15 mm gap-fill beads where PrusaSlicer's widest is 0.68 and OrcaSlicer's 0.65
+    /// (docs/BUGS.md, "thin walls"). A bead wider than `w_max` is a lane-count mistake, not a bead.
+    #[test]
+    fn a_gap_strand_is_never_wider_than_a_printable_bead() {
+        let p = Params::new(0.4, 2);
+        let mut laid = 0;
+        for strip_w in [0.5, 0.9, 1.2] {
+            let mut out = Vec::new();
+            let mut stats = Stats::default();
+            poly::gap_fill(&[rect(0.0, 0.0, 30.0, strip_w)], &p, &mut out, &mut stats);
+            laid += out.len();
+            for line in &out {
+                let widest = line.width.iter().cloned().fold(0.0f64, f64::max);
+                assert!(
+                    widest <= p.w_max + 1e-6,
+                    "a {strip_w} mm strip asked for a {widest:.2} mm bead, past w_max {:.2}",
+                    p.w_max
+                );
+            }
+        }
+        assert!(
+            laid > 0,
+            "no strip produced a strand, so the check tested nothing"
+        );
+    }
+
     #[test]
     fn a_remainder_shorter_than_three_of_its_own_widths_is_not_a_strand() {
         let p = Params::new(0.4, 3);

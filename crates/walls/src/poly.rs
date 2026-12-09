@@ -458,6 +458,13 @@ pub(crate) fn gap_fill(rest: &[Vec<V2>], p: &Params, out: &mut Vec<Line>, stats:
                 } else {
                     piece.2.iter().map(|w| w / lanes as f64).collect()
                 };
+                // A bead cannot be wider than a printable bead. The walk measures the gap at every
+                // point, and a local pinch reads wider than `w_max` even where the piece's mean is
+                // inside it - the lanes are cut from the mean - and the writer takes the width per
+                // point, so an unclamped sample leaves the nozzle as one bead 2.9 line widths wide.
+                // Measured on the Benchy with the widths following the gap: this engine emitted
+                // 1.15 mm gap-fill beads where PrusaSlicer's widest is 0.68 and OrcaSlicer's 0.65.
+                let widths: Vec<f64> = widths.iter().map(|w| w.min(widest)).collect();
                 for pts in offsets {
                     stats.gaps += 1;
                     stats.points += pts.len();

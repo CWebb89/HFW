@@ -8,6 +8,54 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 
 
+## B-6 — a gap strand asked for a bead 2.9 line widths wide (fixed 2026-12-09)
+
+**What was wrong.** The gap pass measures the gap at each sample and hands the writer a width *per
+point* (that per-point width is what made a tapering gap fill correctly). The lane count, though, is cut
+from the piece's **mean** width, so a local pinch that measures wider than `w_max` produced a single
+bead at that width. Measured on the Benchy's gap fill, read from the `;WIDTH:` comments:
+
+| | beads | widest bead | median |
+| --- | ---: | ---: | ---: |
+| this engine, before | 4 812 | **1.15 mm** | 0.41 mm |
+| this engine, after | 4 812 | **0.60 mm** | 0.41 mm |
+| PrusaSlicer | 6 037 | 0.68 mm | 0.57 mm |
+| OrcaSlicer | 6 937 | 0.65 mm | 0.49 mm |
+
+A 1.15 mm bead out of a 0.4 mm nozzle is not a bead; it is a lane-count mistake. Both references cap
+the widest gap-fill bead at about 1.7 line widths, which is what `w_max` already is (1.5 × `w`).
+
+**The fix.** Clamp each point width to `widest` after the lanes are cut, and a test
+(`a_gap_strand_is_never_wider_than_a_printable_bead`, strips of 0.5, 0.9 and 1.2 mm) that holds it.
+
+**What it did not change.** Not one panel row moved by more than 0.1 %: cube −2.1 %, torus −0.2 %,
+taper −4.4 %, sphere −1.2 %, bridge30 −2.1 %, overhang −1.4 %, the Benchy −0.4 %. The clamp removes an
+unprintable bead; it does not move plastic between classes.
+
+**What is still wrong with gap fill, measured, and it is two errors in opposite directions.**
+
+| shape | class | this engine | PrusaSlicer | OrcaSlicer |
+| --- | --- | ---: | ---: | ---: |
+| the Benchy | thin | **502.6** | 565.0 | 632.4 |
+| torus | thin | **19.1** | 4.5 | 7.0 |
+| taper_wall | thin | **19.0** | 59.3 | 65.2 |
+
+So on the Benchy and the taper this engine fills *fewer* gaps than either reference (−16 % and −69 %)
+while on the torus it fills more than four times what they do. A single number cannot be tuned to fix
+both: the question is which strips count as a gap. Related counts, same run: 134 sub-0.1 mm gap beads on
+the Benchy against PrusaSlicer's 322 and OrcaSlicer's 1 135, so the fragmentation the renderer used to
+show as teeth is not this engine's alone.
+
+Lowering the floor from half a bead to a quarter was tried and **not** kept: it added 130 more sub-0.1 mm
+beads and 3 mm³ of plastic on the Benchy, which is noise against a 63 mm³ class deficit.
+
+**Reproduce.**
+
+    target/release/hfw-cli ~/downloads/3DBenchy.stl --profile profiles/voron_klipper.cfg \
+        --layer-height 0.2 --out-dir /tmp/gf --gcode /tmp/gf/hfw.gcode
+    grep -B1 'E' /tmp/gf/hfw.gcode | grep -o ';WIDTH:[0-9.]*' | sort -t: -k2 -n | tail -3
+    python3 scripts/oracle.py fixtures/torus.stl fixtures/taper_wall.stl --markdown
+
 ## B-5 — an internal bridge is one layer height here and one nozzle diameter there, and the bead cannot move until the tag does
 
 **The symptom.** On the cube, one layer carries more than half of the shape's whole deficit: z = 19.20
