@@ -39,10 +39,12 @@ verdict:  dimensions and the top surface pass. No light through the walls, so
           a normal-looking corner seam are the only observations.
 ```
 
-**Open question on the tiny gap.** Needs three words to be useful: is it a short
-spot or a vertical line, how far from a corner, and is it between two wall lines
-or a missing patch of wall. A vertical line is a geometry or width question; a
-short spot is usually a retraction or a wet-filament artefact.
+**The tiny gap, answered.** Small, on the top layer just left of the X wall:
+less material rather than a hole, very small. That is where the last skin line
+meets the wall, so the two candidates are the solid fill's wall overlap (0.1 mm
+by design, the reference's own 25 %) and the flow. Not actionable until an Orca
+cube shows whether the same spot is there — if it is, it is the printer or the
+filament, not the slicer.
 
 The +0.13 / +0.08 / +0.05 on X, Y and Z are all in the same direction and inside
 the tolerance. The profile sets no XY size compensation and no elephant-foot
@@ -50,11 +52,33 @@ compensation, so this is the printer and the filament (PLA swell at 0.95 flow),
 not the slicer: the outer dimension is where the outer wall is placed, and that
 is the same code the vase printed at 0.40 with.
 
-### Part 3 — bridge30
+### Part 3 — bridge30 — **done, printed 2026-12-09**
 
 ```
-strands unbroken:  HWF ___   Orca ___
-sag:               HWF ___   Orca ___   (none / slight / a lot)
-loose strand:      HWF ___   Orca ___
-verdict:     <one line>
+strands unbroken:  yes, straight
+sag:               none to see
+loose strand:      one or two, not really loose
+pillar walls:      a bit rough, on the wall leading up to the bridge
+seam:              the back-right corner looks a bit bad — "not horrible but
+                   can be better"
+Orca:              not printed
+verdict:  the bridge class passes: straight, unbroken strands with no sag, which
+          is what both references are judged on. The observations that are left
+          are surface finish on the pillars and one corner seam, and they are the
+          class the Benchy is being printed to judge at scale.
 ```
+
+### Part 4 — 3DBenchy — file ready, 2026-12-09
+
+```
+file:       ~/print-test/benchy-hfw.gcode
+layers:     240, 4 055 mm of filament, 12.10 g, about 48 minutes
+verifier:   PASS (240 layers, 107 866 moves)
+look at:    seam down the hull, the hull line, the chimney, the overhang
+            underside, stringing between the cabin and the bow
+```
+
+The verifier also reports **1 263 travels that cross a printed perimeter** on this
+model. That is the known missing setting — neither reference does it — and it is
+the first thing to look for on the Benchy's surface: scars or hairs where the
+nozzle crossed a wall.
