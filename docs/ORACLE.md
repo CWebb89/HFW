@@ -4,6 +4,13 @@
 > reading are in `STATUS.md` ("The parity panel"); the plain-language explanation is in
 > `EXPLAINED.md` §3c. Each section below is dated and keeps the numbers of its own day.
 
+> **Reference, 2026-12-09.** The yardstick is **OrcaSlicer**, named and version-pinned in the
+> output (`reference orca: OrcaSlicer-2.5.3:`), and `--reference prusa` judges against the
+> other. PrusaSlicer is still printed, as context. The mean of the two was the yardstick before
+> this, and it made the target a number neither slicer produces: on the six models here they
+> differ by 5-16 % per class and 1-8 % in total, so a total can sit "between" them while being
+> 4 % from each.
+
 An internal metric cannot prove a slicer correct. `extruded_over_mesh = 0.9963`
 proves only self-consistency: the same wrong geometry would score the same. This
 document records what two independent, widely used slicers deposit for the same

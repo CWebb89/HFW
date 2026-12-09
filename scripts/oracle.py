@@ -577,8 +577,16 @@ def seam_stats(path):
     return len(order), jumps[len(jumps) // 2], sum(jumps) / len(jumps)
 
 
-def compare(results, tolerance, model):
-    """Per-feature volumes are reported as diagnostics; the total is the gate.
+def compare(results, tolerance, model, reference="orca"):
+    """Per-feature volumes are reported as diagnostics; the total is the gate against **one**
+    reference slicer.
+
+    Until 2026-12-09 the yardstick was the mean of both references, and that made the target
+    something neither slicer actually produces: on the six models in the panel they differ
+    from each other by 5-16 % per class and 1-8 % in total, so a number can sit "between"
+    them while being 4 % from each. The reference is now named, OrcaSlicer by default, and
+    the other slicer is printed as context - it says which side of Orca a number falls on,
+    and nothing more.
 
     Feature classes are not comparable across slicers by design. OrcaSlicer and
     PrusaSlicer extend solid infill into the perimeter band and add a line at
@@ -596,19 +604,19 @@ def compare(results, tolerance, model):
         values = {name: r.get(kind, 0.0) for name, r in results.items()}
         if all(v == 0.0 for v in values.values()):
             continue
-        refs = [v for name, v in values.items() if name != "hfw"]
-        mean = sum(refs) / len(refs) if refs else 0.0
         hfw = values.get("hfw", 0.0)
-        delta = (hfw - mean) / mean * 100.0 if mean > 0 else float("nan")
+        anchor = values.get(reference, 0.0)
+        delta = (hfw - anchor) / anchor * 100.0 if anchor > 0 else float("nan")
         rows.append((kind, hfw, values.get("orca", 0.0), values.get("prusa", 0.0), delta))
     total = {name: sum(r.values()) for name, r in results.items()}
     refs = [v for name, v in total.items() if name != "hfw"]
-    mean_total = sum(refs) / len(refs) if refs else 0.0
-    delta = (total.get("hfw", 0.0) - mean_total) / mean_total if mean_total else float("nan")
+    anchor_total = total.get(reference, 0.0)
+    delta = (total.get("hfw", 0.0) - anchor_total) / anchor_total if anchor_total else float("nan")
     references_agree = 0.0
     if len(refs) == 2 and max(refs) > 0:
         references_agree = abs(refs[0] - refs[1]) / max(refs)
-    status = "NONE" if not refs else ("PASS" if abs(delta) <= tolerance else "FAIL")
+    status = "NONE" if not refs or reference not in total else (
+        "PASS" if abs(delta) <= tolerance else "FAIL")
     # Two different questions, and the difference matters. The tolerance above is a
     # symmetric band around the reference mean; "between the references" is the stricter
     # question of whether this engine's number lies inside the interval the two of them
@@ -713,6 +721,22 @@ def report_layers(produced, worst=6):
         print(f"      {kind:8s} hfw {hfw:8.2f}  ref {ref:8.2f}  {delta:+8.2f} ({pct:+6.1f}%)")
 
 
+def slicer_version(binary):
+    """The first line that names a version, or the binary's path when it will not say.
+
+    `orca-slicer --version` rejects the flag: it prints an error banner on stderr and its own
+    banner on stdout, so this reads both and keeps the first line with a version number in it.
+    """
+    try:
+        run = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=60)
+        for line in (run.stdout + "\n" + run.stderr).splitlines():
+            if re.search(r"\d+\.\d+", line) and "Invalid" not in line:
+                return line.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return binary
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -729,7 +753,9 @@ def main():
     parser.add_argument("--bottom", type=int, default=4)
     parser.add_argument("--pattern", default="rectilinear")
     parser.add_argument("--tolerance", type=float, default=0.10,
-                        help="fractional tolerance against the reference mean")
+                        help="fractional tolerance against the named reference")
+    parser.add_argument("--reference", default="orca", choices=("orca", "prusa"),
+                        help="the slicer this engine is judged against; the other is context")
     parser.add_argument("--markdown", action="store_true")
     parser.add_argument("--layers", action="store_true",
                         help="print the per-layer comparison a total cannot show")
@@ -751,6 +777,7 @@ def main():
             return 2
 
     failures = 0
+    printed_reference = False
     # A plate is several objects on one bed. Placement differs between the slicers and does
     # not matter for the number this compares - deposited volume - as long as none of them
     # overlaps or clips an object, so a plate is one job per slicer.
@@ -782,7 +809,13 @@ def main():
         reason, tolerance = EXPECTED.get(
             os.path.basename(models[0]) if len(models) == 1 else "", (None, args.tolerance))
         rows, total, total_delta, worst, status, agreement, reference_count, placement = (
-            compare(results, tolerance, label))
+            compare(results, tolerance, label, args.reference))
+        # The reference moves between releases, and a bar that quietly moves with it is not a
+        # bar: the binary that produced this row is named once, in the summary line below.
+        if not printed_reference:
+            printed_reference = True
+            binary = args.orca if args.reference == "orca" else args.prusa
+            print(f"  reference {args.reference}: {slicer_version(binary)}")
         spread_text = (
             f"reference spread {agreement * 100:.1f}%"
             if reference_count >= 2
@@ -797,7 +830,7 @@ def main():
             )
 
         if args.markdown:
-            print("| feature | hfw mm3 | Orca mm3 | Prusa mm3 | hfw vs mean |")
+            print(f"| feature | hfw mm3 | Orca mm3 | Prusa mm3 | hfw vs {args.reference} |")
             print("|---|---:|---:|---:|---:|")
             for kind, h, o, p, delta in rows:
                 print(f"| {kind} | {h:.1f} | {o:.1f} | {p:.1f} | {delta:+.1f}% |")
@@ -806,11 +839,12 @@ def main():
             time_row = time_line(times)
             if time_row:
                 print(time_row.replace("  ", "| ", 1))
-            print(f"\n`{status}` total deviation {total_delta:+.1f}% "
+            print(f"\n`{status}` total deviation {total_delta:+.1f}% from {args.reference} "
                   f"(tolerance {tolerance * 100:.0f}%), " + spread_text + f", {where_text}"
                   + (f" — expected divergence: {reason}" if reason else "") + "\n")
         else:
-            print(f"  {'feature':8s} {'hfw':>10s} {'Orca':>10s} {'Prusa':>10s} {'vs mean':>9s}")
+            print(f"  {'feature':8s} {'hfw':>10s} {'Orca':>10s} {'Prusa':>10s} "
+                  f"{'vs ' + args.reference:>9s}")
             for kind, h, o, p, delta in rows:
                 print(f"  {kind:8s} {h:10.1f} {o:10.1f} {p:10.1f} {delta:+8.1f}%")
             print(f"  {'total':8s} {total.get('hfw', 0):10.1f} {total.get('orca', 0):10.1f} "
@@ -818,7 +852,7 @@ def main():
             time_row = time_line(times)
             if time_row:
                 print(time_row)
-            print(f"  {status}: total deviation {total_delta:+.1f}% "
+            print(f"  {status}: total deviation {total_delta:+.1f}% from {args.reference} "
                   f"(tolerance {tolerance * 100:.0f}%), " + spread_text + f", {where_text}")
             if reason:
                 print(f"  expected divergence: {reason}")
