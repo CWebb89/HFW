@@ -1068,13 +1068,13 @@ fn run_cli() -> Result<(), String> {
             } else {
                 nominal
             };
-            ip.overlap = 0.1 * ip.width;
-            ip.skin_res = ip.width / 4.0;
-            ip.step = ip.width / 4.0;
             if ip.density == 0.0 && ip.top_layers == 0 && ip.bottom_layers == 0 {
                 o.settings.infill = None;
             }
         }
+        // The overlap, skin resolution and sampling step are fractions of the width
+        // this layer ended up with, after every flag has had its say.
+        o.settings.finish_infill();
     }
     o.settings.metrics_res = o.metrics_res;
 

@@ -1406,3 +1406,34 @@ is that the picture and the printed line are the same decision, so they are the 
 
 **Reverses** by deleting the field and its recording calls; in this repository only the tests read
 it, and the writer's own output is unchanged.
+
+## DECISION-34: the infill anchor belongs to sparse fill, and the infill finish is one function
+
+Two rules that were not written down, and were therefore broken in different places.
+
+**The anchor.** `infill_anchor` is the reference's sparse-fill anchor: it ties an infill line into the
+perimeter so the line is not left with a free end. This engine applied the same `anchor` to every solid
+family — top skin, bottom skin and forced-solid layers — so every skin line was extended 0.15–0.2 mm into
+the shell, and up to two bead widths where it met the wall at a shallow angle. Measured on the Benchy, that
+was **237 mm³ of the skin class** and 48 % of solid beads overlapping a wall by more than 0.06 mm; without
+it the class is 2718 against the reference mean's 2707 (HR-3, `docs/BUGS.md` B-10). A skin is solid from
+wall to wall and needs no anchor. The sparse anchor stays, capped at half a bead rather than two.
+
+**The finish.** The overlap, the skin resolution and the sampling step are fractions of the infill width,
+and the width can change after the profile is applied (a command-line width, a per-object key). Three call
+sites copied that arithmetic by hand; the C ABI's job thread had no copy, so the threaded file and the
+synchronous slice differed by 0.025 mm on every infill line — a difference only the existing
+threaded-vs-synchronous test could see. It is now `Settings::finish_infill`, called from
+`apply_printer`, `apply_key` and the places that change the width, which is the same rule as
+`apply_printer` itself: one reader, so a profile cannot mean two things to two front ends.
+
+**Default.** `infill_overlap` unset is the reference's sparse-fill **15 %**, not the 10 % this engine used
+to assume; a profile that states the key wins, and the ratio (not the millimetre value) is what travels so
+it can follow a width change.
+
+**Measured.** Benchy skin 2953 → 2718 (+0.4 % against the mean), solid over-wall 48.3 → 6.5 %, panel
+6/5/0 → 2/9/0 rows with median −1.0 → −2.2 % and mean −1.1 → −2.8 %. The whole move is the anchor's
+over-deposit leaving; the under-deposit it was masking is the next defect, not a reason to put it back.
+
+**Reverses** by restoring `anchor: cx.anchor` on the skin Ctx; `a_solid_skin_is_not_anchored` names the
+failure.

@@ -136,6 +136,13 @@ pub struct Settings {
     /// Only the settings that are defined against the nozzle need it here: the
     /// ceiling on a combined infill layer, and the autamatic width rule.
     pub nozzle: f64,
+    /// Infill wall overlap as a fraction of the infill width.
+    ///
+    /// A ratio rather than a millimetre value, because the width can still change
+    /// after the profile is applied — a command-line width, a per-object key — and
+    /// the overlap has to follow it. 0.15 is the reference's sparse-fill default
+    /// (`infill_wall_overlap`); a profile that states `infill_overlap` wins.
+    pub infill_overlap: f64,
     /// Bead width of the first layer; zero keeps the nominal width.
     ///
     /// The whole first layer moves with it — walls, skin, infill and brim —
@@ -207,6 +214,7 @@ impl Settings {
             one_perimeter_first_layer: false,
             one_perimeter_top: String::new(),
             nozzle: 0.4,
+            infill_overlap: 0.15,
             threads: 0,
             gantry_height: 0.0,
             extruder_clearance_radius: 0.0,
@@ -230,6 +238,11 @@ impl Settings {
     /// Machine and filament keys that only the G-code writer reads stay on the
     /// [`PrinterConfig`] itself.
     pub fn apply_printer(&mut self, cfg: &PrinterConfig) {
+        self.infill_overlap = if cfg.infill_overlap >= 0.0 {
+            cfg.infill_overlap
+        } else {
+            0.15
+        };
         self.spiral_vase = cfg.spiral_vase;
         if cfg.variable_layer_height {
             self.layer_profile = cfg.layer_height_profile.clone();
@@ -318,11 +331,9 @@ impl Settings {
                 _ => VerticalShell::Enabled,
             };
             ip.layer_height = cfg.layer_height;
-            ip.overlap = if cfg.infill_overlap >= 0.0 {
-                cfg.infill_overlap * ip.width
-            } else {
-                0.1 * ip.width
-            };
+            // The dialect's infill wall overlap. A profile that states it wins; unset,
+            // it is the reference's sparse-fill 15 % rather than the 10 % this engine used
+            // to assume (HR-3, docs/BUGS.md B-10).
             ip.pattern = infill_pattern(&cfg.infill_pattern).unwrap_or(InfillPattern::Rectilinear);
             ip.fill_angle = cfg.fill_angle;
             ip.bridge.density = cfg.bridge_density;
@@ -345,11 +356,29 @@ impl Settings {
             };
             ip.anchor_max = cfg.infill_anchor_max;
         }
+        self.finish_infill();
         self.support = if cfg.support {
             Some(support_from(cfg))
         } else {
             None
         };
+    }
+
+    /// Recomputes the infill numbers that are fractions of the width it ended up with.
+    ///
+    /// The overlap, the skin resolution and the sampling step all follow the infill
+    /// width, and that width can change after the profile is applied — a command-line
+    /// width, a per-object key. They used to be copied by hand into the command line,
+    /// the C ABI's plate planner and the preview helper, and the job thread missed its
+    /// copy: the threaded file and the synchronous slice differed by 0.025 mm on every
+    /// infill line. One function, called from `apply_printer`, `apply_key` and the
+    /// places that change the width themselves.
+    pub fn finish_infill(&mut self) {
+        if let Some(ip) = self.infill.as_mut() {
+            ip.overlap = self.infill_overlap * ip.width;
+            ip.skin_res = ip.width / 4.0;
+            ip.step = ip.width / 4.0;
+        }
     }
 }
 
@@ -2038,6 +2067,40 @@ mod tests {
             std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sphere.stl");
         let _ = radius;
         Mesh::load_stl(&path).expect("fixture loads")
+    }
+
+    /// The infill finish follows the width, wherever the width was changed.
+    ///
+    /// The overlap, the skin resolution and the sampling step used to be copied by hand
+    /// into the command line, the C ABI's plate planner and the preview helper; the job
+    /// thread missed its copy and wrote a file 0.025 mm off the synchronous slice on every
+    /// infill line (HR-3, docs/BUGS.md B-10). One function now owns the arithmetic, and
+    /// it is called after the profile and after any key that can change the width.
+    #[test]
+    fn the_infill_finish_follows_the_width() {
+        let mut settings = Settings::new(0.4, 3);
+        settings.infill_overlap = 0.15;
+        settings
+            .apply_key("infill_width", "0.6")
+            .expect("the width applies");
+        let ip = settings.infill.expect("infill is on");
+        assert!(
+            (ip.overlap - 0.09).abs() < 1e-12,
+            "a 15 % overlap of a 0.6 mm bead is 0.09 mm, got {}",
+            ip.overlap
+        );
+        assert!((ip.skin_res - 0.15).abs() < 1e-12);
+        assert!((ip.step - 0.15).abs() < 1e-12);
+        // And the key is a ratio: setting 25 % at the same width is 0.15 mm.
+        settings
+            .apply_key("infill_overlap", "25%")
+            .expect("the overlap applies");
+        let ip = settings.infill.expect("infill is on");
+        assert!(
+            (ip.overlap - 0.15).abs() < 1e-12,
+            "25 % of 0.6 mm is 0.15 mm, got {}",
+            ip.overlap
+        );
     }
 
     #[test]

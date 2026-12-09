@@ -102,22 +102,20 @@ for model in cube sphere torus
     set -l got (string replace -r '.*extruded_over_mesh=([0-9.]+).*' '$1' <$log | string match -r '^[0-9.]+$')
     test -n "$got"; or fail "no material ratio was reported for $model"
     set -l want
+    # Re-measured 2026-12-09 when the sparse-fill anchor stopped being applied to solid
+    # skin (HR-3, docs/BUGS.md B-10). The anchor had been over-extruding each skin line
+    # into the shell; without it the ratio is under 1 on all three:
+    # cube 1.0070 -> 0.9860, sphere 1.0037 -> 0.9891, torus 1.0151 -> 0.9831.
+    # The references at the same density carry 0.996 (OrcaSlicer) and 1.011 (PrusaSlicer)
+    # on the cube, so the remaining 1-1.7 % deficit is the class question HR-3 exposes,
+    # not over-extrusion. A number is still a number: it is pinned, not widened.
     switch $model
         case cube
-            set want 1.0070
+            set want 0.9860
         case sphere
-            # Re-measured 2026-12-07 with the kernel's micro-segment cleanup: 1.0082 -> 1.0041,
-            # towards 1.0, which is the direction this check calls better. Re-measured 2026-12-08,
-            # one step further towards 1.0: the gap pass now reaches one step past the widest bead,
-            # so a strip exactly that wide is printed instead of being left as a hole.
-            # 1.0041 -> 1.0037.
-            set want 1.0037
+            set want 0.9891
         case torus
-            # 1.0220 -> 1.0107, the same change and the same reason. The same reach change moves this
-            # one *away* from 1.0, to 1.0151: the strips it now prints are material the model has, and
-            # a filled strip is better than the hole it replaces — but the ratio cannot tell a filled
-            # strip from over-extrusion, so this check now ratchets at 1.0151.
-            set want 1.0151
+            set want 0.9831
     end
     set -l delta (math "abs($got - $want)")
     test -n "$delta"; or fail "could not compute the deviation for $model"
@@ -171,12 +169,15 @@ test -n "$cube_mm"; or fail 'no layer and filament summary was printed'
 # after the first layer, so a wall rewrite moves this number. 1186.1 before it,
 # then 1144.8 — and 1138.6 once the kernel stopped returning micro-segments at a
 # corner (`MIN_SEGMENT_MM`), which is 0.5% less material and in the same direction
-# the material-accounting check moved. 1133.6 was `bridge_flow = 0.785`; 1154.4 is
+# the material-accounting check moved. 1133.6 was `bridge_flow = 0.785`; 1154.4 was
 # the nozzle-tall internal bridge: the cube's layer 95 rests on sparse fill, both
 # references print that layer squashed to a nozzle diameter, and 20.8 mm of
 # filament is what doubling that one bead layer adds (docs/BUGS.md, B-5/B-7).
-set drift (math "abs($cube_mm - 1154.4)")
-awk -v d="$drift" 'BEGIN { exit !(d < 2) }'; or fail "the filament total drifted $drift mm from 1154.4 mm"
+# 1150.3 is the sparse-fill anchor no longer being applied to solid skin: every skin
+# line used to reach up to two bead widths into the shell, and on this cube that was
+# 4.1 mm of filament (HR-3, docs/BUGS.md B-10).
+set drift (math "abs($cube_mm - 1150.3)")
+awk -v d="$drift" 'BEGIN { exit !(d < 2) }'; or fail "the filament total drifted $drift mm from 1150.3 mm"
 $bin fixtures/cube.stl --profile profiles/voron_klipper.cfg --layer-height 0.2 \
     --out-dir "$tmp/gcode2" --gcode "$tmp/cube2.gcode" >/dev/null
 or fail 'the second G-code run failed'

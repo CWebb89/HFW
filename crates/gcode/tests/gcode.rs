@@ -411,12 +411,16 @@ fn every_layer_planned_covers_the_model() {
         planned
     );
     // Wall beads round off into the corners they do not fill, and the skin overlaps
-    // the innermost loop by the configured overlap so that it meets the wall instead
-    // of leaving a gap beside it; the two corrections very nearly cancel, and both
-    // reference slicers come out the same side of 1.0 on this cube.
+    // the innermost loop by the configured overlap so that it meets the wall. At the
+    // same settings the references carry 0.997 (OrcaSlicer) and 1.011 (PrusaSlicer)
+    // of the cube; this engine carried 1.018 until the sparse-fill anchor stopped
+    // being applied to skin (HR-3, docs/BUGS.md B-10), which was over-extrusion into
+    // the shell, and now carries 0.991. The number is pinned so a coverage change
+    // moves it, and it is deliberately below the lower reference while the class
+    // deficit HR-3 exposes is open.
     let covered = report.volume_mm3 / 8000.0;
     assert!(
-        (covered - 1.0176).abs() < 0.01,
+        (covered - 0.9908).abs() < 0.01,
         "the file carries {covered:.4} of the cube"
     );
 }

@@ -376,16 +376,10 @@ fn plan_plate(
     let mut settings = plate.settings().clone();
     settings.apply_printer(&cfg);
     // The command line finishes the infill geometry from the width it ended up with,
-    // after every option has had its say, and nothing else writes G-code this
-    // application prints. Doing it here as well is what makes a slice through the
-    // library the same file as a slice through the command line: without it the skin
-    // resolution and the overlap keep the profile's own numbers, and the two differ
-    // by a seam's worth of toolpath on every layer.
-    if let Some(infill) = settings.infill.as_mut() {
-        infill.overlap = 0.1 * infill.width;
-        infill.skin_res = infill.width / 4.0;
-        infill.step = infill.width / 4.0;
-    }
+    // after every option has had its say; that is one function on `Settings`, so this
+    // path and the job thread cannot disagree about the overlap or the skin
+    // resolution the way they did when each carried its own copy.
+    settings.finish_infill();
     // An object that carries an override holds a *snapshot* of the settings, taken
     // when the override was set — and the profile has just been layered onto the
     // plate, not onto that snapshot. Slicing the plate as it is would print every

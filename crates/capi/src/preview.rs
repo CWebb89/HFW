@@ -552,11 +552,7 @@ mod tests {
         let mesh = hfw_engine::Mesh::load_stl(&path).expect("the fixture loads");
         let mut settings = hfw_engine::Settings::default();
         settings.apply_printer(cfg);
-        if let Some(infill) = settings.infill.as_mut() {
-            infill.overlap = 0.1 * infill.width;
-            infill.skin_res = infill.width / 4.0;
-            infill.step = infill.width / 4.0;
-        }
+        settings.finish_infill();
         let objects = [hfw_plate::PlacedObject::new(&mesh, None, &settings)];
         hfw_plate::slice_placed(objects, 0.2, 0.2, hfw_engine::PlateOrder::ByLayer)
             .expect("the sphere slices")

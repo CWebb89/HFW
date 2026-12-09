@@ -202,10 +202,17 @@ fn a_thin_wall_is_printed_by_hfw_and_missed_by_classic() {
 /// worse of the two.
 #[test]
 fn solid_infill_reproduces_the_published_volume_ratios() {
+    // Re-measured 2026-12-09 when the sparse-fill anchor stopped being applied to
+    // solid skin (HR-3, docs/BUGS.md B-10): cube 1.0070 -> 0.9826, sphere 1.0037 ->
+    // 0.9862, torus 1.0151 -> 0.9770. The ratio is now *under* 1 because the anchor
+    // had been laying each skin line up to two bead widths into the shell; the
+    // references at the same 100 % density are 0.996 (OrcaSlicer) and 1.011
+    // (PrusaSlicer) on the cube, so 0.983 is 1.3 % under the lower one. That deficit
+    // is the next class question, not over-extrusion.
     for (name, expected) in [
-        ("cube.stl", 1.0070),
-        ("sphere.stl", 1.0037),
-        ("torus.stl", 1.0151),
+        ("cube.stl", 0.9826),
+        ("sphere.stl", 0.9862),
+        ("torus.stl", 0.9770),
     ] {
         let m = mesh(name);
         let mut s = settings(3);

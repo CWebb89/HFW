@@ -284,13 +284,8 @@ impl Settings {
                 self.infill_mut(refused)?.vertical_shell = shell
             }
             "infill_overlap" => {
-                let width = self.infill_mut(refused)?.width;
                 let overlap = fraction(value).ok_or_else(|| refused(PERCENT))?;
-                self.infill_mut(refused)?.overlap = if overlap >= 0.0 {
-                    overlap * width
-                } else {
-                    0.1 * width
-                }
+                self.infill_overlap = if overlap >= 0.0 { overlap } else { 0.15 };
             }
             "fill_angle" => {
                 self.infill_mut(refused)?.fill_angle =
@@ -372,6 +367,7 @@ impl Settings {
             }
             _ => return Err(KeyError::Unknown(name)),
         }
+        self.finish_infill();
         Ok(())
     }
 

@@ -1126,7 +1126,10 @@ fn family(cx: &Ctx, theta: f64, spacing: f64, want_solid: bool) -> Vec<Line> {
                         let nb = (p - hit.foot).norm();
                         let cs = u.dot(nb).abs().max(0.2);
                         let tn = (1.0 - cs * cs).max(0.0).sqrt() / cs;
-                        (0.5 * cx.width * tn).min(2.0 * cx.width).min(cx.anchor)
+                        // Half a bead is the bead's own half-width: the anchor closes the
+                        // corner between an oblique line and the shell, and more than that
+                        // is plastic laid across the wall (docs/BUGS.md B-10).
+                        (0.5 * cx.width * tn).min(0.5 * cx.width).min(cx.anchor)
                     }
                     None => 0.0,
                 }
@@ -1771,8 +1774,14 @@ pub fn infill_layer(
     let top_width = ip.top_solid_width();
     let mut lines = Vec::new();
     if all_solid {
+        // A skin is solid from wall to wall; the infill anchor is a *sparse* fill
+        // setting, and applying it here pushed every skin line up to two bead widths
+        // into the shell (docs/BUGS.md B-10). Measured on the Benchy: it added
+        // 237 mm3 to the skin class, and without it the class is 2716 against the
+        // reference mean's 2707.
         let cx_solid = Ctx {
             width: top_width,
+            anchor: 0.0,
             ..cx
         };
         let filled = if ip.top_pattern == SkinPattern::Concentric {
@@ -1803,6 +1812,7 @@ pub fn infill_layer(
             let cx_solid = Ctx {
                 mask,
                 width,
+                anchor: 0.0,
                 all_solid: false,
                 ..cx
             };
@@ -1830,6 +1840,7 @@ pub fn infill_layer(
         let cx_forced = Ctx {
             mask: &only_sparse,
             width: top_width,
+            anchor: 0.0,
             ..cx
         };
         let filled = if ip.top_pattern == SkinPattern::Concentric {
@@ -3531,6 +3542,54 @@ mod tests {
                 "a longer anchor did not reach further: {spans:?}"
             );
         }
+        // Each end may reach half a bead, so the span may grow by one bead and no more.
+        let growth = spans[3] - spans[0];
+        assert!(
+            growth <= 2.0 * 0.5 * 0.4 + 1e-6,
+            "a 2 mm anchor grew the fill by {growth} mm; the cap is half a bead per end"
+        );
+    }
+
+    /// A skin line is not anchored: `infill_anchor` is a sparse-fill setting.
+    ///
+    /// Applying it to skin pushed every top and bottom line up to two bead widths into
+    /// the shell, which is the overlap the application sees in the preview (HR-3). On the
+    /// Benchy it added 237 mm3 to the skin class and made 48 % of solid beads overlap a
+    /// wall by more than 0.06 mm; without it the class is 2718 against the reference
+    /// mean's 2707 (docs/BUGS.md B-10).
+    #[test]
+    fn a_solid_skin_is_not_anchored() {
+        let regions = stack(8);
+        let cache = MaskCache::new(&regions, 0.1, 8);
+        let p = WallParams::new(0.4, 2);
+        let k = 7;
+        let span = |anchor: f64| -> f64 {
+            let ip = InfillParams {
+                anchor,
+                anchor_max: 50.0,
+                top_layers: 2,
+                bottom_layers: 1,
+                vertical_shell: VerticalShell::Partial,
+                ..InfillParams::new(0.4)
+            };
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            for line in infill_layer(&regions[k], &cache, k, 0.0, &p, &ip, None) {
+                if !matches!(line.kind, Kind::Solid | Kind::TopSolid) {
+                    continue;
+                }
+                for pt in &line.pts {
+                    lo = lo.min(pt.x);
+                    hi = hi.max(pt.x);
+                }
+            }
+            hi - lo
+        };
+        let (none, long) = (span(0.0), span(2.0));
+        assert!(none > 0.0, "the fixture produced no skin to measure");
+        assert!(
+            (long - none).abs() < 1e-9,
+            "the anchor moved a skin line: {none} mm without, {long} mm with"
+        );
     }
 
     #[test]

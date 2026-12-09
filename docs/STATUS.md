@@ -48,13 +48,14 @@ deciding whether to swap.
 ## The parity panel, re-measured 2026-12-09
 
 Three programs slice the same twelve models; the number is the volume of plastic, and the reference
-mean is PrusaSlicer's and OrcaSlicer's average. **6 rows sit inside the interval the two references
-bound, 5 are below both and none is above both; the median gap is −1.0 % and the mean −1.1 %.** No row
-over-deposits now; what is left is a small under-deposit rather than spread in both directions. The
-five below both are `cube` (−0.7 %), `taper_wall` (−4.4 %, the thin class), and the three shapes
-whose plate sits on a narrower stem — `bridge30` (−4.9 %), `overhang` (−2.2 %) and
-`overhang_tall` (−2.4 %). `overhang_span` is between the references at −1.0 %. `thin_wall` has one
-reference.
+mean is PrusaSlicer's and OrcaSlicer's average. **2 rows sit inside the interval the two references
+bound, 9 are below both and none is above both; the median gap is −2.2 % and the mean −2.8 %.** No row
+over-deposits now. The two between are `cone` (−1.7 %) and the Benchy (−2.0 %); the nine below are
+`cube` (−1.2 %), `sphere` (−3.3 %), `torus` (−2.4 %), `bridge30` (−8.8 %), `overhang` (−3.1 %),
+`overhang_span` (−1.7 %), `overhang_tall` (−2.9 %), `stress_gear` (−0.8 %) and `taper_wall`
+(−4.6 %, the thin class). `thin_wall` has one reference. Every row moved down 0.5–1.5 points in the last
+pass because the skin anchor had been over-depositing; the under-deposit it was masking is now visible
+and is the next class question.
 
     cd ~/dev/HFW && python3 scripts/oracle.py fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl \
         fixtures/cone.stl fixtures/bridge30.stl fixtures/overhang.stl fixtures/overhang_span.stl \
@@ -67,7 +68,13 @@ classifier owns solid fill over sparse fill and its mask is `!air`, so the two c
 cell. That removed the doubled underside at `bridge30`'s z = 16.20 and `overhang_span`'s z = 12.20
 (bridge30 −0.5 → −3.2 %, overhang_span +6.8 → +2.9 %).
 
-Second, **the vertical-shell band is measured only against a body that continues on the next layer**
+Second, **the sparse infill anchor is no longer applied to solid skin** (`docs/BUGS.md` B-10). The
+anchor is a sparse-fill setting; applying it to every skin line pushed 48 % of solid beads into the shell
+(the application saw it as the top layer overlapping the perimeters, HR-3). The Benchy's skin class went
+2953 → 2718 mm³ against a reference mean of 2707, and solid-fill beads overlapping a wall 48.3 → 6.5 %. The
+cost is the anchor's plastic on curved models: every row below moved down, bridge30 to −8.8 %.
+
+Third, **the vertical-shell band is measured only against a body that continues on the next layer**
 (`docs/BUGS.md` B-9). The shell band had matched `overhang_span`'s 56 x 20 slab against one of the
 8 x 20 legs it rests on and laid a 4.8 mm solid band round the whole plate; a body with no counterpart
 at all was read the same way. Removing that band put overhang_span at −1.0 %, the coupon at −2.2 % and

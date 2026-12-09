@@ -8,6 +8,70 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 
 
+## B-10 — the sparse infill anchor was applied to solid skin, so fill landed on the walls (fixed 2026-12-09)
+
+**Symptom.** The application's HR-3, seen by the owner: the top layer's fill overlaps the perimeters in the
+preview. Measured there from the plan: internal solid infill was **16.0 / 16.6 %** over a wall on two
+layers, gap fill 32.8 / 54.1 %, and one sparse bead's centreline sat **0.000 mm** from an outer wall's
+(clearance −0.400 mm).
+
+**Re-measured with one instrument on all three files** (`scripts/oracle.py ~/downloads/3DBenchy.stl
+--keep`, then each fill bead's midpoint against the nearest wall bead, clearance = distance − half the two
+widths): this engine's internal solid infill had a median clearance of **−0.050 mm and 48.3 % of beads
+below −0.06**; PrusaSlicer's solid infill **50.1 %**, OrcaSlicer's internal solid infill **12.0 %**. So the
+engine was PrusaSlicer-like; the application's visual reference was the tighter OrcaSlicer. The reference
+profiles differ too: PrusaSlicer's header says `infill_overlap = 25 %`, OrcaSlicer's
+`infill_wall_overlap = 15 %` and `top_bottom_infill_wall_overlap = 25 %`.
+
+**Cause.** Two, and the first is the whole class difference:
+
+1. **`infill_anchor` was applied to solid skin.** The dialect's anchor is a *sparse fill* setting
+   (PrusaSlicer's "infill anchor"), and it ties an infill line into the perimeter. `family` applies
+   `cx.anchor` to every solid family as well, so every skin line at a layer boundary was extended 0.15–0.2 mm
+   into the shell, and up to two bead widths where the line met the wall at a shallow angle. Measured on the
+   Benchy: the anchor added **237 mm³ to the skin class** (2953 with it, 2716 without, against a reference
+   mean of 2707) and **195 mm³ to sparse**. It also added 4.1 mm of filament to the gate's cube.
+2. **The anchor's reach was capped at two bead widths** (`2.0 * width`), not at a bead's own half-width.
+
+**Fix.** Skin families are built with `anchor: 0.0`; the sparse anchor stays (it is the setting) and is
+capped at `0.5 * width`. The infill overlap default is the reference's **15 %**
+(`Settings::infill_overlap`, a ratio so it follows the width); a profile's `infill_overlap` wins.
+The step that derives overlap/skin-resolution/sampling from the width was copied by hand into the command
+line, the C ABI's plate planner and the preview helper — and the job thread had no copy, so the threaded file
+and the synchronous slice differed by 0.025 mm on every infill line. It is now one method,
+`Settings::finish_infill`, called from `apply_printer`, `apply_key` and the places that change the width.
+
+**Measured.** Benchy: skin **2953.4 → 2718.3** (+0.4 % against the reference mean's 2707.5), solid-fill beads
+overlapping a wall **48.3 → 6.5 %** (median clearance −0.050 → −0.013), sparse unchanged (its anchor
+remains), thin unchanged. Twelve-model panel: **2 between the references / 9 below / 0 above**, median
+−2.2 %, mean −2.8 % (was 6/5/0, −1.0, −1.1); every row moved down 0.5–1.5 points because the anchor had been
+over-depositing skin, and **bridge30 is now −8.8 %** (its skin −19.4 %), which is the anchor having masked
+its 2 mm-leg deficit. At 100 % density the cube's plan/mesh ratio is **1.0070 → 0.9826** against the
+references' 0.996 (OrcaSlicer) and 1.011 (PrusaSlicer). The row is below the lower reference by 1.3 %; that
+deficit is the next class question, not over-extrusion.
+
+**Gate pins re-recorded, each with the cause in the file.** Cube filament **1154.4 → 1150.3 mm**; material
+accounting cube 0.9860, sphere 0.9891, torus 0.9831; corpus re-recorded (sphere-0.2 −2.28 %,
+overhang-support −6.08 %, island-in-hole +1.28 → +0.32, stress-pattern +1.48 → +0.51). The
+`overhang-support` corpus band moved 6 → 7 %: the references differ by 9.5 % on that part and the measured
+row is 6.08 %, one point inside the band is not a widened assertion but a band that was set on the old value.
+
+**Tests.** `a_solid_skin_is_not_anchored` (fails on the old code: a skin span of 18.480 mm becomes 18.763),
+the anchor cap assertion in `the_anchor_caps_how_far_infill_reaches_into_the_shell`,
+`the_infill_finish_follows_the_width`, and the existing threaded-vs-synchronous C ABI test that caught the
+missing finish.
+
+**Determinism.** The cube with the Voron profile at default, `HFW_THREADS=1` and `HFW_THREADS=16`:
+byte-identical G-code (sha256 `c0136f69…`).
+
+**Gate.** `fish scripts/test-hfw.fish` ends `ALL HFW ENGINE CHECKS PASSED.`
+
+**Reproduce.** `scripts/oracle.py ~/downloads/3DBenchy.stl --keep`, then the clearance table in
+`/tmp/clear.py` (or the application's own `role_overlap` test) over the three files: before the fix the
+solid class matches PrusaSlicer's overlap, after it is tighter than OrcaSlicer's.
+
+---
+
 ## B-9 — the vertical-shell band was measured against a support, and against no body at all (fixed 2026-12-09)
 
 **Symptom.** After B-8, `overhang_span` was still +2.9 %, and its z = 12.2..12.8 layers

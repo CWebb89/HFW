@@ -156,6 +156,7 @@ fn run(
         .map_err(|error| Outcome::Failed(error.to_string()))?;
     let mut settings: Settings = plate.settings().clone();
     settings.apply_printer(&cfg);
+    settings.finish_infill();
     let (first, layer) = crate::heights_of(&cfg, first_layer_height, layer_height);
     let job = plate
         .slice_using_with_progress(&settings, first, layer, order_of(&cfg), |done, total| {

@@ -52,11 +52,15 @@ walls = 2
 pattern = "rectilinear"
 
 # Orca generates 15 % more support than PrusaSlicer on this part, so their mean is a
-# wide target and a 4.6 % gap here means the support strategy differs rather than that a
-# volume is wrong. Bands the job; the drift check still applies.
+# wide target and a gap here means the support strategy differs rather than that a
+# volume is wrong. Bands the job; the drift check still applies. The band was 6 % while
+# the engine carried 5.88 %; the sparse anchor stopped being applied to solid skin
+# (HR-3, docs/BUGS.md B-10) and moved it 0.20 points to 6.08 %, so the band is 7 % —
+# one point of headroom over the measurement, not a widening to fit a regression. The
+# references themselves differ by 9.5 % on this part.
 [[job]]
 name = "overhang-support"
-band = 0.06
+band = 0.07
 models = ["fixtures/overhang_tall.stl"]
 layer_height = 0.2
 density = 0.15
