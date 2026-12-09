@@ -1902,6 +1902,43 @@ sparse coverage against both references before touching its region. Reverted; th
 
 ---
 
+## A skin line loses a cell to the mask at every boundary, and the slack trades models (2026-12-09)
+
+**The mechanism, from the engine's own plan** (`infill_layer` printed directly, no G-code parsing —
+the parser had contradicted itself twice on this fixture). At z = 10.0 on `fixtures/bridge30.stl` the
+plan lays 28 skin paths, 46.9 mm, every width 0.400, 3.75 mm³ — exactly `length x width x height`,
+so the fill is *not* depositing less than it plans. OrcaSlicer lays 6.34 mm³ on the same layer, and the
+difference is the *region*: our skin strip inside each foot is **1.30 mm wide where the inset polygon is
+1.72 mm**.
+
+Why: `SkinGrid::packed` marks the cells whose **centres** fall inside a region, and `is_set` tests a
+point at its nearest centre, so a line that ends exactly on the region's own boundary is a full cell
+outside the last marked centre. One cell is 0.15 mm, and it is lost at every skin boundary.
+
+**The fix that works and the models it costs.** `is_set_near` — the same test, accepting any of the
+eight neighbouring cells — recovers that cell. Measured against OrcaSlicer, per model, deviation before
+-> after:
+
+| model | total before | total after | skin before | skin after |
+| --- | ---: | ---: | ---: | ---: |
+| bridge30 | −5.9 % | **−3.2 %** | −14.3 % | **−8.0 %** |
+| sphere | −1.2 % | **−0.8 %** | −4.2 % | **−4.2 %** |
+| torus | +0.8 % | +2.3 % | −6.7 % | +5.5 % |
+| 3DBenchy | +3.0 % | +4.7 % | +18 % | +26 % |
+| cube | −0.5 % | −0.5 % | −0.5 % | −0.5 % |
+
+It buys the two models whose skin is a *narrow strip* and costs the two whose skin is a *wide area*, so
+the sum of the six deviations is unchanged and the worst row only moves 5.9 -> 4.7. Reverted: it is a
+redistribution, not an improvement.
+
+**What that says to do instead.** The slack is only right where the mask boundary *is* the width
+constraint — a skin strip narrower than a few beads, as on the feet of this fixture and the sphere's
+bands — and wrong on a wide skin, where it inflates a class that is already over OrcaSlicer (the
+Benchy's skin is +18 % before the change). The next attempt needs a local measure of "narrow" at the
+point, which is the distance to the boundary *on the far side*, not the nearest one.
+
+---
+
 ## bridge30's solid fill arrives as slivers: 2.0 mm3 light on fifty layers (2026-12-09)
 
 **The row.** `fixtures/bridge30.stl`: wall -1.0 %, skin **-19.2 %**, sparse +2.4 %, total -8.6 %
