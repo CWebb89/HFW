@@ -61,6 +61,69 @@ and bridge30 improve, but `overhang_span` and the coupon get worse: **depth alon
 span from a solid layer over sparse fill**, because the two shapes that the references treat oppositely
 are both 10 mm deep. Reverted; the depth table is the evidence the next attempt needs.
 
+**Answered 2026-12-09: the witness is the layer below the tag.** Every tagged bead is sampled
+against the nearest extrusion on the layer below, and the class read off that layer's own `;TYPE:`
+blocks — `scripts/tag-below.py <hfw.gcode> <z> <prusa.gcode> <orca.gcode>`, fed by
+`scripts/oracle.py <model> --keep`, which writes all three files. Depth is the same everywhere it
+matters; what is under the bead is not:
+
+| tag layer | tagged beads | class under them, layer below | references on that tag layer |
+| --- | ---: | --- | --- |
+| cube 19.2 | 46 | sparse infill 43 %, nothing (a sparse gap) 49 %, wall 8 % | Prusa `Bridge infill` 53 %, Orca `Internal Bridge` 53 % |
+| bridge30 19.2 | 20 | sparse infill 41 %, nothing 43 %, wall 15 % | Prusa `Bridge infill` 30 %, Orca `Internal Bridge` 9 % |
+| overhang_span 15.2 | 46 | sparse infill 42 %, nothing 51 %, wall 7 % | Prusa `Bridge infill` 66 %, Orca `Internal Bridge` 24 % |
+| overhang_span 12.4 | 92 | **bridge 69 %, internal bridge 29 %, sparse 2 %** | Prusa `Solid infill` 35 %, Orca `Internal solid infill` 46 % |
+| bridge30 16.4 | 40 | **bridge 48 %, internal solid 47 %, sparse 0 %** | Prusa `Solid infill` 14 %, Orca `Internal solid infill` 38 % |
+| torus 6.6 | 251 | **internal solid infill 74 %, sparse 12 %, wall 10 %** | Prusa `Solid infill` 17 % + `Internal infill` 22 %, Orca `Internal solid infill` 17 % |
+| torus 7.2 | 126 | **internal bridge 89 %** | Prusa `Solid infill` 53 %, Orca `Internal solid infill` 49 % |
+
+The two torus rows are the tags on the build before this change (`c4db514`), which tagged four layers;
+the shipped classifier tags only z = 7.00 there. Reproduce the table on that build with
+`git stash`, or read the four rows as the evidence for the rule and the shipped number as the result.
+
+One rule covers every row, and it is a question about the layer below rather than about the tag's
+depth: **a bead is an internal bridge only where what is under it is sparse fill.** A layer printed
+solid — by the skin window, by the `vertical_shell` band, or because it is itself a bridge — supports
+what sits on top of it, and both references print such a layer as plain solid.
+
+**Landed.** `MaskCache::sparse_below_bits` now asks the same mask the filler prints with
+(`solid_bits_for`, `vertical_shell` included) and treats the below layer's cells over air as solid
+(a span is nozzle-tall solid fill, a cantilever's underside plain solid). With that witness the
+nozzle-tall internal bead could follow (`bead_height` thickens both bridge kinds, `bridge_flow`
+0.785), and the panel moved to:
+
+| shape | shipped | witness + nozzle-tall internal bead |
+| --- | ---: | ---: |
+| cube | −2.1 % | **−0.7 %** |
+| bridge30 | −2.1 % | **−0.5 %** |
+| sphere | −1.2 % | −0.9 % |
+| torus | −0.2 % | +1.6 % |
+| overhang coupon | −1.4 % | **+2.4 %** |
+| overhang_span | +3.3 % | **+6.8 %** |
+| the Benchy | −0.4 % | **+1.2 %** |
+
+The cube's short layer closes and overshoots slightly: z = 19.20 reads 113.05 mm³ against the
+reference mean 106.22 (`scripts/oracle.py fixtures/cube.stl --layers`), and all 99 other layers are
+unchanged. The torus keeps one of its four tags, at z = 7.00, where the mask is 0.666 mm deep against
+a 1.5-bead (0.600 mm) floor; the witness removed the other three because 74-89 % of what sat under
+them was solid. At 7.00 the same script reads `Internal solid infill` 53 %, `Sparse infill` 31 %,
+nothing 9 % — part of the band is new ground over sparse interior, and its mask measures 0.666 mm
+against the 0.600 mm floor, so the floor is the piece that decides this one.
+
+**`overhang_span` is the one row that did not stay put, and the reason is measured.** The change adds
+162.4 mm³ to that row (+3.5 % of the reference mean): 124.9 at z = 15.2, where both references do
+bridge and squash (PrusaSlicer 271.5 mm³, OrcaSlicer 268.1 mm³ against this engine's 124.9 at one
+layer height), 11.2 at z = 12.2's internal bead, and 26.1 from the three former bridge layers at
+12.4-12.8 printing at the solid spacing. The z = 15.2 layer is the cube's case exactly — sparse fill
+under it, squashed by both references — so a witness that keeps the cube must keep it.
+
+The row's original over-deposit is a *different* defect: at z = 12.2 the slab's underside is bridged
+twice — once by the air mask (the older path) and once by the classifier, whose mask also covers the
+pillar tops — for 431.9 mm³ against PrusaSlicer's 218.6. bridge30's deck at 16.2 is doubled the same
+way (141.3 against 79.2 and 46.2). Removing one of the two families would take `overhang_span` back
+to about +3.5 % and bridge30 to about −3.5 %, because the duplicate is currently compensating a skin
+deficit elsewhere on bridge30; that is why it is its own entry and not folded into this one.
+
 ### 3. The 0.300 mm sideways step in the wall is in libslic3r's own G-code, on the same layer
 
 HR-2 asked for a wall path that does not step sideways one line width, and for a coarser chord budget.
@@ -184,6 +247,15 @@ band wholesale). The measurement that settles it is the same one that produced t
     python3 scripts/oracle.py fixtures/cube.stl --layers      # the one short layer
     python3 scripts/oracle.py fixtures/torus.stl --keep       # the four spurious blocks
     grep -c ';TYPE:Bridge infill' /tmp/hfw-oracle-*/prusa.gcode
+
+**Resolved 2026-12-09.** The question this entry ends on was answered by the witness it names: the
+class the layer below prints inside the tagged area. The nozzle-tall internal bead then landed behind
+it, and the cube's short layer closes — z = 19.20 goes 64.58 → **113.05 mm³** against the reference
+mean 106.22, total −2.1 → **−0.7 %**; bridge30 −2.1 → **−0.5 %**. `overhang_span` goes +3.3 → +6.8 %
+rather than staying put, because its z = 15.2 layer *is* an internal bridge in both references'
+G-code (271.5 and 268.1 mm³ there); the rest of that row is the doubled air bridge at z = 12.2 and is
+recorded, with the numbers, in B-7 §2. The rule and the per-tag table are in B-7 §2; the code is
+`MaskCache::sparse_below_bits` and `bead_height`.
 
 ## B-4 — the bridge tag landed one layer late and the thick bead followed the wrong class (both fixed 2026-12-08)
 

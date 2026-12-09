@@ -166,16 +166,17 @@ grep -q 'PRINT_START BED=60 EXTRUDER=215' "$tmp/cube.gcode"; or fail 'the start 
 grep -q 'SET_PRESSURE_ADVANCE ADVANCE=0.045' "$tmp/cube.gcode"; or fail 'pressure advance was not emitted'
 set cube_mm (grep -oE 'G-code: 100 layers, [0-9.]+' "$tmp/gcode.log" | string replace -r '.*, ' '')
 test -n "$cube_mm"; or fail 'no layer and filament summary was printed'
-# 1133.6, the total this profile produces on the polygon-offset wall model: the
+# 1154.4, the total this profile produces on the polygon-offset wall model: the
 # ladder, the gap pass and the bead's own corner accounting decide the deposit
 # after the first layer, so a wall rewrite moves this number. 1186.1 before it,
 # then 1144.8 — and 1138.6 once the kernel stopped returning micro-segments at a
 # corner (`MIN_SEGMENT_MM`), which is 0.5% less material and in the same direction
-# the material-accounting check moved. 1133.6 is `bridge_flow = 0.785`: the
-# references' own bridge lines deposit 0.1256 mm3 per millimetre of a nozzle-tall
-# bead, and this cube has bridge lines on every layer over its sparse interior.
-set drift (math "abs($cube_mm - 1133.6)")
-awk -v d="$drift" 'BEGIN { exit !(d < 2) }'; or fail "the filament total drifted $drift mm from 1133.6 mm"
+# the material-accounting check moved. 1133.6 was `bridge_flow = 0.785`; 1154.4 is
+# the nozzle-tall internal bridge: the cube's layer 95 rests on sparse fill, both
+# references print that layer squashed to a nozzle diameter, and 20.8 mm of
+# filament is what doubling that one bead layer adds (docs/BUGS.md, B-5/B-7).
+set drift (math "abs($cube_mm - 1154.4)")
+awk -v d="$drift" 'BEGIN { exit !(d < 2) }'; or fail "the filament total drifted $drift mm from 1154.4 mm"
 $bin fixtures/cube.stl --profile profiles/voron_klipper.cfg --layer-height 0.2 \
     --out-dir "$tmp/gcode2" --gcode "$tmp/cube2.gcode" >/dev/null
 or fail 'the second G-code run failed'
@@ -1966,11 +1967,12 @@ printf 'solid_infill_below_area = 300\n' >>"$tmp/island300.cfg"
 # The check below subtracts two totals and expects the island's gain to be the same alone and on a
 # plate. That only holds if the plastic the *other* body contributes is identical in both runs, and
 # with bridge_flow = 0.785 it is not: the cube has internal bridge lines on every layer over its
-# sparse interior, and their deposit now depends on where the threshold put solid infill. The
-# question here is solid infill, so the bridge flow is pinned and the confound removed (measured:
-# with 1.0 the two gains read 275.1 and 275.1, with 0.785 they read 282.8 and 288.5).
-printf 'bridge_flow = 1.0\n' >>"$tmp/island.cfg"
-printf 'bridge_flow = 1.0\n' >>"$tmp/island300.cfg"
+# sparse interior, and their deposit depends on where the threshold put solid infill. The question
+# here is solid infill, so the bridge bead is pinned at one layer height and the confound removed
+# (measured: with 1.0 the two gains read 275.1 and 275.1, with 0.785 they read 282.8 and 288.5;
+# thick_bridges = 0 keeps that true now the internal bridge is nozzle-tall by default).
+printf 'bridge_flow = 1.0\nthick_bridges = 0\n' >>"$tmp/island.cfg"
+printf 'bridge_flow = 1.0\nthick_bridges = 0\n' >>"$tmp/island300.cfg"
 set -l island_mm
 for case in cube0 cube300 bridge0 bridge300 plate0 plate300
     set -l profile "$tmp/island.cfg"

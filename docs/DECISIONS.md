@@ -1287,3 +1287,38 @@ the profile's own span thinning) rather than assumed. `a_wall_bead_loses_its_cor
 term and the flow) so that rectangle = plastic. It would be a number no other slicer writes, it
 changes when the scarf does, and the two things a reader wants from the comment — what the bead is,
 and where the bead is — would stop being the same line.
+
+## DECISION-30: an internal bridge is solid fill over sparse fill, and the layer below decides
+
+An internal bridge is the layer that rests on sparse infill, and both references print it one nozzle
+diameter tall: measured off their own G-code, 0.1284 mm³ (PrusaSlicer) and 0.1256 (OrcaSlicer) per
+millimetre of line against this engine's 0.0800 at one layer height. The class is therefore worth
+having, and the bead followed it once the tag was right.
+
+**The rule, in one sentence.** A bead is an internal bridge only where the layer below prints
+**sparse fill**; a layer printed solid — by the skin window, by the `vertical_shell` band, or because
+it is itself a span — supports the layer on top, and both references print that layer as plain solid.
+
+**Why not depth.** A span and a shell band have different depths, so depth was tried first and does
+not work: the cube's layer 95 and `overhang_span`'s slab bottom are both 10 mm deep and the references
+treat them oppositely (`docs/BUGS.md` B-7). Sampling what is under each tagged bead separates all
+five kinds of tagged layer in the panel — sparse under the cube's and bridge30's real bridges, a
+bridge under `overhang_span`'s slab bottom and bridge30's deck layers, the shell band under the
+torus's — where depth separates two of them and gets the other three wrong.
+
+**How it is implemented.** `MaskCache::sparse_below_bits` asks `solid_bits_for` on the layer below —
+the same mask the filler prints solid with, `vertical_shell` included — and adds that layer's own
+cells over air, because a span is nozzle-tall solid fill and a cantilever's underside is plain solid.
+`bead_height` thickens both bridge kinds; `bridge_flow` stays the measured 0.785.
+
+**Measured** (`scripts/oracle.py`, the twelve-model panel): cube −2.1 → −0.7 %, bridge30 −2.1 →
+−0.5 %, the Benchy −0.4 → +1.2 %, and the panel's systematic under-deposit is gone (median −1.4 →
++0.3 %, mean −1.5 → +0.6 %; 5 between / 7 below / 1 above becomes 8 / 2 / 2). The cube's short layer
+closes from 64.58 to 113.05 mm³ against a reference mean of 106.22. `overhang_span` goes +3.3 →
++6.8 %: 124.9 mm³ of the 162.4 it adds is its z = 15.2 layer, which both references do bridge and
+squash, and the rest is z = 12.2's internal bead plus the three former bridge layers printing at the
+solid spacing. The row's original over-deposit is the doubled air bridge at z = 12.2, a separate
+defect with its own numbers in B-7 §2.
+
+**Rejected**: the depth guard (above). **Not yet fixed**: the torus keeps one tag where the mask is
+0.666 mm deep against a 1.5-bead floor — the floor is a length and this band is just over it.

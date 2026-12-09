@@ -42,7 +42,7 @@ own history. "Green" means the check below runs and passes today.
 | 5 | 3MF/AMF import with plates and instances | Most downloaded models are 3MF | **green for 3MF.** ZIP, unit, components, per-item transforms and a project's own settings file. No AMF |
 | 6 | Multi-extruder and toolchanger | next-layer's stated differentiator | deliberately deferred |
 | 7 | Tiled distance field | A 200 mm plate at 0.05 mm is refused today (~450 MB) | not started |
-| 8 | Internal bridges (over infill, inside the part) | Real parts need them; OrcaSlicer's `internal_bridge_*` family assumes them | not started |
+| 8 | Internal bridges (over infill, inside the part) | Real parts need them; OrcaSlicer's `internal_bridge_*` family assumes them | **green 2026-12-09.** A solid layer over sparse fill is tagged `Internal bridge` only where the layer below prints sparse fill (a solid layer, a `vertical_shell` band and a span all support it), and it is printed one nozzle diameter tall like both references. The cube's one short layer closes: −2.1 → −0.7 %. `docs/BUGS.md` B-7 §2 has the per-tag measurement |
 | 9 | Differential slice against libslic3r on a fixed corpus | The swap's actual pass/fail | **effectively running at fixture level.** `scripts/oracle.py` compares against PrusaSlicer, which is libslic3r's own consumer, on six fixtures. It is not a gated corpus and it is not driven through libslic3r's API |
 
 Items 10 and 11 are not gates but the app's own UI depends on them, so they are
@@ -212,11 +212,17 @@ coverage numbers as the dense field on a small model.
 
 ### 8. Internal bridges
 
-**Today.** Every detected span is external: the air mask is `own - below`, so
-cells over sparse infill are never bridge cells.
+**Today.** Two classes and two masks. A span over air is `Bridge`; a solid
+layer over sparse fill is `Internal bridge`, and only where the layer below actually
+prints sparse fill — a layer printed solid by the skin window, by the `vertical_shell`
+band or by being a span supports what is on top. Both are printed one nozzle diameter
+tall; a layer-height internal bead was the defect (`docs/BUGS.md` B-5, B-7 §2).
 
 **Check.** A fixture with an internal void whose ceiling sits over sparse infill
-produces bridge beads there, and no sparse line crosses air.
+produces bridge beads there, and no sparse line crosses air. Measured today:
+`scripts/oracle.py fixtures/cube.stl fixtures/bridge30.stl fixtures/torus.stl` — the
+cube's z = 19.20 layer reads 113.05 mm³ against the reference mean's 106.22, and the
+torus tags one layer where the references tag none.
 
 ### 9. Differential slice
 

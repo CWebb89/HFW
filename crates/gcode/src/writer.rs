@@ -2051,13 +2051,15 @@ fn bridge_height(cfg: &PrinterConfig, layer_height: f64) -> f64 {
 
 /// The height one bridge bead is printed at.
 ///
-/// Only an *external* bridge - one that spans air - gets the nozzle-tall bead. An internal bridge
-/// rests on sparse fill: the plastic below it is support, so the extra material lands on support that
-/// is already there and shows up as over-extrusion, not as a stronger span. Measured with both kinds
-/// thickened: the torus went +7.7 % and the overhang coupon +8.2 % against the reference mean, while
-/// the shape that actually spans, bridge30, closed from -5.3 % to +0.1 % (docs/BUGS.md, B-4).
+/// Both kinds are nozzle-tall, because both references squash an internal bridge exactly as they
+/// squash a span: measured off their own G-code, 0.1284 and 0.1256 mm3 per millimetre of an internal
+/// bridge line against a layer-height bead's 0.0800 (docs/BUGS.md, B-5). This was external-only for
+/// one day because the tag was wrong: it also fired on solid fill resting on a solid layer - the
+/// torus's shell band, the slab bottom above a bridge, the pillar tops - where squashing is real
+/// over-extrusion (+7.7 % torus, +8.2 % coupon). Once the classifier asks the layer below what it
+/// actually printed, the tag lands where the references put it and the bead may follow.
 fn bead_height(feature: Feature, cfg: &PrinterConfig, layer_height: f64) -> f64 {
-    if feature == Feature::Bridge {
+    if feature.is_bridge() {
         bridge_height(cfg, layer_height)
     } else {
         layer_height
@@ -2382,6 +2384,7 @@ struct Writer<'a> {
     e_abs: f64,
     retracted: bool,
     last_width: f64,
+    last_height: f64,
     last_f: f64,
     last_feature: Option<Feature>,
     previous_feature: Option<Feature>,
@@ -3225,6 +3228,15 @@ impl Writer<'_> {
                 self.comment(&note);
                 self.last_width = width;
             }
+            // A bridge bead is one nozzle diameter tall while the layer is one layer height, and
+            // the layer header's `;HEIGHT:` states the layer. Both references put `;HEIGHT:0.4` on
+            // the bridge lines themselves, so a reader that multiplies the two comments gets the
+            // deposited bead rather than twice or half of it (DECISION-29).
+            if (height - self.last_height).abs() >= 1e-3 {
+                let note = format!(";HEIGHT:{height:.3}");
+                self.comment(&note);
+                self.last_height = height;
+            }
             let feed = speed * 60.0;
             let f_part = if (feed - self.last_f).abs() > 0.5 {
                 format!(" F{feed:.0}")
@@ -3457,6 +3469,7 @@ pub fn generate_with_extras(
         e_abs: 0.0,
         retracted: true,
         last_width: -1.0,
+        last_height: f64::NAN,
         last_f: -1.0,
         last_feature: None,
         previous_feature: None,
@@ -3679,6 +3692,7 @@ pub fn generate_with_extras(
                 ";LAYER_CHANGE\n;Z:{:.3}\n;HEIGHT:{:.3}\n;RAFT:{}",
                 z, cfg.first_layer_height, i
             );
+            w.last_height = cfg.first_layer_height;
             w.z_move(z);
             w.z = z;
             w.no_hop = true;
@@ -3904,6 +3918,7 @@ pub fn generate_with_extras(
             ";LAYER_CHANGE\n;Z:{:.3}\n;HEIGHT:{:.3}\n;LAYER:{}",
             z, height, printed
         );
+        w.last_height = height;
         if layer.first && !first_layer && cfg.print_sequence == PrintSequence::ByObject {
             let text = cfg.between_objects_gcode.trim();
             if !text.is_empty() {

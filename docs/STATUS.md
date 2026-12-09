@@ -3,10 +3,13 @@
 Written to be read in two minutes, by someone who does not work on this code.
 Every number here is measured, and the command that measures it is named.
 
-Updated 2026-12-09 (sixteenth pass: the bridge class was split into a span and a bridge over
-sparse fill, a gap strand can no longer ask for a bead wider than `w_max`, and three class
-questions were answered by measurement - two are design differences and one was refuted by the
-reference's own G-code). The fifteenth pass: the arranger turns a part diagonally, a vendor's
+Updated 2026-12-09 (seventeenth pass: what separates a span from solid fill over sparse is
+the layer below the tag, and with that witness an internal bridge is printed one nozzle diameter
+tall - the cube goes -2.1 to -0.7 %, bridge30 to -0.5 %, and the panel's systematic under-deposit
+is gone, median +0.3 % and mean +0.6 %). The sixteenth pass: the bridge class was split into a span
+and a bridge over sparse fill, a gap strand can no longer ask for a bead wider than `w_max`, and
+three class questions were answered by measurement - two are design differences and one was refuted
+by the reference's own G-code. The fifteenth pass: the arranger turns a part diagonally, a vendor's
 placeholders and functions are decided rather than printed, and hollowing is not an FFF
 feature of the reference - it lives in the SLA half of libslic3r. The previous pass, 2026-12-06 (fourteenth pass: the application it feeds is now
 `~/dev/NextLayer-rust`, not the frozen Qt one; the wall generator is the bead generator and
@@ -44,30 +47,44 @@ deciding whether to swap.
 
 ## The parity panel, re-measured 2026-12-09
 
-Three programs slice the same fourteen rows; the number is the volume of plastic, and the reference
-mean is PrusaSlicer's and OrcaSlicer's average. **5 rows sit inside the interval the two references
-bound, 7 are below both, 1 is above both; the median gap is −1.4 % and the mean −1.5 %** — the
-systematic under-deposit the panel has shown all along, now smaller than it was.
+Three programs slice the same twelve models; the number is the volume of plastic, and the reference
+mean is PrusaSlicer's and OrcaSlicer's average. **8 rows sit inside the interval the two references
+bound, 2 are below both, 2 are above both; the median gap is +0.3 % and the mean +0.6 %** — the
+systematic under-deposit the panel has shown all along is gone, and what is left is spread rather
+than bias. The two rows below both are `taper_wall` (−4.4 %, the thin class) and the cube (−0.7 %);
+the two above both are `overhang` (+2.4 %) and `overhang_span` (+6.8 %, and what is left of that
+row is measured in `docs/BUGS.md` B-5: it is a doubled bridge over air, not the internal one).
 
     cd ~/dev/HFW && python3 scripts/oracle.py fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl \
         fixtures/cone.stl fixtures/bridge30.stl fixtures/overhang.stl fixtures/overhang_span.stl \
         fixtures/overhang_tall.stl fixtures/stress_gear.stl fixtures/taper_wall.stl \
         fixtures/thin_wall.stl ~/downloads/3DBenchy.stl --markdown
 
-What moved this pass: the bridge tag now lands on the layer that spans (bridge30 −5.3 → −2.1 %), a
-bridge over air and a bridge on sparse fill are different kinds so only the first is squashed
-(torus +1.2 → −0.2 %), the bridge bead is the measured 0.785 flow, and a gap strand can no longer ask
-for a bead wider than `w_max` (it was emitting 1.15 mm beads from a 0.4 mm nozzle).
+What moved this pass: an internal bridge is tagged only where the layer below prints sparse fill,
+and it is printed one nozzle diameter tall as both references print it (cube −2.1 → −0.7 %,
+bridge30 −2.1 → −0.5 %, torus −0.2 → +1.6 %; `docs/BUGS.md` B-7 §2). The previous pass: the bridge
+tag landed on the layer that spans (bridge30 −5.3 → −2.1 %), a bridge over air and a bridge on sparse
+fill became different kinds (only the first was squashed then), the bridge bead became the measured
+0.785 flow, and a gap strand can no longer ask for a bead wider than `w_max` (it was emitting 1.15 mm
+beads from a 0.4 mm nozzle).
 
-## The two questions that block the next step, in the order that matters
+## One question blocks the next step; the other was answered by measurement
 
-**1. What separates a span from solid fill over sparse?** Both references squash a bridge over sparse
-fill to a nozzle-diameter bead (measured off their G-code: 0.1284 and 0.1256 mm³/mm against this
-engine's 0.0800), and that bead is worth **cube −2.1 → −0.7 %** and **bridge30 −2.1 → −0.6 %**. It also
-takes `overhang_span` to **+8.6 %**, because this engine tags its whole 800 mm² underside as a span and
-both references tag none of it. **Depth does not separate them** — the cube's layer 95 and that
-underside are both 10 mm deep (the depth table is in `docs/BUGS.md` B-7). The witnesses are already
-picked; the witness still to be tried is the *layer below the tag* rather than the tag's own depth.
+**1. What separates a span from solid fill over sparse? — answered 2026-12-09.** The layer below the
+tag. A bead is an internal bridge only where what is under it is **sparse fill**; a layer printed
+solid — by the skin window, by the `vertical_shell` band, or because it is itself a bridge — supports
+what sits on top, and both references print that layer as plain solid. Sampling every tagged bead
+against the layer below separates all five kinds of tagged layer at once, and depth does not: the
+cube's layer 95 (sparse under it) and `overhang_span`'s slab bottom (a bridge under it) are both
+10 mm deep (`docs/BUGS.md` B-7 §2 has the per-tag table). With that witness and the measured
+nozzle-diameter internal bead, the panel reads **cube −2.1 → −0.7 %** and **bridge30 −2.1 → −0.5 %**.
+`overhang_span` does **not** stay at +3.3 % — it goes to **+6.8 %**. The change adds 162.4 mm³ to that
+row, 124.9 of it at layer z = 15.2, which both references *do* bridge and squash (271.5 and 268.1 mm³
+there against this engine's 124.9 at one layer height); that layer is the cube's case exactly, so a
+witness that keeps the cube keeps it. The row's original over-deposit is the separate defect
+underneath: this engine bridges the slab's underside twice, once from the air mask and once from the
+classifier (431.9 mm³ on z = 12.2 against PrusaSlicer's 218.6), which is worth about +3.3 % and is not
+this question's answer.
 
 **2. Should a gap strand lap onto the walls?** The references do (their beads measure 1.22× and 1.42×
 the nominal width, which is what welds a strand to the wall); this engine meets them exactly, and its

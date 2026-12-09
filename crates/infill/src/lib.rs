@@ -731,12 +731,15 @@ impl<'a> MaskCache<'a> {
 
     /// Bits of layer `k-1` that will actually be printed as **sparse fill**.
     ///
-    /// This is the internal-bridge condition and it is not the same question as
-    /// "not solid": a layer can be solid for its own reasons — every
-    /// `solid_every`th one, or an island under the area threshold — and a solid
-    /// layer resting on *those* is not a bridge. Asking [`Self::solid_bits`] alone
-    /// got that wrong and turned the layer above a forced-solid one into bridging
-    /// clean across it, which six of this crate's tests caught within a minute.
+    /// This is the internal-bridge condition and it is the layer below's own
+    /// classification, not a question about this layer. A layer can be printed solid
+    /// for its own reasons — every `solid_every`th one, an island under the area
+    /// threshold, a `vertical_shell` band, or a span over air — and a layer resting on
+    /// *any* of those is not bridging over sparse fill. Measuring the layer below in the
+    /// G-code is what separates the cube's layer 95 (sparse under it, bridged by both
+    /// references) from `overhang_span`'s underside and the torus's shell band (solid
+    /// under it, printed as plain solid by both), which depth alone does not
+    /// (`docs/BUGS.md` B-5 and B-7).
     pub fn sparse_below_bits(&self, k: usize, ip: &InfillParams, p: &WallParams) -> Vec<u64> {
         if k == 0 {
             return vec![0u64; self.grid.words];
@@ -746,8 +749,11 @@ impl<'a> MaskCache<'a> {
         if ip.solid_every > 0 && below % ip.solid_every == 0 {
             return vec![0u64; self.grid.words];
         }
-        let (top, bottom) = ip.window();
-        let solid = self.solid_bits(below, top, bottom);
+        // The same mask the fill itself uses, `vertical_shell` included: the shell
+        // band is printed solid, so the layer above it is not bridging over sparse
+        // fill. Asking `solid_bits` alone missed it and left the torus's four bands
+        // tagged (docs/BUGS.md, B-7).
+        let solid = self.solid_bits_for(below, ip, ip.skin_offset(p));
         // **This layer's** cells that the layer below does not print solid under. Masking with
         // layer k-1 instead - which is what this did until 2026-12-08 - drops every cell that has
         // *nothing* below it, because a cell with nothing there is absent from `bits(k-1)` rather
@@ -755,11 +761,18 @@ impl<'a> MaskCache<'a> {
         // 4 598 unsupported cells where the gap is 30 000, and the layer *above* the gap reported
         // 8 000. The classifier then bridged the three layers resting on the plate and refused the
         // one over the air (docs/BUGS.md, B-4).
+        // A cell on the layer below with nothing underneath it was printed solid too: a
+        // span over air is a bridge (nozzle-tall) and a cantilever's underside is plain
+        // solid fill, and neither is sparse support. Without this the layer *above* a
+        // bridge re-tags as an internal bridge - bridge30's 16.4-16.8 and
+        // overhang_span's slab bottom - where both references print solid infill
+        // (same measurement, same section).
+        let over_air_below = self.air_below_bits(below);
         let mut out: Vec<u64> = self
             .bits(k)
             .iter()
-            .zip(&solid)
-            .map(|(own, s)| own & !s)
+            .zip(solid.iter().zip(&over_air_below))
+            .map(|(own, (s, a))| own & !(s | a))
             .collect();
         // Islands under the area threshold are solid too, and they are solid on
         // every layer they appear on.
@@ -3791,6 +3804,70 @@ mod tests {
             "the layer under a top skin rests on sparse fill"
         );
         assert!(plain > 0, "the layer above that one rests on solid skin");
+    }
+
+    #[test]
+    fn the_layer_above_a_bridge_is_not_a_bridge_again() {
+        // A bridge prints solid and nozzle-tall, so the layer on top of it rests on
+        // something, not on sparse fill. Measured on bridge30 and overhang_span: our engine
+        // re-tagged the layers above a span and squashing them made the plate 2% heavier than
+        // both references, which print solid infill there (docs/BUGS.md, B-5).
+        let regions = spanned_plate(5, 6);
+        let cache = MaskCache::new(&regions, 0.1, 12);
+        let p = WallParams::new(0.4, 2);
+        let mut ip = InfillParams::new(0.4);
+        ip.density = 0.5;
+        ip.top_layers = 2;
+        ip.bottom_layers = 2;
+        let deck = infill_layer(&regions[5], &cache, 5, 0.0, &p, &ip, None);
+        assert!(
+            deck.iter().any(|l| l.kind == Kind::Bridge),
+            "the plate's first layer spans the gap, so the test has a bridge to sit on"
+        );
+        let above = infill_layer(&regions[6], &cache, 6, 0.0, &p, &ip, None);
+        assert!(
+            !above.iter().any(|l| l.kind == Kind::InternalBridge),
+            "the layer above a bridge was tagged an internal bridge over sparse fill"
+        );
+    }
+
+    #[test]
+    fn the_sparse_support_question_uses_the_shell_mask() {
+        // `solid_bits_for` is what the filler prints solid, `vertical_shell` band included.
+        // Asking the plain `solid_bits` left the torus's four shell bands tagged as internal
+        // bridges (docs/BUGS.md, B-7): the band is solid on the layer below, so nothing on
+        // top of it is bridging over sparse fill.
+        let regions = cone(40);
+        let cache = MaskCache::new(&regions, 0.1, 12);
+        let p = WallParams::new(0.4, 2);
+        let mut ip = InfillParams::new(0.4);
+        ip.density = 0.15;
+        ip.top_layers = 2;
+        ip.bottom_layers = 2;
+        let thr = ip.skin_offset(&p);
+        let (top, bottom) = ip.window();
+        let mut checked = 0;
+        for k in 1..regions.len() {
+            let plain = cache.solid_bits(k - 1, top, bottom);
+            let shell = cache.solid_bits_for(k - 1, &ip, thr);
+            let band: Vec<u64> = shell.iter().zip(&plain).map(|(s, q)| s & !q).collect();
+            if !band.iter().any(|w| *w != 0) {
+                continue;
+            }
+            for (tag, band) in cache.sparse_below_bits(k, &ip, &p).iter().zip(&band) {
+                assert_eq!(
+                    tag & band,
+                    0,
+                    "layer {k} can tag a cell that layer {} prints solid as its shell band",
+                    k - 1
+                );
+            }
+            checked += 1;
+        }
+        assert!(
+            checked > 0,
+            "the cone never earned a shell band wider than the plain skin mask"
+        );
     }
 
     #[test]
