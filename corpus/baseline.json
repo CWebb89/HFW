@@ -54,7 +54,7 @@
   },
   {
    "band": 0.1,
-   "gap_percent": -2.114,
+   "gap_percent": -0.75,
    "job": "sphere-0.2",
    "models": [
     "fixtures/sphere.stl"
@@ -71,13 +71,13 @@
     "hfw": {
      "layers": 150,
      "mm3": {
-      "skin": 716.135,
-      "sparse": 1864.18,
+      "skin": 787.043,
+      "sparse": 1860.584,
       "thin": 0.0,
       "wall": 2249.815
      },
-     "seconds": 1330.0,
-     "total": 4830.129
+     "seconds": 1333.0,
+     "total": 4897.443
     },
     "orca": {
      "layers": 150,

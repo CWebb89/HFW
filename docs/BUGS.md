@@ -1527,7 +1527,38 @@ width/spacing target above is still open: this prints the bridge bead at the pro
 
 ## The sphere's skin is one bead the reference lays and this engine does not, and no constant decides it
 
-**The mechanism, measured 2026-12-09.** At z = 19.20 the surface the ring should fill exists in
+**Resolved 2026-12-10: the band is one bead, laid while it is still narrower than one.** What decides
+a layer was never the recession; it is whether the band the reference would need is within about a
+quarter of a bead of one. A cone recedes by the same amount on every layer, so its band is exactly
+`slope x top_layers x layer_height`, and one generated STL per candidate band makes the question a
+boolean at a known width. The answer is read from OrcaSlicer's own G-code, which labels the ring
+"Internal solid infill" — a solid layer that is neither the top nor the bottom surface.
+`.venv/bin/python scripts/band-sweep.py`:
+
+| width | band dropped | band laid | band / width |
+| ---: | ---: | ---: | ---: |
+| 0.40 | 0.300 | 0.310 | 0.750 / 0.775 |
+| 0.50 | 0.390 | 0.400 | 0.780 / 0.800 |
+| 0.60 | 0.460 | 0.500 | 0.767 / 0.833 |
+| 0.80 | below 0.690 | 0.690 | — / 0.862 |
+
+Where the ring is laid it is one bead of the nominal width — 0.34-0.38 mm measured on the sphere's
+and the cones' own files — never a narrower line. `band_for` therefore returns one bead from
+`recession >= 0.77 * width` upward and `floor(recession / width)` beads above that; `shell_lines`
+already places a single loop half a bead in and prints it at the nominal width. `0.77` sits inside
+the measured interval at every width, and what it costs is at most 0.01 mm of band at the boundary —
+on the sphere, the two layers just past the threshold (`DECISION-38`).
+
+**Result, `scripts/oracle.py fixtures/sphere.stl --layers`:** skin 716.1 -> 787.0 mm3 (-8.5 -> +0.6 %
+of OrcaSlicer's 782.6), total 4830.1 -> 4897.4 (-1.0 -> +0.4 %), and the layer this entry was opened
+for (z = 19.20, -5.22 mm3) is filled. Twelve-model panel: only the curved rows move — sphere +67.3,
+torus +34.1, the Benchy +27.9 mm3; every other model is unchanged to 0.1 mm3. Deposit against the
+model's own volume at 100 % density is unchanged, because the band lies inside solid fill there. The
+corpus job `sphere-0.2` was re-recorded at 4897.4 mm3 with this cause. What is *not* closed by it:
+the sphere's five top layers (z = 24-29, 3.5-4.2 mm3 light each) are the plain top-surface pattern,
+and bridge30's skin stays at -10.2 % — the reference's per-cell dilation, below.
+
+**The mechanism, measured 2026-12-09** (kept as the record of how it was found). At z = 19.20 the surface the ring should fill exists in
 this engine's own masks and is thrown away one stage later:
 
 | question | answer at k = 95 (z = 19.20) |

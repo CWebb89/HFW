@@ -859,6 +859,11 @@ denser per millimetre; instructions per millimetre of filament move 5.74 M → 6
 19.2–20.0), where the floor gives 0 beads and the reference lays 1. Lowering the threshold to catch
 them also fills the equator (z = 10.0–10.6), which the reference leaves empty; no constant was
 fitted to one sphere to move three layers. `docs/BUGS.md` records the per-layer table.
+**Superseded in part, 2026-12-10**: the floor is not what decides a layer. The reference lays one
+nominal bead as soon as the band is within about a quarter of a bead of one, measured on cones
+(`DECISION-38`, `scripts/band-sweep.py`), and that fills the ten layers named above without filling
+the equator. The rest of this decision stands: whole beads above that threshold, laid inward from
+the inner wall edge.
 **Trap found on the way**: a band measured from the part boundary is invisible — it lies entirely
 
 [Showing lines 1-862 of 868 (50.0KB limit). Use offset=863 to continue.]
@@ -1544,3 +1549,45 @@ pin that number.
 **Reverses** by deleting the two `connect_open_fills` calls in `crates/engine/src/lib.rs`;
 `two_fill_rows_that_meet_become_one_stroke` fails, and so do the five pinned ratios in
 `scripts/test-hfw.fish`.
+
+
+## DECISION-38 — the vertical-shell band is laid while it is narrower than a bead
+
+**The question.** A curved part's boundary recedes a little on every layer, so the solid ring the
+reference requires for vertical shell thickness is narrower than one bead on every layer of a sphere.
+`band_for` floored the band to whole beads, which made that ring zero: nine layers of the sphere got
+no skin at all where both references lay one (`docs/BUGS.md`, the skin entry).
+
+**How the rule was measured, not guessed.** A cone's boundary recedes the same amount on every layer,
+so its band is exactly `slope x top_layers x layer_height` and one generated STL per candidate band
+turns "does the reference lay the band?" into a boolean at a known band width. The answer is read
+from OrcaSlicer's own G-code, which labels the ring "Internal solid infill" — a solid layer that is
+neither the top nor the bottom surface. `.venv/bin/python scripts/band-sweep.py`:
+
+| width | band dropped | band laid | band / width |
+| ---: | ---: | ---: | ---: |
+| 0.40 | 0.300 | 0.310 | 0.750 / 0.775 |
+| 0.50 | 0.390 | 0.400 | 0.780 / 0.800 |
+| 0.60 | 0.460 | 0.500 | 0.767 / 0.833 |
+| 0.80 | below 0.690 | 0.690 | — / 0.862 |
+
+so the ring starts at about three quarters of a bead and it is one bead wide when it starts, never a
+narrower line: measured on the sphere and the cones, the ring prints 0.34-0.38 mm wide whichever
+band it stands for. `band_for` therefore returns one bead from `recession >= 0.77 * width` upward and
+keeps `floor(recession / width)` above that; `shell_lines` already places a single loop at half a
+bead and prints it at the nominal width.
+
+**Why 0.77 and not a rounder number.** The boundary is not exactly proportional to the width: the
+measurements bracket 0.75-0.78 on the dropping side and 0.775-0.83 on the laying side, and the
+two overlap only in the last few thousandths of a millimetre. 0.77 is inside the measured interval
+at every width, and what it costs is at most 0.01 mm of band at the boundary — on the sphere, two
+layers of a hundred and fifty.
+
+**Measured.** `scripts/oracle.py fixtures/sphere.stl --layers`: skin 716.1 -> 787.0 mm3
+(-8.5 -> +0.6 % of OrcaSlicer's 782.6), total 4830.1 -> 4897.4 (-1.0 -> +0.4 %), and z = 19.20, the
+layer this was opened for, is filled. Twelve-model panel: sphere +67.3, torus +34.1, the Benchy
++27.9 mm3; every other row unchanged to 0.1 mm3. Deposit against the model's own volume at 100 %
+density is unchanged, because the band lies inside solid fill there.
+
+**Reverses** by returning `floor(recession / width) * width` again;
+`a_band_under_one_bead_wide_is_still_laid` fails, and so does the corpus job `sphere-0.2`.

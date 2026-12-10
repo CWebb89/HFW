@@ -1,6 +1,6 @@
 # Roadmap
 
-The order of work, so the next action is never a question. State as of **2026-12-09**; numbers are
+The order of work, so the next action is never a question. State as of **2026-12-10**; numbers are
 regenerated, never typed where a script can produce them.
 
 Related: `STATUS.md` for the numbers, `EXPLAINED.md` for the same thing in plain words,
@@ -28,8 +28,8 @@ slices through `hfw-cli`; it is where screen comparison happens, not where work 
 Outside the multi-material bucket: 312 of 318 (98 %).** Panel against **OrcaSlicer** (the judge is
 named and version-pinned; PrusaSlicer is context): median 0.8 %, no row above both references, and on
 the two models where the references agree within 2 % the engine is within 1 %. Against the model's
-own volume at 100 % density it is −0.45 % to +0.28 % (the + is the fill-row join, `DECISION-37`).
-Gate: 88 sections, 753 tests, green.
+own volume at 100 % density it is −0.48 % to +0.31 % on five fixtures (bridge30 reads +2.48 %: its
+fill rows are joined, `DECISION-37`). Gate: 88 sections, 753 tests, green.
 
 **Finish line:** every row is *applied*, *n/a*, or *blocked on hardware* with the reason beside it.
 The old wording ("100 % applied") was unreachable while 56 rows wait for a toolchanger.
@@ -46,22 +46,24 @@ that was not aligned, and 7 022 unretracted hops. Two of those are fixed (`DECIS
 next action is to print the re-sliced Benchy (`~/print-test/benchy-hfw.gcode`, 46.8 min) and judge
 the seam, the hairs and the hull line against what the file now says.
 
-### 2. The vertical-shell band
+### 2. The vertical-shell band — done 2026-12-10
 
-The one measured defect left with a mechanism behind it. The sphere gets no ring on nine layers where
-both references lay one, and bridge30's low-density skin is the same shape of gap: `band_for` drops
-the band whenever the recession over the window is under one bead, where the reference dilates the
-top surface per cell by `n · layer_height · slope`. The masks are already right — the ring exists in
-`top_skin_bits` and is thrown away because it lies under the perimeter shell — so the missing piece
-is a distance transform, not a rule to guess (`BUGS.md`, 2026-12-09). It closes both rows if it works.
+The rule was measured, not guessed: the reference lays one nominal bead as soon as the band it would
+need is within about a quarter of a bead of one, and nothing below that. `scripts/band-sweep.py`
+generates cones whose slope makes the band exact and reads OrcaSlicer's own G-code, which is why the
+threshold is a table and not an opinion (`DECISION-38`, `BUGS.md` the skin entry). The sphere's nine
+missing layers are filled; skin −8.5 → +0.6 % of OrcaSlicer.
 
-What is **not** being done again: thresholding the area recession. The numbers that rule out every
-constant are in `BUGS.md` (0.370 mm on a layer both references fill, 0.345 mm on one neither fills).
+What is **not** being done again, and why: thresholding the *area* recession with a constant. The
+numbers that rule it out are in `BUGS.md` (0.370 mm on a layer both references fill, 0.345 mm on one
+neither fills) — the area is an average over the ring and the reference decides per cell. The
+per-cell distance transform would settle the two layers at the threshold on a 150-layer sphere; it
+is not worth a second construction until a print says the band is in the wrong place.
 
 ### 3. The refs-disagreement rows
 
-`cone` +5.1 %, `bridge30` −5.7 %, the Benchy +3.3 % against OrcaSlicer — all on models where the two
-references differ by 5-7 % in total and up to 20 % by class. Closing them means adopting one
+`cone` +5.2 %, `bridge30` −4.1 %, the Benchy +3.3 %, the torus +3.0 % against OrcaSlicer — all on
+models where the two references differ by 3-7 % in total and up to 20 % by class. Closing them means adopting one
 reference's policy where the two contradict each other. That is a decision about which slicer this
 engine wants to be, not a defect, and it is worth nothing until a print says so.
 
@@ -72,7 +74,7 @@ engine meets them exactly, and the exact width *wins* the one row where the stri
 (a 1.06 mm bar: −8.9 % thin, −2.4 % total, below both). Lapping takes that bar to +13 % over both.
 Recorded in `BUGS.md`; no work is planned.
 
-### 3b. What the Benchy print found and the engine still owes
+### 4b. What the Benchy print found and the engine still owes
 
 - **Internal bridges lift 687 times.** A bridge bead is anchored at both ends, so the fill-row join
   excludes it; joining two of them would print across the span. That needs its own rule.
@@ -82,7 +84,7 @@ Recorded in `BUGS.md`; no work is planned.
   on, and dry the filament. That is a profile question, not an engine one, and it is the cheapest
   test of the damp-filament theory.
 
-### 4. The five ledger rows that are real work
+### 5. The five ledger rows that are real work
 
 Cheapest first. Each changes a one-extruder print, and each has a measurement in
 `SETTINGS-GAPS.md`:
@@ -96,7 +98,7 @@ Cheapest first. Each changes a one-extruder print, and each has a measurement in
 
 The 56 multi-material rows are **not** in this list. They become work when a toolchanger exists.
 
-### 5. Breadth, not mechanism
+### 6. Breadth, not mechanism
 
 Three things that do not change a single-extruder print but make the engine easier to stand behind:
 
@@ -108,7 +110,7 @@ Three things that do not change a single-extruder print but make the engine easi
 - **A gated differential corpus through libslic3r's own API.** The oracle runs at fixture level
   today. This is the swap's actual pass/fail and the last item of `ENGINE-PARITY.md`.
 
-### 6. Swap behind a flag, in the application, not here
+### 7. Swap behind a flag, in the application, not here
 
 Boundary first in the application: a project in, G-code and a report out. Then both engines linked,
 HFW behind a flag, every gate measured on real projects. Then the default flips. Deleting libslic3r
@@ -124,6 +126,8 @@ order; this repository does not schedule it.
   can fill fails the verifier with the token and line named.
 - **Walls as beads** divided from each layer's measured section, with a gap pass for what the beads
   leave; the offset ladder is kept as `--mode classic` for comparison.
+- **The vertical-shell band**, laid as one nominal bead while the band it stands for is within a
+  quarter of a bead of one, and filled along the ring (`DECISION-35`, `DECISION-38`).
 - **Bridges**, both over air and over sparse fill, with one mask owner each and the measured
   nozzle-diameter height.
 - **Support and seam painting**, per-object layer heights, modifier volumes, plates within a

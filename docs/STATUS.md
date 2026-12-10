@@ -1,7 +1,7 @@
 # Where HFW stands
 
 Written to be read in two minutes by someone who does not work on this code. Every number here is
-measured and the command that measures it is named. Updated **2026-12-09**.
+measured and the command that measures it is named. Updated **2026-12-10**.
 
 HFW takes a 3D model and a printer profile and writes printable G-code, then re-reads that file and
 checks it. It is the engine the Rust application (`~/dev/NextLayer-rust`) links directly. It handles
@@ -14,14 +14,14 @@ checks it. It is the engine the Rust application (`~/dev/NextLayer-rust`) links 
 | Settings coverage | **312 of 374** (83 %) | of every setting the reference dialect defines and a one-extruder machine can use, 312 change the output | `python3 tools/gen-settings-ledger.py --check` |
 | Single-extruder coverage | **312 of 318** (98 %) | the same, ignoring the 56 rows that need a second extruder | same |
 | Automated gate | **88 sections, 753 tests (13 skipped), all passing** | every feature is exercised by running the real program and reading the real file | `fish scripts/test-hfw.fish` |
-| Deposit vs the model | **−0.15 % to −0.71 %** on six fixtures | the plastic in the file against the volume the mesh encloses — the only standard no slicer can move | `scripts/oracle.py <model> --density 1.0 --truth` |
+| Deposit vs the model | **−0.48 % to +0.31 %** on five fixtures | the plastic in the file against the volume the mesh encloses — the only standard no slicer can move | `scripts/oracle.py cube.stl sphere.stl torus.stl cone.stl stress_gear.stl --density 1.0 --truth` |
 
 The 62 unapplied settings are bucketed by cost in `SETTINGS-GAPS.md`: 56 need a toolchanger, 1 is
 the wipe tower's acceleration (also toolchange), and **5 are real work** — lightning infill, snug
 support, travel routing outside the part, and the two volumetric-rate slopes. The 11 rows the ledger
 does not score are colour mixing, purge and wipe volumes, which mean nothing to one extruder.
 
-## The parity panel, re-measured 2026-12-09
+## The parity panel, re-measured 2026-12-10
 
 Three programs slice the same twelve models; the number is the volume of plastic deposited, and the
 gap is against **OrcaSlicer**, named and version-pinned in the output (`--reference prusa` judges the
@@ -29,15 +29,17 @@ other way). PrusaSlicer is printed as context. The yardstick used to be the mean
 made the target a number neither slicer produces: they differ by 1-8 % in total and up to 20 % by
 class on these models.
 
-**Median 0.8 % from OrcaSlicer, no model above both references, and 5 rows sit inside the interval
+**Median 0.8 % from OrcaSlicer, no model above both references, and 6 rows sit inside the interval
 the two references bound.** On the two models whose references agree within 2 %, the engine is
-within 1 % (cube −0.2 %, stress_gear +0.8 %).
+within 1 % (cube −0.2 %, stress_gear +0.8 %). The vertical shell band closed the sphere's skin gap
+in this run (`BUGS.md`, the skin entry): the sphere, the torus and the Benchy are the only rows it
+moved, by +67.3, +34.1 and +27.9 mm³.
 
 | model | HFW mm³ | Orca mm³ | Prusa mm³ | gap vs mean |
 |---|---:|---:|---:|---:|
 | cube | 3269.7 | 3274.7 | 3307.6 | −0.7 % |
-| sphere | 4830.1 | 4878.0 | 4990.9 | −2.1 % |
-| torus | 2278.3 | 2244.1 | 2328.3 | −0.3 % (between) |
+| sphere | 4897.4 | 4878.0 | 4990.9 | −0.8 % (between) |
+| torus | 2312.4 | 2244.1 | 2328.3 | +1.1 % (between) |
 | cone | 3316.0 | 3152.1 | 3355.9 | +1.9 % (between) |
 | bridge30 | 2164.0 | 2257.1 | 2391.3 | −6.9 % |
 | overhang | 2440.6 | 2451.7 | 2527.2 | −2.0 % |
@@ -46,7 +48,7 @@ within 1 % (cube −0.2 %, stress_gear +0.8 %).
 | stress_gear | 4572.3 | 4537.3 | 4603.1 | ±0.0 % (between) |
 | taper_wall | 540.2 | 543.1 | 585.8 | −4.3 % |
 | thin_wall | 89.0 | 0.0 | 90.0 | −1.1 % (one reference) |
-| 3DBenchy | 10213.8 | 9913.7 | 10547.2 | −0.2 % (between) |
+| 3DBenchy | 10241.7 | 9913.7 | 10547.2 | +0.1 % (between) |
 
     cd ~/dev/HFW && python3 scripts/oracle.py fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl \
         fixtures/cone.stl fixtures/bridge30.stl fixtures/overhang.stl fixtures/overhang_span.stl \
@@ -56,15 +58,15 @@ within 1 % (cube −0.2 %, stress_gear +0.8 %).
 **What the panel says, in one line each.** Walls are right on nine of twelve models (−0.4 to +0.7 %);
 the exceptions are `taper_wall` (+7.2 %, whose profile asks for a width below one bead, so it is
 printed at its measured width), `stress_gear` (−2.8 %, its wall paths) and `thin_wall`, which has no
-wall class at all. Sparse fill is within 3.5 % everywhere except the Benchy (−10.1 %). Solid skin is
-the one class that swings both ways — the sphere −8.5 %, bridge30 −10.2 %, the cone +15.9 %, the
-Benchy +21.1 % — and it is the class where the two references differ from each other by 14-20 % on
+wall class at all. Sparse fill is within 3.5 % everywhere except the Benchy (−10.3 %). Solid skin is
+the one class that swings both ways — the sphere +0.6 %, bridge30 −10.2 %, the cone +15.9 %, the
+Benchy +22.3 % — and it is the class where the two references differ from each other by 14-20 % on
 these very models, so it is a policy split, not a defect (`docs/BUGS.md`, 2026-12-09). The thin class
 is a label and a detection question, measured and closed; one number cannot tune it.
 
-The three rows with a deviation over 2 % from OrcaSlicer — cone +5.2 %, bridge30 −4.1 %, the Benchy
-+3.0 % — are all on models where the references disagree by 5-7 % with each other. On the two models
-where they agree within 2 %, this engine is within 1 % of OrcaSlicer.
+The four rows with a deviation over 2 % from OrcaSlicer — cone +5.2 %, bridge30 −4.1 %, the Benchy
++3.3 %, the torus +3.0 % — are all on models where the references disagree by 3-7 % with each other.
+On the two models where they agree within 2 %, this engine is within 1 % of OrcaSlicer.
 
 A 2 % total gap on a 20 mm cube is about 0.07 mm of material spread over each face — a fifth of one
 layer. It is not visible as a hole; it is visible as a surface that comes out very slightly thin.
@@ -104,8 +106,8 @@ layer. It is not visible as a hole; it is visible as a surface that comes out ve
 | item | cost | where it stands |
 |---|---|---|
 | **No physical print has been judged** | two hours, no code | `PRINT-TESTS.md` is an empty sheet. Every number on this page is G-code; wall width and strength, seams, bridge sag and top-surface finish are unverified |
-| **The vertical-shell band** — one mechanism behind the sphere's nine layers and bridge30's skin | 1–2 days | `band_for` drops the band when the recession over the window is under one bead, where the reference dilates the top surface per cell by `n · layer_height · slope`. The masks are right; the translation is the missing stage (`BUGS.md`, 2026-12-09) |
-| **The refs-disagreement rows** — cone +5.1 %, bridge30 −5.7 %, Benchy +3.3 % | a decision, not a fix | the two references differ by 5-7 % in total and 14-20 % by class on these models; closing them means choosing one reference's policy over the other's |
+| **The sphere's top-surface rows** — its five top layers at z = 24-29 are 3.5-4.2 mm³ light each | a construction, not a constant | the plain top-surface mask is right and the *pattern* over it is 10-15 % short there; the reference dilates the top surface per cell by `n · layer_height · slope`, which is a distance transform this engine does not build (`BUGS.md`, the skin entry's last paragraph) |
+| **The refs-disagreement rows** — cone +5.2 %, bridge30 −4.1 %, Benchy +3.3 %, torus +3.0 % | a decision, not a fix | the two references differ by 3-7 % in total and 14-20 % by class on these models; closing them means choosing one reference's policy over the other's |
 | **The thin/gap class** | closed as measurement | the references lap their gap strands onto the walls, this engine meets them exactly, and a lap was measured: it takes a free-standing 0.3 mm wall to +38 %. It is a policy difference, recorded, not a defect |
 | Lightning infill | a week | reported as a pattern, not printed: it is a spanning tree from the top surface, not a fill of the area |
 | Snug and organic support | days | normal and tree exist |
@@ -122,19 +124,23 @@ layer. It is not visible as a hole; it is visible as a surface that comes out ve
 
 1. **Print the sheet** (`PRINT-TESTS.md`). It is the only instrument that can judge a wall, a seam
    and a bridge, and it needs no code. Everything below waits on what it says.
-2. **The vertical-shell band** (`BUGS.md`, 2026-12-09): one distance transform over masks the engine
-   already builds, closing the sphere's nine layers and bridge30's skin together — if a print shows a
-   thin wall or gaps in a top surface, this is the first thing to fix.
-3. **The four ledger rows that are real work**, cheapest first: the volumetric-rate slopes' remaining
+2. **The four ledger rows that are real work**, cheapest first: the volumetric-rate slopes' remaining
    move split, shell-level planning inside an island (`avoid_crossing_perimeters`), snug support,
    lightning infill.
-4. **Breadth**, not mechanism: more per-object keys (52 reach an object), the tiled field (no output
+3. **Breadth**, not mechanism: more per-object keys (52 reach an object), the tiled field (no output
    change), AMF. The engine is at performance parity and behind on breadth, not on geometry.
 
 ## What moved recently
 
 Newest first; each has its measurement and repro in `docs/BUGS.md`.
 
+- **DECISION-38 (2026-12-10): the vertical-shell band is laid while it is narrower than a bead.**
+  `band_for` used to floor the band to whole beads, so a boundary that recedes less than one bead over
+  the skin window earned no band at all — every layer of a sphere whose recession never reaches 0.4 mm.
+  Measured on cones, whose slope makes the band exact (`scripts/band-sweep.py`), the reference lays one
+  bead as soon as the band is within about a quarter of a bead of one. Sphere: skin 716.1 → 787.0 mm³
+  (−8.5 → +0.6 % of OrcaSlicer), total −1.0 → +0.4 %, and z = 19.20 — the layer the entry was opened
+  for — is filled. Only the sphere (+67.3), the torus (+34.1) and the Benchy (+27.9 mm³) move.
 - **DECISION-37 (2026-12-09): the fill rows are joined end to end.** Both references print a
   solid row as one stroke continuing into the next; this engine lifted between them. Benchy: travel
   24 170 mm (from 27 948), crossings 929 (from 1 196), retractions 2 000 (from 2 248), unretracted

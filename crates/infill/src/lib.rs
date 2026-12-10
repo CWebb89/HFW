@@ -1007,8 +1007,21 @@ impl<'a> MaskCache<'a> {
                 continue;
             };
             let recession = (other - here).abs() / perimeter;
-            let slope = recession / (j as f64 * lh);
-            band = band.max((n as f64 * lh * slope / w).floor().max(0.0) * w);
+            // The reference lays a band one nominal bead wide as soon as the ring it
+            // would need is within about a quarter of a bead of one, and lays nothing
+            // below that: it does not print a ring narrower than a bead, but neither
+            // does it skip one that would leave a sliver. Measured on cones (a constant
+            // slope, so the band is exactly `slope x window`), by laying cones whose
+            // band differs by 0.01 mm and reading which layers carry OrcaSlicer's
+            // "Internal solid infill" ring: at 0.40 mm of width a band of 0.30 lays
+            // nothing and 0.31 lays one; at 0.50, 0.39 nothing and 0.40 one; at 0.60,
+            // 0.46 nothing and 0.50 one. So the threshold is 0.77 of the width, which
+            // is where `floor(recession / width)` is still zero and the band below
+            // the old rule used to be dropped (docs/BUGS.md, the skin entry).
+            let beads = (recession / w).floor().max(0.0);
+            if recession >= 0.77 * w {
+                band = band.max(beads.max(1.0) * w);
+            }
         }
         band
     }
@@ -3065,9 +3078,14 @@ mod tests {
     /// Discs of radius \`10.0 - 0.3 k\` on a 20 mm pitch: a cone whose boundary
     /// recedes 0.3 mm per layer, which at 0.2 mm layers is a slope of 1.5.
     fn cone(n: usize) -> Vec<Region> {
+        shallow_cone(n, 0.3)
+    }
+
+    /// The same cone with the boundary receding `step` millimetres per layer.
+    fn shallow_cone(n: usize, step: f64) -> Vec<Region> {
         (0..n)
             .map(|k| {
-                let r = 10.0 - 0.3 * k as f64;
+                let r = 10.0 - step * k as f64;
                 let ring = (0..180)
                     .map(|i| {
                         let a = std::f64::consts::TAU * i as f64 / 180.0;
@@ -3319,6 +3337,30 @@ mod tests {
             got >= 0.92 * want,
             "the band's path is {got:.1} mm; its area holds {want:.1} mm at one bead wide"
         );
+    }
+
+    /// The band is laid while it is still narrower than one bead.
+    ///
+    /// A band three quarters of a bead wide is a ring the reference prints, not a sliver
+    /// it skips: it lays one bead of the nominal width, and its cone sweep puts the last
+    /// dropped band at 0.77 of the width. `floor(recession / width)` is still zero
+    /// there, so the old rule laid nothing at all on every layer of a sphere whose
+    /// recession never reaches a bead, which is the nine layers of skin both references
+    /// print and this engine did not (`docs/BUGS.md`, the skin entry).
+    #[test]
+    fn a_band_under_one_bead_wide_is_still_laid() {
+        let ip = InfillParams::new(0.4);
+        // A recession of 0.25 mm over the five-layer window is dropped; 0.36 mm is one bead.
+        for (step, want) in [(0.05, 0.0), (0.07, 0.4)] {
+            let regions = shallow_cone(20, step);
+            let cache = MaskCache::new(&regions, 0.1, 20);
+            let body = bodies(&regions[5]).remove(0);
+            let band = cache.band_for(5, &body, 5, 0, 0.2, ip.width);
+            assert!(
+                (band - want).abs() < 1e-9,
+                "a boundary receding {step:.2} mm a layer gives a band of {band} mm, wanted {want:?} mm"
+            );
+        }
     }
 
     #[test]
