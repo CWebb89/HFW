@@ -1635,3 +1635,33 @@ old path exactly, so no panel, corpus or gate number moves.
 **Reverses** by deleting `Writer::ramped_speed` and its call;
 `the_rate_slope_cap_is_held_on_the_move_that_is_written` fails at 110 mm3/s2.
 
+
+### DECISION: one row per setting, however many spellings it has
+
+**Date:** 2026-12-10. **Reverses how:** nothing; it corrects a counting mistake.
+
+The settings surface had **385 rows for 370 settings**, because the reference dialect renamed
+a large part of itself and the upstream definition table carries both halves of each rename:
+`extrusion_width` *and* `line_width`, `retract_lift` *and* `z_hop`, `skirts` *and*
+`skirt_loops`. Counting each spelling as a setting made one setting into two rows, two rows in
+the ledger and two entries in the applied count — which is what the panel showed as a near-miss
+against the Qt application's tree, and why "84 % applied" was really 83 % of a set that was
+15 rows too big.
+
+**The rule now.** `tools/gen-settings-ledger.py` groups rows by engine key and keeps one:
+the spelling the panel already draws (the Qt tree), so both applications read the same surface
+and no control disappears from either. The dropped spellings are recorded beside the row
+(`(also \`line_width\`)` in the ledger) and stay **accepted by the parser**, because the alias
+and rename tables are what intake reads; the surface is a description, not the intake path.
+
+**Why the panel spelling and not the engine's.** The surface exists so a panel can draw a
+control per row. Keeping the engine's own key would have renamed twelve controls on the Qt side
+for no gain — the app's presets and the owner's exported profiles are written in the panel
+vocabulary.
+
+**Measured after:** 370 settings, 359 applicable, 299 applied (83 %), 3 partial, 57 missing,
+11 `n/a`, 15 second spellings merged — `.venv/bin/python tools/gen-settings-ledger.py`.
+
+**What it costs.** Any document quoting 385/374/314 is stale and the gate's ledger section now
+counts 370; the application's `the_row_count_is_the_engines_and_the_documents_quote_it` test
+pins the old number and has to be bumped in that repository.

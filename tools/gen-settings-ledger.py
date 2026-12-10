@@ -919,8 +919,7 @@ def surface_table(rows) -> str:
     ]
     for row in sorted(rows, key=lambda item: item["name"]):
         location = row["locations"] if row["locations"] not in ("", "?") else "Engine"
-        note = row["note"] or ""
-        alias = note if re.fullmatch(r"[a-z0-9_]+", note) and note != row["name"] else ""
+        alias = row.get("hfw", "")
         lines.append(
             "    Row { name: %s, hfw: %s, location: %s, kind: %s, unit: %s, status: %s },"
             % tuple(
@@ -1104,6 +1103,8 @@ def main() -> int:
             "locations": normalize_locations(entry["locations"]),
             "category": entry["category"] or "Uncategorised",
             "note": via if via != name else "",
+            "hfw": engine_key(via, name),
+            "aliases": [],
             "source": entry["source"],
             "label": entry.get("label", ""),
             "full_label": entry.get("full_label", ""),
@@ -1120,11 +1121,14 @@ def main() -> int:
             "unit": "",
             "locations": "",
             "category": "Engine only",
-            "note": "accepted by this engine, absent from the upstream definition table",
+            "note": "",
+            "hfw": "",
+            "aliases": [],
             "source": "crates/config/src/parse.rs",
             "label": "",
             "full_label": "",
         })
+    rows = merge_spellings(rows, alias_index, hfw, surface)
     legacy_extra = sorted(
         name for name in legacy_names
         if name not in ledger_names and not name.startswith(("sla_", "milling_"))
@@ -1202,6 +1206,8 @@ def main() -> int:
     add(f"- `partial`: **{len(partial)}**")
     add(f"- `missing`: **{len(missing)}**")
     add(f"- `n/a` (excluded with reason): **{len(rows) - len(applicable)}**")
+    add(f"- second spellings of a setting above (merged into its row): "
+        f"**{sum(len(row.get('aliases', ())) for row in rows)}**")
     add(f"- legacy-table names not in the modern table: **{len(legacy_extra)}**")
     add(f"- names Orca profiles use that are not engine settings: "
         f"**{len(orca_extra)}**")
@@ -1228,7 +1234,9 @@ def main() -> int:
         for row in group:
             default = escape_pipes(row["default"])
             note = escape_pipes(row["note"])
-            add(f"| `{row['name']}` | {row['tier']} | {row['status']} | {note} | "
+            also = ", ".join(f"`{name}`" for name in row.get("aliases", []))
+            spelling = f"`{row['name']}`" + (f" (also {also})" if also else "")
+            add(f"| {spelling} | {row['tier']} | {row['status']} | {note} | "
                 f"{row['type']} | {default} | {row['unit']} | {row['locations']} |")
         add("")
 
@@ -1329,6 +1337,48 @@ def main() -> int:
     print(f"legacy extras: {len(legacy_extra)}  orca extras: {len(orca_extra)}")
     print(f"tiers: {dict(tiers)}")
     return 0
+
+
+def engine_key(text: str, name: str) -> str:
+    """The engine key a status note names, when the note begins with one."""
+    key = text.split(" — ")[0].strip()
+    return key if re.fullmatch(r"[a-z0-9_]+", key) and key != name else ""
+
+
+def merge_spellings(rows, alias_index, hfw, surface) -> list:
+    """One row per engine setting, because a rename is one setting with two names.
+
+    The upstream definition table carries both halves of every rename -- `extrusion_width`
+    and `line_width`, `retract_lift` and `z_hop`, `skirts` and `skirt_loops` -- because a
+    preset may be written in either vocabulary. Counting each spelling separately made one
+    setting into two rows and two entries in the applied count: fifteen spellings of
+    fourteen settings were counted twice, so the surface claimed 385 settings where 370
+    exist, and the panel showed each of them twice. The row kept is the spelling the panel already shows
+    (Qt's own tree), so both applications read the same; the dropped spelling is still
+    accepted by the parser through the alias table, and the ledger records it beside the
+    row it belongs to.
+    """
+    by_engine = OrderedDict()
+    for row in rows:
+        name = row["name"]
+        if name in alias_index:
+            engine = alias_index[name][0]
+        else:
+            engine = name
+        by_engine.setdefault(engine, []).append(row)
+    merged = []
+    for engine, group in by_engine.items():
+        if len(group) == 1:
+            merged.append(group[0])
+            continue
+        group = sorted(
+            group,
+            key=lambda row: (row["name"] not in surface, row["name"] != engine, row["name"]),
+        )
+        kept = dict(group[0])
+        kept["aliases"] = sorted(row["name"] for row in group[1:])
+        merged.append(kept)
+    return merged
 
 
 def tier_rank(tier: str) -> str:

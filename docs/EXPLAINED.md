@@ -100,14 +100,15 @@ quoted here; speed has not been the limiting factor since the wall rewrite.
 
 ### 3b. Do the same settings do the same thing? — 98 % of the ones one extruder can use
 
-The reference dialect defines **385 settings**. Of those, **374 apply to a machine with one
-extruder**; **314 change HFW's output** (84 %). Ignore the 56 that need a second extruder and it is
-**314 of 318 (99 %)**.
+The reference dialect defines **370 settings**. Of those, **359 apply to a machine with one
+extruder**; **299 change HFW's output** (83 %). Ignore the 56 that need a second extruder and it is
+**286 of 289 (99 %)**. (Fifteen of the 370 are a second spelling of a setting beside them —
+`extrusion_width` for `line_width` — counted once.)
 
-That last sentence is the one to remember, because the 83 % is misleading: most of the missing 62
-are settings that mean nothing without a second extruder. The remaining five that a one-extruder
-print can feel are named in `SETTINGS-GAPS.md`: lightning infill, snug/organic support, travel
-routing outside the part, and the two volumetric-rate slope limits.
+That last sentence is the one to remember, because the 83 % is misleading: most of the missing 60
+are settings that mean nothing without a second extruder. The remaining three that a one-extruder
+print can feel are named in `SETTINGS-GAPS.md`: lightning infill, travel routing around the part,
+and the wipe-tower acceleration.
 
 **What "applied" means**: HFW reads the name, validates the value, and the value changes the
 G-code. A setting that is parsed and ignored would be counted as missing, not applied. The ledger

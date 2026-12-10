@@ -20,7 +20,7 @@ pub struct Row {
     pub status: &'static str,
 }
 
-/// Every setting the surface carries (385), in name order.
+/// Every setting the surface carries (370), in name order.
 pub const ROWS: &[Row] = &[
     Row {
         name: "arc_fitting",
@@ -196,14 +196,6 @@ pub const ROWS: &[Row] = &[
         location: "Filament",
         kind: "int",
         unit: "%",
-        status: "applied",
-    },
-    Row {
-        name: "bridge_flow",
-        hfw: "",
-        location: "Engine",
-        kind: "engine",
-        unit: "",
         status: "applied",
     },
     Row {
@@ -416,7 +408,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         name: "enable_dynamic_fan_speeds",
-        hfw: "",
+        hfw: "dynamic_fan_speeds",
         location: "Filament",
         kind: "bool",
         unit: "",
@@ -424,7 +416,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         name: "enable_dynamic_overhang_speeds",
-        hfw: "",
+        hfw: "dynamic_overhang_speeds",
         location: "Print",
         kind: "bool",
         unit: "",
@@ -488,7 +480,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         name: "external_perimeter_extrusion_width",
-        hfw: "",
+        hfw: "outer_wall_width",
         location: "Print",
         kind: "FloatOrPercentage",
         unit: "mm",
@@ -808,7 +800,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         name: "filament_shrinkage_compensation_xy",
-        hfw: "",
+        hfw: "shrinkage_xy",
         location: "Filament",
         kind: "Percentage",
         unit: "%",
@@ -816,7 +808,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         name: "filament_shrinkage_compensation_z",
-        hfw: "",
+        hfw: "shrinkage_z",
         location: "Filament",
         kind: "Percentage",
         unit: "%",
@@ -912,7 +904,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         name: "fill_pattern",
-        hfw: "",
+        hfw: "infill_pattern",
         location: "Print",
         kind: "EnumWrapper",
         unit: "",
@@ -952,7 +944,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         name: "first_layer_extrusion_width",
-        hfw: "",
+        hfw: "first_layer_width",
         location: "Print",
         kind: "FloatOrPercentage",
         unit: "mm",
@@ -1152,7 +1144,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         name: "infill_acceleration",
-        hfw: "",
+        hfw: "infill_accel",
         location: "Print",
         kind: "double",
         unit: "mm/s²",
@@ -1236,14 +1228,6 @@ pub const ROWS: &[Row] = &[
         location: "Filament",
         kind: "int",
         unit: "%",
-        status: "applied",
-    },
-    Row {
-        name: "inner_wall_speed",
-        hfw: "",
-        location: "Engine",
-        kind: "engine",
-        unit: "",
         status: "applied",
     },
     Row {
@@ -1343,14 +1327,6 @@ pub const ROWS: &[Row] = &[
         status: "applied",
     },
     Row {
-        name: "ironing_flow",
-        hfw: "",
-        location: "Engine",
-        kind: "engine",
-        unit: "",
-        status: "applied",
-    },
-    Row {
         name: "ironing_flowrate",
         hfw: "ironing_flow",
         location: "Print",
@@ -1396,14 +1372,6 @@ pub const ROWS: &[Row] = &[
         location: "Print",
         kind: "double",
         unit: "mm",
-        status: "applied",
-    },
-    Row {
-        name: "line_width",
-        hfw: "",
-        location: "Engine",
-        kind: "engine",
-        unit: "",
         status: "applied",
     },
     Row {
@@ -1727,14 +1695,6 @@ pub const ROWS: &[Row] = &[
         status: "missing",
     },
     Row {
-        name: "outer_wall_speed",
-        hfw: "",
-        location: "Engine",
-        kind: "engine",
-        unit: "",
-        status: "applied",
-    },
-    Row {
         name: "output_filename_format",
         hfw: "",
         location: "Print",
@@ -1907,14 +1867,6 @@ pub const ROWS: &[Row] = &[
         hfw: "",
         location: "Engine",
         kind: "EnumWrapper",
-        unit: "",
-        status: "applied",
-    },
-    Row {
-        name: "pressure_advance_value",
-        hfw: "",
-        location: "Engine",
-        kind: "double",
         unit: "",
         status: "applied",
     },
@@ -2176,7 +2128,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         name: "seam_position",
-        hfw: "",
+        hfw: "seam",
         location: "Print",
         kind: "EnumWrapper",
         unit: "",
@@ -2223,14 +2175,6 @@ pub const ROWS: &[Row] = &[
         status: "applied",
     },
     Row {
-        name: "skirt_loops",
-        hfw: "",
-        location: "Engine",
-        kind: "engine",
-        unit: "",
-        status: "applied",
-    },
-    Row {
         name: "skirts",
         hfw: "skirt_loops",
         location: "Print",
@@ -2272,18 +2216,10 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         name: "slowdown_below_layer_time",
-        hfw: "",
+        hfw: "min_layer_time",
         location: "Filament",
         kind: "int",
         unit: "s",
-        status: "applied",
-    },
-    Row {
-        name: "small_perimeter_speed",
-        hfw: "thin_speed",
-        location: "Print",
-        kind: "FloatOrPercentage",
-        unit: "mm/s",
         status: "applied",
     },
     Row {
@@ -2383,14 +2319,6 @@ pub const ROWS: &[Row] = &[
         status: "applied",
     },
     Row {
-        name: "support_interface_speed",
-        hfw: "",
-        location: "Engine",
-        kind: "engine",
-        unit: "",
-        status: "applied",
-    },
-    Row {
         name: "support_material",
         hfw: "support",
         location: "Engine",
@@ -2400,7 +2328,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         name: "support_material_angle",
-        hfw: "",
+        hfw: "support_threshold_angle",
         location: "Print",
         kind: "double",
         unit: "°",
@@ -2568,7 +2496,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         name: "support_material_style",
-        hfw: "",
+        hfw: "support_style",
         location: "Print",
         kind: "EnumWrapper",
         unit: "",
@@ -2580,14 +2508,6 @@ pub const ROWS: &[Row] = &[
         location: "Print",
         kind: "bool",
         unit: "",
-        status: "applied",
-    },
-    Row {
-        name: "support_material_threshold",
-        hfw: "support_threshold_angle",
-        location: "Print",
-        kind: "int",
-        unit: "°",
         status: "applied",
     },
     Row {
@@ -2604,38 +2524,6 @@ pub const ROWS: &[Row] = &[
         location: "Print",
         kind: "FloatOrPercentage",
         unit: "mm",
-        status: "applied",
-    },
-    Row {
-        name: "support_on_build_plate_only",
-        hfw: "",
-        location: "Engine",
-        kind: "engine",
-        unit: "",
-        status: "applied",
-    },
-    Row {
-        name: "support_speed",
-        hfw: "",
-        location: "Engine",
-        kind: "engine",
-        unit: "",
-        status: "applied",
-    },
-    Row {
-        name: "support_style",
-        hfw: "",
-        location: "Engine",
-        kind: "engine",
-        unit: "",
-        status: "applied",
-    },
-    Row {
-        name: "support_threshold_angle",
-        hfw: "",
-        location: "Engine",
-        kind: "engine",
-        unit: "",
         status: "applied",
     },
     Row {
@@ -2776,7 +2664,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         name: "top_infill_extrusion_width",
-        hfw: "",
+        hfw: "top_infill_width",
         location: "Print",
         kind: "FloatOrPercentage",
         unit: "mm",
@@ -3084,14 +2972,6 @@ pub const ROWS: &[Row] = &[
         location: "Print",
         kind: "double",
         unit: "mm",
-        status: "applied",
-    },
-    Row {
-        name: "z_hop",
-        hfw: "",
-        location: "Engine",
-        kind: "engine",
-        unit: "",
         status: "applied",
     },
     Row {

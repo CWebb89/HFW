@@ -11,8 +11,8 @@ checks it. It is the engine the Rust application (`~/dev/NextLayer-rust`) links 
 
 | what | number | what it means | how it is measured |
 |---|---|---|---|
-| Settings coverage | **314 of 374** (84 %) | of every setting the reference dialect defines and a one-extruder machine can use, 314 change the output | `python3 tools/gen-settings-ledger.py --check` |
-| Single-extruder coverage | **314 of 318** (99 %) | the same, ignoring the 56 rows that need a second extruder | same |
+| Settings coverage | **299 of 359** (83 %) | of every setting the reference dialect defines and a one-extruder machine can use, 299 change the output | `python3 tools/gen-settings-ledger.py --check` |
+| Single-extruder coverage | **286 of 289** (99 %) | the same, ignoring the 56 rows that need a second extruder | same |
 | Automated gate | **88 sections, 753 tests (13 skipped), all passing** | every feature is exercised by running the real program and reading the real file | `fish scripts/test-hfw.fish` |
 | Deposit vs the model | **−0.48 % to +0.31 %** on five fixtures | the plastic in the file against the volume the mesh encloses — the only standard no slicer can move | `scripts/oracle.py cube.stl sphere.stl torus.stl cone.stl stress_gear.stl --density 1.0 --truth` |
 

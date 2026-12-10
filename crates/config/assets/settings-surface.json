@@ -3,9 +3,9 @@
  "version": 4,
  "generated_by": "tools/gen-settings-ledger.py",
  "counts": {
-  "settings": 385,
-  "applicable": 374,
-  "applied": 314,
+  "settings": 370,
+  "applicable": 359,
+  "applied": 299,
   "partial": 3,
   "missing": 57,
   "not_applicable": 11
@@ -449,21 +449,6 @@
    "source": "ConfigDefsFDM.cpp",
    "per_object": false,
    "label": "Bridges fan speed",
-   "full_label": ""
-  },
-  {
-   "name": "bridge_flow",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
-   "tier": "1",
-   "status": "applied",
-   "type": "engine",
-   "default": "\u2014",
-   "unit": "",
-   "location": "Engine",
-   "category": "Engine only",
-   "source": "crates/config/src/parse.rs",
-   "per_object": false,
-   "label": "",
    "full_label": ""
   },
   {
@@ -963,7 +948,7 @@
   },
   {
    "name": "exclude_object",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
+   "hfw": "",
    "tier": "1",
    "status": "applied",
    "type": "engine",
@@ -2088,7 +2073,7 @@
   },
   {
    "name": "gantry_height",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
+   "hfw": "",
    "tier": "1",
    "status": "applied",
    "type": "engine",
@@ -2283,7 +2268,7 @@
   },
   {
    "name": "infill_combination_max_layer_height",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
+   "hfw": "",
    "tier": "1",
    "status": "applied",
    "type": "engine",
@@ -2402,21 +2387,6 @@
    "full_label": ""
   },
   {
-   "name": "inner_wall_speed",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
-   "tier": "1",
-   "status": "applied",
-   "type": "engine",
-   "default": "\u2014",
-   "unit": "",
-   "location": "Engine",
-   "category": "Engine only",
-   "source": "crates/config/src/parse.rs",
-   "per_object": false,
-   "label": "",
-   "full_label": ""
-  },
-  {
    "name": "interface_shells",
    "hfw": "",
    "tier": "1",
@@ -2523,7 +2493,7 @@
   },
   {
    "name": "internal_bridge_acceleration",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
+   "hfw": "",
    "tier": "1",
    "status": "applied",
    "type": "engine",
@@ -2553,7 +2523,7 @@
   },
   {
    "name": "internal_bridge_speed",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
+   "hfw": "",
    "tier": "1",
    "status": "applied",
    "type": "engine",
@@ -2592,21 +2562,6 @@
    "location": "Filament",
    "category": "Filament_Cooling",
    "source": "ConfigDefsFDM.cpp",
-   "per_object": false,
-   "label": "",
-   "full_label": ""
-  },
-  {
-   "name": "ironing_flow",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
-   "tier": "1",
-   "status": "applied",
-   "type": "engine",
-   "default": "\u2014",
-   "unit": "",
-   "location": "Engine",
-   "category": "Engine only",
-   "source": "crates/config/src/parse.rs",
    "per_object": false,
    "label": "",
    "full_label": ""
@@ -2699,21 +2654,6 @@
    "source": "ConfigCommon.cpp",
    "per_object": false,
    "label": "Layer height",
-   "full_label": ""
-  },
-  {
-   "name": "line_width",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
-   "tier": "1",
-   "status": "applied",
-   "type": "engine",
-   "default": "\u2014",
-   "unit": "",
-   "location": "Engine",
-   "category": "Engine only",
-   "source": "crates/config/src/parse.rs",
-   "per_object": true,
-   "label": "",
    "full_label": ""
   },
   {
@@ -3317,21 +3257,6 @@
    "full_label": ""
   },
   {
-   "name": "outer_wall_speed",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
-   "tier": "1",
-   "status": "applied",
-   "type": "engine",
-   "default": "\u2014",
-   "unit": "",
-   "location": "Engine",
-   "category": "Engine only",
-   "source": "crates/config/src/parse.rs",
-   "per_object": false,
-   "label": "",
-   "full_label": ""
-  },
-  {
    "name": "output_filename_format",
    "hfw": "",
    "tier": "1",
@@ -3662,23 +3587,8 @@
    "full_label": ""
   },
   {
-   "name": "pressure_advance_value",
-   "hfw": "pressure_advance \u2014 the figure the engine keeps apart from its on/off switch; this engine reads both spellings into one value",
-   "tier": "1",
-   "status": "applied",
-   "type": "double",
-   "default": "0.",
-   "unit": "",
-   "location": "Engine",
-   "category": "Uncategorised",
-   "source": "ConfigDefsFDM.cpp",
-   "per_object": false,
-   "label": "",
-   "full_label": ""
-  },
-  {
    "name": "print_sequence",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
+   "hfw": "",
    "tier": "1",
    "status": "applied",
    "type": "engine",
@@ -4247,21 +4157,6 @@
    "full_label": ""
   },
   {
-   "name": "skirt_loops",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
-   "tier": "1",
-   "status": "applied",
-   "type": "engine",
-   "default": "\u2014",
-   "unit": "",
-   "location": "Engine",
-   "category": "Engine only",
-   "source": "crates/config/src/parse.rs",
-   "per_object": false,
-   "label": "",
-   "full_label": ""
-  },
-  {
    "name": "skirts",
    "hfw": "skirt_loops",
    "tier": "1",
@@ -4308,7 +4203,7 @@
   },
   {
    "name": "slow_down_layer_time",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
+   "hfw": "",
    "tier": "1",
    "status": "applied",
    "type": "engine",
@@ -4323,7 +4218,7 @@
   },
   {
    "name": "slow_down_min_speed",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
+   "hfw": "",
    "tier": "1",
    "status": "applied",
    "type": "engine",
@@ -4349,21 +4244,6 @@
    "source": "ConfigDefsFDM.cpp",
    "per_object": false,
    "label": "Slow down if layer print time is below",
-   "full_label": ""
-  },
-  {
-   "name": "small_perimeter_speed",
-   "hfw": "thin_speed",
-   "tier": "1",
-   "status": "applied",
-   "type": "FloatOrPercentage",
-   "default": "FloatOrPercentage{15.}",
-   "unit": "mm/s",
-   "location": "Print",
-   "category": "Print_Speed",
-   "source": "ConfigDefsFDM.cpp",
-   "per_object": false,
-   "label": "Small perimeters",
    "full_label": ""
   },
   {
@@ -4544,21 +4424,6 @@
    "source": "ConfigDefsFDM.cpp",
    "per_object": false,
    "label": "Supports stuck filament monitoring configuration",
-   "full_label": ""
-  },
-  {
-   "name": "support_interface_speed",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
-   "tier": "1",
-   "status": "applied",
-   "type": "engine",
-   "default": "\u2014",
-   "unit": "",
-   "location": "Engine",
-   "category": "Engine only",
-   "source": "crates/config/src/parse.rs",
-   "per_object": false,
-   "label": "",
    "full_label": ""
   },
   {
@@ -4922,21 +4787,6 @@
    "full_label": ""
   },
   {
-   "name": "support_material_threshold",
-   "hfw": "support_threshold_angle",
-   "tier": "1",
-   "status": "applied",
-   "type": "int",
-   "default": "0",
-   "unit": "\u00b0",
-   "location": "Print",
-   "category": "Print_Supports",
-   "source": "ConfigDefsFDM.cpp",
-   "per_object": true,
-   "label": "Overhang threshold",
-   "full_label": ""
-  },
-  {
    "name": "support_material_with_sheath",
    "hfw": "",
    "tier": "1",
@@ -4964,66 +4814,6 @@
    "source": "ConfigDefsFDM.cpp",
    "per_object": true,
    "label": "XY separation between an object and its support",
-   "full_label": ""
-  },
-  {
-   "name": "support_on_build_plate_only",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
-   "tier": "1",
-   "status": "applied",
-   "type": "engine",
-   "default": "\u2014",
-   "unit": "",
-   "location": "Engine",
-   "category": "Engine only",
-   "source": "crates/config/src/parse.rs",
-   "per_object": false,
-   "label": "",
-   "full_label": ""
-  },
-  {
-   "name": "support_speed",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
-   "tier": "1",
-   "status": "applied",
-   "type": "engine",
-   "default": "\u2014",
-   "unit": "",
-   "location": "Engine",
-   "category": "Engine only",
-   "source": "crates/config/src/parse.rs",
-   "per_object": false,
-   "label": "",
-   "full_label": ""
-  },
-  {
-   "name": "support_style",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
-   "tier": "1",
-   "status": "applied",
-   "type": "engine",
-   "default": "\u2014",
-   "unit": "",
-   "location": "Engine",
-   "category": "Engine only",
-   "source": "crates/config/src/parse.rs",
-   "per_object": false,
-   "label": "",
-   "full_label": ""
-  },
-  {
-   "name": "support_threshold_angle",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
-   "tier": "1",
-   "status": "applied",
-   "type": "engine",
-   "default": "\u2014",
-   "unit": "",
-   "location": "Engine",
-   "category": "Engine only",
-   "source": "crates/config/src/parse.rs",
-   "per_object": true,
-   "label": "",
    "full_label": ""
   },
   {
@@ -5628,7 +5418,7 @@
   },
   {
    "name": "wipe_distance",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
+   "hfw": "",
    "tier": "1",
    "status": "applied",
    "type": "engine",
@@ -5864,21 +5654,6 @@
    "source": "ConfigDefsFDM.cpp",
    "per_object": true,
    "label": "XY Size Compensation",
-   "full_label": ""
-  },
-  {
-   "name": "z_hop",
-   "hfw": "accepted by this engine, absent from the upstream definition table",
-   "tier": "1",
-   "status": "applied",
-   "type": "engine",
-   "default": "\u2014",
-   "unit": "",
-   "location": "Engine",
-   "category": "Engine only",
-   "source": "crates/config/src/parse.rs",
-   "per_object": false,
-   "label": "",
    "full_label": ""
   },
   {

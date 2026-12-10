@@ -22,7 +22,7 @@
 /// (HR-1), read from its definition table rather than derived from the key.
 /// `label` is what a panel draws under a heading that carries the context — "Max"
 /// beneath "Layer height" — and `full_label` the unambiguous name where the
-/// reference states one; 384 of the 385 rows are in the definition table and 313
+/// reference states one; 361 of the 370 rows are in the definition table and 311
 /// carry a label, the rest being options this engine defines itself. Each capability is a feature libslic3r has and this engine does not yet,
 /// carrying `id`, `title`, `state` (`unbuilt`, `blocked` or `excluded`), `panel`,
 /// `note`, `cost` and, when blocked, `blocked_on`, so a panel can show the control as

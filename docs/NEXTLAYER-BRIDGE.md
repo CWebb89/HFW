@@ -730,7 +730,7 @@ range), no closed cross-section on a layer (location and measured gap, with
 `strict` making it fatal), plate fit, vase-with-support, and mesh preparation
 failure. The report JSON carries per-class volumes, timings, the mesh repair
 counters and the list of settings that could not apply — which is what the
-application needs to show only the controls whose setting the ledger marks applied — 314 of 374
+application needs to show only the controls whose setting the ledger marks applied — 299 of 359
 today — rather than silently differing.
 
 ## P8.4 Preview data
