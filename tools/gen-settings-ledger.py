@@ -1351,8 +1351,8 @@ def merge_spellings(rows, alias_index, hfw, surface) -> list:
     The upstream definition table carries both halves of every rename -- `extrusion_width`
     and `line_width`, `retract_lift` and `z_hop`, `skirts` and `skirt_loops` -- because a
     preset may be written in either vocabulary. Counting each spelling separately made one
-    setting into two rows and two entries in the applied count: fifteen spellings of
-    fourteen settings were counted twice, so the surface claimed 385 settings where 370
+    setting into two rows and two entries in the applied count: eleven spellings of
+    eleven settings were counted twice, so the surface claimed 385 settings where 374
     exist, and the panel showed each of them twice. The row kept is the spelling the panel already shows
     (Qt's own tree), so both applications read the same; the dropped spelling is still
     accepted by the parser through the alias table, and the ledger records it beside the
@@ -1368,8 +1368,11 @@ def merge_spellings(rows, alias_index, hfw, surface) -> list:
         by_engine.setdefault(engine, []).append(row)
     merged = []
     for engine, group in by_engine.items():
-        if len(group) == 1:
-            merged.append(group[0])
+        # A group the panel draws twice is two controls, and deleting one of them is not a
+        # dedup: it is a control disappearing from the panel. Only a spelling the panel does
+        # not show is merged into the one it does.
+        if len(group) == 1 or sum(1 for row in group if row["name"] in surface) > 1:
+            merged.extend(group)
             continue
         group = sorted(
             group,

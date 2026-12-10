@@ -3,9 +3,9 @@
  "version": 4,
  "generated_by": "tools/gen-settings-ledger.py",
  "counts": {
-  "settings": 370,
-  "applicable": 359,
-  "applied": 299,
+  "settings": 374,
+  "applicable": 363,
+  "applied": 303,
   "partial": 3,
   "missing": 57,
   "not_applicable": 11
@@ -3587,6 +3587,21 @@
    "full_label": ""
   },
   {
+   "name": "pressure_advance_value",
+   "hfw": "pressure_advance \u2014 the figure the engine keeps apart from its on/off switch; this engine reads both spellings into one value",
+   "tier": "1",
+   "status": "applied",
+   "type": "double",
+   "default": "0.",
+   "unit": "",
+   "location": "Engine",
+   "category": "Uncategorised",
+   "source": "ConfigDefsFDM.cpp",
+   "per_object": false,
+   "label": "",
+   "full_label": ""
+  },
+  {
    "name": "print_sequence",
    "hfw": "",
    "tier": "1",
@@ -4247,6 +4262,21 @@
    "full_label": ""
   },
   {
+   "name": "small_perimeter_speed",
+   "hfw": "thin_speed",
+   "tier": "1",
+   "status": "applied",
+   "type": "FloatOrPercentage",
+   "default": "FloatOrPercentage{15.}",
+   "unit": "mm/s",
+   "location": "Print",
+   "category": "Print_Speed",
+   "source": "ConfigDefsFDM.cpp",
+   "per_object": false,
+   "label": "Small perimeters",
+   "full_label": ""
+  },
+  {
    "name": "solid_infill_acceleration",
    "hfw": "solid_accel",
    "tier": "1",
@@ -4787,6 +4817,21 @@
    "full_label": ""
   },
   {
+   "name": "support_material_threshold",
+   "hfw": "support_threshold_angle",
+   "tier": "1",
+   "status": "applied",
+   "type": "int",
+   "default": "0",
+   "unit": "\u00b0",
+   "location": "Print",
+   "category": "Print_Supports",
+   "source": "ConfigDefsFDM.cpp",
+   "per_object": true,
+   "label": "Overhang threshold",
+   "full_label": ""
+  },
+  {
    "name": "support_material_with_sheath",
    "hfw": "",
    "tier": "1",
@@ -4814,6 +4859,21 @@
    "source": "ConfigDefsFDM.cpp",
    "per_object": true,
    "label": "XY separation between an object and its support",
+   "full_label": ""
+  },
+  {
+   "name": "support_threshold_angle",
+   "hfw": "",
+   "tier": "1",
+   "status": "applied",
+   "type": "engine",
+   "default": "\u2014",
+   "unit": "",
+   "location": "Engine",
+   "category": "Engine only",
+   "source": "crates/config/src/parse.rs",
+   "per_object": true,
+   "label": "",
    "full_label": ""
   },
   {

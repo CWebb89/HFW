@@ -52,13 +52,13 @@ Tier n/a — not applicable to a Klipper FDM target (SLA, colour mixing, Bambu f
 
 ## Where the numbers stand
 
-- settings in the engine's FDM table: **370**
-- applicable to a Klipper FDM target: **359**
-- `applied` in HFW today: **299** (83%)
+- settings in the engine's FDM table: **374**
+- applicable to a Klipper FDM target: **363**
+- `applied` in HFW today: **303** (83%)
 - `partial`: **3**
 - `missing`: **57**
 - `n/a` (excluded with reason): **11**
-- second spellings of a setting above (merged into its row): **15**
+- second spellings of a setting above (merged into its row): **11**
 - legacy-table names not in the modern table: **214**
 - names Orca profiles use that are not engine settings: **237**
 
@@ -69,7 +69,7 @@ By tier, applicable only:
 | 0e | 24 |
 | 0m | 18 |
 | 0p | 34 |
-| 1 | 234 |
+| 1 | 238 |
 | 2 | 48 |
 
 Tier 2 is the whole of the hard work; tiers 0e, 0m, 0p and 1 are
@@ -78,7 +78,7 @@ falls to zero.
 
 ## The whole table, by category
 
-### Engine only (9 settings, 0 missing)
+### Engine only (10 settings, 0 missing)
 
 | Setting | Tier | Status | HFW key | Type | Default | Unit | Location |
 |---|---|---|---|---|---|---|---|
@@ -90,6 +90,7 @@ falls to zero.
 | `print_sequence` | 1 | applied |  | engine | — |  |  |
 | `slow_down_layer_time` | 1 | applied |  | engine | — |  |  |
 | `slow_down_min_speed` | 1 | applied |  | engine | — |  |  |
+| `support_threshold_angle` | 1 | applied |  | engine | — |  |  |
 | `wipe_distance` | 1 | applied |  | engine | — |  |  |
 
 ### Extruder (1 settings, 0 missing)
@@ -422,7 +423,7 @@ falls to zero.
 | `wall_transition_length` | 2 | applied |  | FloatOrPercentage | FloatOrPercentage(Percentage{100.}) | mm | Print |
 | `xy_size_compensation` | 2 | applied | xy_size_compensation — grows the object and closes its holes when positive, shrinks it and opens them when negative, on every layer, through the same whole-region offset as the elephant-foot correction. Applied to the sliced cross-section rather than to the mesh, which is where PrusaSlicer applies it too, so the layer height schedule is unaffected | double | 0. | mm | Print |
 
-### Print_Speed (19 settings, 0 missing)
+### Print_Speed (20 settings, 0 missing)
 
 | Setting | Tier | Status | HFW key | Type | Default | Unit | Location |
 |---|---|---|---|---|---|---|---|
@@ -431,7 +432,7 @@ falls to zero.
 | `first_layer_solid_infill_speed` | 1 | applied | first_layer_solid_speed | FloatOrPercentage | FloatOrPercentage{0.} | mm/s | Print |
 | `first_layer_speed` | 1 | applied |  | FloatOrPercentage | FloatOrPercentage{30.} | mm/s | Print |
 | `first_layer_speed_over_raft` | 1 | applied |  | FloatOrPercentage | FloatOrPercentage{30.} | mm/s | Print |
-| `gap_fill_speed` (also `small_perimeter_speed`) | 1 | applied | thin_speed | double | 20. | mm/s | Print |
+| `gap_fill_speed` | 1 | applied | thin_speed | double | 20. | mm/s | Print |
 | `infill_speed` | 1 | applied |  | double | 80. | mm/s | Print |
 | `max_print_speed` | 1 | applied | max_speed | double | 80. | mm/s | Print |
 | `max_volumetric_extrusion_rate_slope_negative` | 1 | applied | max_volumetric_extrusion_rate_slope_negative — the same ramp for the falling direction: a move that would drop the rate faster than the slope allows is sped up toward the previous rate, capped by the profile's own maximum speed, and a move too short to reach it lands on the ramp like the rising case | double | 0. | mm³/s² | Print |
@@ -439,6 +440,7 @@ falls to zero.
 | `max_volumetric_speed` | 1 | applied |  | double | 0. | mm³/s | Print |
 | `over_bridge_speed` | 1 | applied |  | FloatOrPercentage | FloatOrPercentage{0.} | mm/s | Print |
 | `perimeter_speed` (also `inner_wall_speed`) | 1 | applied | inner_wall_speed | double | 60. | mm/s | Print |
+| `small_perimeter_speed` | 1 | applied | thin_speed | FloatOrPercentage | FloatOrPercentage{15.} | mm/s | Print |
 | `solid_infill_speed` | 1 | applied | solid_speed | FloatOrPercentage | FloatOrPercentage{20.} | mm/s | Print |
 | `support_material_interface_speed` (also `support_interface_speed`) | 1 | applied | support_interface_speed | FloatOrPercentage | FloatOrPercentage(Percentage{100.}) | mm/s | Print |
 | `support_material_speed` (also `support_speed`) | 1 | applied | support_speed | double | 60. | mm/s | Print |
@@ -446,12 +448,12 @@ falls to zero.
 | `travel_speed` | 1 | applied |  | double | 130. | mm/s | Print |
 | `travel_speed_z` | 1 | applied |  | double | 0. | mm/s | Print |
 
-### Print_Supports (26 settings, 0 missing)
+### Print_Supports (27 settings, 0 missing)
 
 | Setting | Tier | Status | HFW key | Type | Default | Unit | Location |
 |---|---|---|---|---|---|---|---|
 | `dont_support_bridges` | 1 | applied |  | bool | true |  | Print |
-| `support_material_angle` (also `support_material_threshold`, `support_threshold_angle`) | 1 | applied | support_threshold_angle — the threshold angle's config-file name | double | 0. | ° | Print |
+| `support_material_angle` | 1 | applied | support_threshold_angle — the threshold angle's config-file name | double | 0. | ° | Print |
 | `support_material_bottom_contact_distance` | 1 | applied |  | double | 0. | mm | Print |
 | `support_material_bottom_interface_layers` | 1 | applied |  | int | -1 | layers | Print |
 | `support_material_buildplate_only` (also `support_on_build_plate_only`) | 1 | applied | support_on_build_plate_only | bool | false |  | Print |
@@ -465,6 +467,7 @@ falls to zero.
 | `support_material_pattern` | 1 | applied |  | EnumWrapper | SupportMaterialPattern::smpRectilinear |  | Print |
 | `support_material_spacing` | 1 | applied |  | double | 2.5 | mm | Print |
 | `support_material_synchronize_layers` | 1 | applied | support_material_synchronize_layers — the boundaries always coincide: this engine plans one layer schedule for the whole job, support included, so a support layer begins and ends where the object's layer does. The reference only needs the option because a multi-extruder preset can print support at a coarser height than the part it holds up, and this engine has no second schedule to coarsen. The flag is recorded so a profile that asks for it round trips unchanged | bool | false |  | Print |
+| `support_material_threshold` | 1 | applied | support_threshold_angle | int | 0 | ° | Print |
 | `support_material_with_sheath` | 1 | applied |  | bool | true |  | Print |
 | `support_material_xy_spacing` | 1 | applied | support_xy_gap | FloatOrPercentage | FloatOrPercentage(Percentage{50.}) | mm | Print |
 | `support_tree_angle` | 1 | applied | support_branch_angle | double | 40. | ° | Print |
@@ -586,7 +589,7 @@ falls to zero.
 | `enable_pressure_advance_during_ramming` | 2 | missing |  | bool | false |  | Printer |
 | `multimaterial_purging` | 2 | missing |  | double | 140. | mm³ | Printer |
 
-### Uncategorised (20 settings, 1 missing)
+### Uncategorised (21 settings, 1 missing)
 
 | Setting | Tier | Status | HFW key | Type | Default | Unit | Location |
 |---|---|---|---|---|---|---|---|
@@ -595,7 +598,8 @@ falls to zero.
 | `overhang_speed_1` | 1 | applied |  | FloatOrPercentage | FloatOrPercentage{15.} |  | Print |
 | `overhang_speed_2` | 1 | applied |  | FloatOrPercentage | FloatOrPercentage{20.} |  | Print |
 | `overhang_speed_3` | 1 | applied |  | FloatOrPercentage | FloatOrPercentage{25.} |  | Print |
-| `pressure_advance` (also `pressure_advance_value`) | 1 | applied |  | EnumWrapper | PressureAdvance::Disabled |  | ? |
+| `pressure_advance` | 1 | applied |  | EnumWrapper | PressureAdvance::Disabled |  | ? |
+| `pressure_advance_value` | 1 | applied | pressure_advance — the figure the engine keeps apart from its on/off switch; this engine reads both spellings into one value | double | 0. |  | ? |
 | `raft_first_layer_density` | 1 | applied |  | Percentage | Percentage{90.} |  | ? |
 | `raft_first_layer_expansion` | 1 | applied |  | double | 3. | mm | ? |
 | `support_material` | 1 | applied | support | EnumWrapper | SupportMode::EnforcersOnly |  | ? |
@@ -922,7 +926,7 @@ left-hand name and apply it to the right-hand behaviour.
 | `support_on_build_plate_only` | `support_material_buildplate_only` | applied |
 | `support_speed` | `support_material_speed` | applied |
 | `support_style` | `support_material_style` | partial |
-| `support_threshold_angle` | `support_material_threshold` | ? |
+| `support_threshold_angle` | `support_material_threshold` | applied |
 | `support_top_z_distance` | `support_material_contact_distance` | applied |
 | `support_type` | `support_material_style` | partial |
 | `top_shell_layers` | `top_solid_layers` | applied |

@@ -20,7 +20,7 @@ pub struct Row {
     pub status: &'static str,
 }
 
-/// Every setting the surface carries (370), in name order.
+/// Every setting the surface carries (374), in name order.
 pub const ROWS: &[Row] = &[
     Row {
         name: "arc_fitting",
@@ -1871,6 +1871,14 @@ pub const ROWS: &[Row] = &[
         status: "applied",
     },
     Row {
+        name: "pressure_advance_value",
+        hfw: "pressure_advance",
+        location: "Engine",
+        kind: "double",
+        unit: "",
+        status: "applied",
+    },
+    Row {
         name: "print_sequence",
         hfw: "",
         location: "Engine",
@@ -2223,6 +2231,14 @@ pub const ROWS: &[Row] = &[
         status: "applied",
     },
     Row {
+        name: "small_perimeter_speed",
+        hfw: "thin_speed",
+        location: "Print",
+        kind: "FloatOrPercentage",
+        unit: "mm/s",
+        status: "applied",
+    },
+    Row {
         name: "solid_infill_acceleration",
         hfw: "solid_accel",
         location: "Print",
@@ -2511,6 +2527,14 @@ pub const ROWS: &[Row] = &[
         status: "applied",
     },
     Row {
+        name: "support_material_threshold",
+        hfw: "support_threshold_angle",
+        location: "Print",
+        kind: "int",
+        unit: "°",
+        status: "applied",
+    },
+    Row {
         name: "support_material_with_sheath",
         hfw: "",
         location: "Print",
@@ -2524,6 +2548,14 @@ pub const ROWS: &[Row] = &[
         location: "Print",
         kind: "FloatOrPercentage",
         unit: "mm",
+        status: "applied",
+    },
+    Row {
+        name: "support_threshold_angle",
+        hfw: "",
+        location: "Engine",
+        kind: "engine",
+        unit: "",
         status: "applied",
     },
     Row {

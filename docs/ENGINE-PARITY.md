@@ -11,8 +11,8 @@ Two rules make it checkable:
    against the reference dialect (`SETTINGS-LEDGER.md`).
 
 State below is checked against the code, dated **2026-12-09**. "Green" means the check runs and
-passes today. The per-setting count behind the green rows is **299 of 359 applicable settings**
-(83 %; 99 % of the 289 one extruder can use) — `SETTINGS-LEDGER.md`.
+passes today. The per-setting count behind the green rows is **303 of 363 applicable settings**
+(83 %; 99 % of the 296 one extruder can use) — `SETTINGS-LEDGER.md`.
 
 ## The list
 

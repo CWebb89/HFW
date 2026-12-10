@@ -98,7 +98,7 @@ rest.
 - **The application boundary**: the C ABI, the plate document, per-object settings,
   the preview document and the move plan, a polled job thread that writes
   byte-identical G-code, undo snapshots, text as a prism.
-- **Settings**: 299 of 359 the reference defines for one extruder (99 % of those a
+- **Settings**: 303 of 363 the reference defines for one extruder (99 % of those a
   one-extruder machine can use).
 
 ## What it does not do
