@@ -9,8 +9,23 @@ use crate::{
     Flavor, PrintSequence, PrinterConfig, Seam, SliceMode, Substitution, Thumbnail, ThumbnailFormat,
 };
 
+/// The value that applies to this engine's one extruder.
+///
+/// Both dialects write a per-extruder setting as a list — `nozzle_temperature = ["215", "220"]`,
+/// `retraction_length = ["0.5"]`, `pressure_advance = ["0.05", "nil"]` — because one preset can
+/// serve a machine with several. A list reaching a scalar reader was refused outright, which
+/// silently dropped the temperature, the flow ratio, the pressure advance and the volumetric
+/// limit of every user preset: measured on a real Voron 2.4 export, 6 of its 14 filament keys
+/// (`docs/BUGS.md`, the preset-intake entry). The first entry is this engine's extruder.
+///
+/// Only readers for scalars come through here. A value that is a list in its own right — the
+/// bed polygon, an extruder offset — is read by its own parser and keeps every field.
+fn first_extruder(value: &str) -> &str {
+    value.split(',').next().unwrap_or(value).trim()
+}
+
 fn number(key: &str, value: &str) -> Result<f64, ConfigError> {
-    let text = value.trim();
+    let text = first_extruder(value);
     // The dialect writes a rate or a density as `30%` where this engine keeps the
     // fraction, and a `%` reaching the number reader used to end the whole key as
     // a spelling it could not convert.
@@ -195,7 +210,7 @@ fn boolean(key: &str, value: &str) -> Result<bool, ConfigError> {
     // A switch's spelling differs between the dialects: PrusaSlicer and Orca write
     // `enabled`/`disabled`, some write the switch as a count, and a support switch
     // writes what to support rather than whether to support at all.
-    match value.trim().to_ascii_lowercase().as_str() {
+    match first_extruder(value).to_ascii_lowercase().as_str() {
         "true" | "yes" | "on" | "1" | "enabled" | "enable" => Ok(true),
         "emit_center" | "emit" => Ok(true),
         "false" | "no" | "off" | "0" | "disabled" | "disable" => Ok(false),

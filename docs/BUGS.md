@@ -33,6 +33,36 @@ open question.
 
 
 
+## A per-extruder list was refused whole, so a real preset lost its temperature and pressure advance
+
+**Found 2026-12-10** while answering "will my OrcaSlicer profiles work here": the owner's exported
+Voron 2.4 preset applied **3 of 14** filament keys, and the keys that fell out were exactly the ones
+that matter — `nozzle_temperature`, `nozzle_temperature_initial_layer`, `hot_plate_temp`,
+`filament_flow_ratio`, `pressure_advance`, `filament_max_volumetric_speed`, reported as
+*"unconverted: value spelling this engine rejects"*.
+
+**Cause.** Both dialects write every extruder-scoped setting as a list, because one preset can serve a
+machine with several nozzles — `nozzle_temperature = ["215", "220", "220"]`,
+`filament_flow_ratio = ["0.969", "nil"]`. The preset reader joins an array with commas and the scalar
+reader then refuses `"215,220,220"`, so the setting is dropped and the slice silently runs on defaults.
+
+**Fix.** `parse::first_extruder` takes the first field for every *scalar* reader (numbers, booleans):
+one extruder means entry zero is the value. Settings that are lists in their own right — the bed
+polygon, extruder offsets — keep every field because they are read by their own parser. The same
+change exposed its neighbour: `enable_pressure_advance` is renamed onto this engine's one
+`pressure_advance` number, so an on word reaching the number reader set the advance **to 1.0**
+whenever the permission appeared after the value; it is now read as a permission (on keeps the number,
+off zeroes it).
+
+**Measured**, `hfw-cli fixtures/cube.stl --preset "<their filament preset>"`: **3 applied, 6 unconverted
+→ 9 applied, 0 unconverted** (of 14 keys; the 4 remaining are `from`/`version`/`filament_settings_id`/
+`compatible_printers` metadata). The slice now carries their 215 °C, 210 °C first layer, 65/60 °C bed,
+0.969 flow and 0.05 pressure advance.
+
+**Not fixed, found on the way.** Applying the three presets *in sequence* ends with pressure advance 0
+even though each applies it alone: the printer or process intake recomputes the settings and drops it
+(the file's own audit line says `pressure_advance is 0`). Recorded rather than papered over.
+
 ## The crossing count counted wipes, and counted a move that leaves the bead it starts on
 
 **Found 2026-12-10**, while preparing one printed part that could answer several questions at once.

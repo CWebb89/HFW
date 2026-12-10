@@ -360,6 +360,33 @@ impl PrinterConfig {
             let (name, intake) = resolve(key);
             match intake {
                 Intake::Applied | Intake::Partial => {
+                    // A permission is not a value. Both dialects write
+                    // `enable_pressure_advance` beside `pressure_advance`, and the rename table maps
+                    // both onto this engine's one number, so an on word used to reach the number
+                    // reader and set the advance *to 1.0* whenever the permission came last in the
+                    // file (alphabetical order puts it first, which is the only reason this stayed
+                    // hidden). On means "use the number beside me", off means zero: this engine's 0
+                    // already spells "off", so an on word changes nothing.
+                    if key == "enable_pressure_advance" {
+                        let word = value
+                            .split([',', ' '])
+                            .next()
+                            .unwrap_or("")
+                            .trim()
+                            .to_ascii_lowercase();
+                        match word.as_str() {
+                            "1" | "true" | "on" | "yes" | "enabled" | "enable" => {
+                                report.record(key, intake);
+                                continue;
+                            }
+                            "0" | "false" | "off" | "no" | "disabled" | "disable" => {
+                                config.pressure_advance = 0.0;
+                                report.record(key, intake);
+                                continue;
+                            }
+                            _ => {}
+                        }
+                    }
                     let scaled = convert_value(&name, value);
                     if name == "start_gcode" || name == "end_gcode" {
                         if name == "start_gcode" {
@@ -1447,6 +1474,51 @@ accel_to_decel_enable = 1
         let preset = Preset::parse("support_material = none\n").expect("parses");
         let (config, _report) = PrinterConfig::from_preset(&preset);
         assert!(!config.support);
+    }
+
+    /// A per-extruder list is one setting, and this engine's extruder is its first entry.
+    ///
+    /// Both dialect writers export every extruder-scoped setting as a list, because one preset can
+    /// serve a machine with several nozzles. Read as a scalar, the list used to be refused whole, so
+    /// a real OrcaSlicer Voron 2.4 export lost its nozzle temperature, flow ratio, pressure advance
+    /// and volumetric limit without the slice failing (`docs/BUGS.md`, the preset-intake entry).
+    #[test]
+    fn a_per_extruder_list_takes_the_first_extruder() {
+        let preset = Preset::parse(
+            r#"{"nozzle_temperature": ["215", "220", "220"], "filament_flow_ratio": ["0.969", "nil"], "pressure_advance": ["0.05", "0.02"], "enable_pressure_advance": ["1", "0"]}"#,
+        )
+        .expect("parses");
+        let (config, report) = PrinterConfig::from_preset(&preset);
+        assert_eq!(report.count(Intake::Unconverted), 0, "{:?}", report.gaps());
+        assert!((config.nozzle_temp - 215.0).abs() < 1e-9);
+        assert!((config.flow - 0.969).abs() < 1e-9);
+        assert!(
+            (config.pressure_advance - 0.05).abs() < 1e-9,
+            "nozzle {} flow {} pa {} gaps {:?}",
+            config.nozzle_temp,
+            config.flow,
+            config.pressure_advance,
+            report.gaps()
+        );
+    }
+
+    /// The bed polygon is a list in its own right, and keeps every corner.
+    #[test]
+    fn a_list_valued_setting_keeps_every_field() {
+        let preset = Preset::parse(r#"{"printable_area": ["0x0", "350x0", "350x350", "0x350"]}"#)
+            .expect("parses");
+        let (config, report) = PrinterConfig::from_preset(&preset);
+        assert_eq!(report.count(Intake::Unconverted), 0, "{:?}", report.gaps());
+        assert!(
+            (config.bed_x - 350.0).abs() < 1e-6,
+            "bed_x is {}",
+            config.bed_x
+        );
+        assert!(
+            (config.bed_y - 350.0).abs() < 1e-6,
+            "bed_y is {}",
+            config.bed_y
+        );
     }
 
     #[test]
