@@ -11,15 +11,15 @@ checks it. It is the engine the Rust application (`~/dev/NextLayer-rust`) links 
 
 | what | number | what it means | how it is measured |
 |---|---|---|---|
-| Settings coverage | **312 of 374** (83 %) | of every setting the reference dialect defines and a one-extruder machine can use, 312 change the output | `python3 tools/gen-settings-ledger.py --check` |
-| Single-extruder coverage | **312 of 318** (98 %) | the same, ignoring the 56 rows that need a second extruder | same |
+| Settings coverage | **314 of 374** (84 %) | of every setting the reference dialect defines and a one-extruder machine can use, 314 change the output | `python3 tools/gen-settings-ledger.py --check` |
+| Single-extruder coverage | **314 of 318** (99 %) | the same, ignoring the 56 rows that need a second extruder | same |
 | Automated gate | **88 sections, 753 tests (13 skipped), all passing** | every feature is exercised by running the real program and reading the real file | `fish scripts/test-hfw.fish` |
 | Deposit vs the model | **−0.48 % to +0.31 %** on five fixtures | the plastic in the file against the volume the mesh encloses — the only standard no slicer can move | `scripts/oracle.py cube.stl sphere.stl torus.stl cone.stl stress_gear.stl --density 1.0 --truth` |
 
-The 62 unapplied settings are bucketed by cost in `SETTINGS-GAPS.md`: 56 need a toolchanger, 1 is
-the wipe tower's acceleration (also toolchange), and **5 are real work** — lightning infill, snug
-support, travel routing outside the part, and the two volumetric-rate slopes. The 11 rows the ledger
-does not score are colour mixing, purge and wipe volumes, which mean nothing to one extruder.
+The 60 unapplied settings are bucketed by cost in `SETTINGS-GAPS.md`: 56 need a toolchanger, 1 is
+the wipe tower's acceleration (also toolchange), and **3 are real work** — lightning infill, snug
+support, and shell-level travel planning inside an island. The 11 rows the ledger does not score are
+colour mixing, purge and wipe volumes, which mean nothing to one extruder.
 
 ## The parity panel, re-measured 2026-12-10
 
@@ -112,7 +112,6 @@ layer. It is not visible as a hole; it is visible as a surface that comes out ve
 | Lightning infill | a week | reported as a pattern, not printed: it is a spanning tree from the top surface, not a fill of the area |
 | Snug and organic support | days | normal and tree exist |
 | Travel routing outside the part | days | the router handles one layer's loops; a whole-layer ordering is the missing piece |
-| The two volumetric-rate slopes | days | solved per bead path; upstream splits moves at a width boundary |
 | Tiled distance field | 2–3 days | a 200 mm plate at 0.05 mm is refused by `MAX_FIELD_CELLS` rather than run; no output changes |
 | Per-object key breadth | a week | 52 keys reach an object; regions and height ranges work, the panel's full list does not |
 | A gated differential corpus | days | the oracle runs at fixture level; it is not driven through libslic3r's API |
@@ -124,9 +123,8 @@ layer. It is not visible as a hole; it is visible as a surface that comes out ve
 
 1. **Print the sheet** (`PRINT-TESTS.md`). It is the only instrument that can judge a wall, a seam
    and a bridge, and it needs no code. Everything below waits on what it says.
-2. **The four ledger rows that are real work**, cheapest first: the volumetric-rate slopes' remaining
-   move split, shell-level planning inside an island (`avoid_crossing_perimeters`), snug support,
-   lightning infill.
+2. **The three ledger rows that are real work**, cheapest first: shell-level planning inside an
+   island (`avoid_crossing_perimeters`), snug support, lightning infill.
 3. **Breadth**, not mechanism: more per-object keys (52 reach an object), the tiled field (no output
    change), AMF. The engine is at performance parity and behind on breadth, not on geometry.
 
@@ -134,6 +132,13 @@ layer. It is not visible as a hole; it is visible as a surface that comes out ve
 
 Newest first; each has its measurement and repro in `docs/BUGS.md`.
 
+- **DECISION-39 (2026-12-10): the volumetric-rate slope is held on the move, and ramped.** The cap
+  used to be solved once per bead path against its widest section, which put the whole step on the
+  path's first move. It is now solved on the move being written and ramped: a move too short to take
+  the step stops on the ramp and the next continues from there. `scripts/rate-slope.py` on
+  `fixtures/taper_wall.stl` at 4 mm³/s²: worst step over one move 110.4 → **4.6**, worst over 20 ms
+  of toolpath 52.5 → **3.7**. OrcaSlicer 2.5 does not honour the setting at all (byte-identical file
+  at 0 and 4), so it cannot be the judge here; the ledger's two rows are now applied.
 - **DECISION-38 (2026-12-10): the vertical-shell band is laid while it is narrower than a bead.**
   `band_for` used to floor the band to whole beads, so a boundary that recedes less than one bead over
   the skin window earned no band at all — every layer of a sphere whose recession never reaches 0.4 mm.

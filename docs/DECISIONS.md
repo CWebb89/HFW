@@ -1592,3 +1592,46 @@ sliced again behind it: 4 043 -> 4 054 mm of filament, 929 -> 931 crossings, 46.
 
 **Reverses** by returning `floor(recession / width) * width` again;
 `a_band_under_one_bead_wide_is_still_laid` fails, and so does the corpus job `sphere-0.2`.
+
+
+## DECISION-39 — the volumetric-rate slope is held on the move, and it ramps
+
+**The question.** `max_volumetric_extrusion_rate_slope_positive` and `_negative` cap how fast the
+plastic rate may change along the toolpath, in mm3/s2. The engine solved that cap once per bead path,
+against the widest section on it. A path has one speed, so the entire step landed on the path's first
+move — the one interval over which a machine cannot absorb it, which is why the ledger rows were
+`partial` with the sentence "what is not done is what upstream does: splitting the move".
+
+**Choice.** Solve the cap on the move that is written, and ramp. A move's reachable rate is
+`(prev + sqrt(prev^2 + 4 k s L)) / 2` for a rising rate and the same expression with a minus inside
+for a falling one, where `s` is the bead's section, `L` its length and `k` the cap; a move too short
+to absorb the whole step lands on that ramp at its own speed and the next move carries on from there.
+By construction `|r - prev| = k x (L / v)` exactly on the ramp, which is the cap's own definition.
+
+**Why not split the move.** Upstream splits an extrusion move at a rate boundary; the same behaviour
+falls out of ramping without touching the geometry: the moves already exist at the path's own
+vertices, and each one now carries the rate its own length can hold. No geometry moves, so the deposit,
+the plan and the verifier are unchanged — only `F` words.
+
+**Measured**, `scripts/rate-slope.py fixtures/taper_wall.stl --cap 4` at a 4 mm3/s2 cap and the
+	exttt{/tmp} profile that sets both slopes:
+
+| file | worst step over one move | worst over 20 ms of toolpath |
+| --- | ---: | ---: |
+| before the ramp | 110.4 | 52.5 |
+| after the ramp | **4.6** | **3.7** |
+| OrcaSlicer 2.5, same model and cap | 395.9 | 395.9 |
+
+The 4.6 is the file's own rounding: `F` is written to a whole mm/min and `;WIDTH:` only when it
+changes by 0.02 mm, so the instrument reads a section slightly different from the one the writer used.
+**The reference cannot judge this row**: OrcaSlicer 2.5 writes a byte-identical file with the slope at
+0 and at 4, in the process preset and in the filament preset, so it does not honour the key at all.
+
+**Cost.** Only when a slope is set: a bead ramps up over its first few moves instead of jumping, so a
+profile that asks for the cap prints slightly slower (the estimate follows, because the estimate is
+built from the emitted speeds). With both slopes at 0 — every shipped profile — the writer takes the
+old path exactly, so no panel, corpus or gate number moves.
+
+**Reverses** by deleting `Writer::ramped_speed` and its call;
+`the_rate_slope_cap_is_held_on_the_move_that_is_written` fails at 110 mm3/s2.
+

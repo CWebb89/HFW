@@ -1596,7 +1596,7 @@ pub const ROWS: &[Row] = &[
         location: "Print",
         kind: "double",
         unit: "mm³/s²",
-        status: "partial",
+        status: "applied",
     },
     Row {
         name: "max_volumetric_extrusion_rate_slope_positive",
@@ -1604,7 +1604,7 @@ pub const ROWS: &[Row] = &[
         location: "Print",
         kind: "double",
         unit: "mm³/s²",
-        status: "partial",
+        status: "applied",
     },
     Row {
         name: "max_volumetric_speed",

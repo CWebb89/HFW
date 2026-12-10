@@ -24,8 +24,8 @@ slices through `hfw-cli`; it is where screen comparison happens, not where work 
 
 ## Standing
 
-**385 settings defined, 374 applicable to one extruder, 312 applied (83 %), 5 partial, 57 missing.
-Outside the multi-material bucket: 312 of 318 (98 %).** Panel against **OrcaSlicer** (the judge is
+**385 settings defined, 374 applicable to one extruder, 314 applied (84 %), 3 partial, 57 missing.
+Outside the multi-material bucket: 314 of 318 (99 %).** Panel against **OrcaSlicer** (the judge is
 named and version-pinned; PrusaSlicer is context): median 0.8 %, no row above both references, and on
 the two models where the references agree within 2 % the engine is within 1 %. Against the model's
 own volume at 100 % density it is −0.48 % to +0.31 % on five fixtures (bridge30 reads +2.48 %: its
@@ -84,7 +84,7 @@ Recorded in `BUGS.md`; no work is planned.
   on, and dry the filament. That is a profile question, not an engine one, and it is the cheapest
   test of the damp-filament theory.
 
-### 5. The five ledger rows that are real work
+### 5. The three ledger rows that are real work
 
 Cheapest first. Each changes a one-extruder print, and each has a measurement in
 `SETTINGS-GAPS.md`:
@@ -94,7 +94,9 @@ Cheapest first. Each changes a one-extruder print, and each has a measurement in
 | `fill_pattern` (lightning) | a spanning tree grown down from the top surface, worth a week on its own; every other pattern is drawn |
 | `support_material_style` (snug) | a boundary-following variant of the grid body; organic is a second tree generator |
 | `avoid_crossing_perimeters` | islands are ordered and printed one at a time (`DECISION-36`); what is left is shell-level planning inside an island, and routing outside the part |
-| `max_volumetric_extrusion_rate_slope_positive` / `_negative` | solved per bead path today; upstream splits the move at a width boundary |
+
+The two volumetric-rate slopes left this list on 2026-12-10: the cap is now solved on the move that
+is written and ramped across the moves of a widening bead (`DECISION-39`, `scripts/rate-slope.py`).
 
 The 56 multi-material rows are **not** in this list. They become work when a toolchanger exists.
 

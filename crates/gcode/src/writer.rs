@@ -3513,7 +3513,15 @@ impl Writer<'_> {
             }
             taper /= (to - from + 1) as f64;
             let width = width * taper;
-            let volume = len * section_area(path.feature, width, height) * flow;
+            let section = section_area(path.feature, width, height) * flow;
+            let volume = len * section;
+            // The rate slope limit is applied here, on the move that is about to be written,
+            // and it ramps: a run whose section cannot absorb the whole step emits a speed
+            // that lands the rate exactly on the cap, and the next run continues from there.
+            // Capping the *path's* speed instead (which is what the plan did on its own)
+            // leaves the whole step at the path's first move, which is the one place the
+            // machine cannot absorb it (docs/BUGS.md, the rate-slope entry).
+            let speed = self.ramped_speed(section, len, speed);
             let delta = if self.cfg.volumetric_e {
                 volume
             } else {
@@ -3612,9 +3620,53 @@ impl Writer<'_> {
                 accel: self.path_accel,
                 dir: [self.last_dir.x, self.last_dir.y, 0.0],
             });
+            self.last_rate = section * speed;
         }
         if let Some(spiral) = self.spiral.take() {
             self.z = spiral.from + spiral.rise;
+        }
+    }
+
+    /// The speed this move may run at without stepping the volumetric rate too fast.
+    ///
+    /// The plastic in the nozzle is a spring: the rate cannot climb faster than the
+    /// profile's slope allows without arriving late and wide. A move has one speed, so the
+    /// step it carries is the whole difference between its own rate and the previous
+    /// move's — and what makes that tolerable is spreading it over the move's own length.
+    /// Solving the ramp over the move gives the reachable rate
+    /// `(prev + sqrt(prev^2 + 4 k s L)) / 2` for a rising rate and the same expression
+    /// with a minus inside for a falling one, where `s` is the bead's section and `L` its
+    /// length; a move shorter than that lands on the ramp instead of jumping past it, and
+    /// the following move carries on from where it stopped.
+    fn ramped_speed(&mut self, section: f64, len: f64, speed: f64) -> f64 {
+        let up = self.cfg.max_volumetric_rate_slope_positive;
+        let down = self.cfg.max_volumetric_rate_slope_negative;
+        if (up <= 0.0 && down <= 0.0) || section <= 1e-12 || len <= 1e-9 {
+            return speed;
+        }
+        let target = section * speed;
+        let prev = self.last_rate;
+        if prev <= 0.0 {
+            return speed;
+        }
+        let reach = if target > prev && up > 0.0 {
+            Some(0.5 * (prev + (prev * prev + 4.0 * up * section * len).sqrt()))
+        } else if target < prev && down > 0.0 {
+            let disc = (prev * prev - 4.0 * down * section * len).max(0.0);
+            Some(0.5 * (prev + disc.sqrt()))
+        } else {
+            None
+        };
+        match reach {
+            Some(reach) => {
+                let rate = if target > prev {
+                    target.min(reach)
+                } else {
+                    target.max(reach)
+                };
+                (rate / section).max(1e-3)
+            }
+            None => speed,
         }
     }
 }

@@ -879,7 +879,7 @@ pub const APPLIED: &[(&str, &str)] = &[
     ("wipe", "wipe"),
 ];
 
-/// Engine setting -> this crate's key, semantics differ (20).
+/// Engine setting -> this crate's key, semantics differ (18).
 pub const PARTIAL: &[(&str, &str)] = &[
     ("avoid_crossing_perimeters", "avoid_crossing_perimeters"),
     ("brim_width", "brim_loops"),
@@ -892,14 +892,6 @@ pub const PARTIAL: &[(&str, &str)] = &[
     ("machine_max_jerk_x", "machine_max_jerk_x"),
     ("machine_max_jerk_y", "machine_max_jerk_y"),
     ("machine_max_jerk_z", "machine_max_jerk_z"),
-    (
-        "max_volumetric_extrusion_rate_slope_negative",
-        "max_volumetric_extrusion_rate_slope_negative",
-    ),
-    (
-        "max_volumetric_extrusion_rate_slope_positive",
-        "max_volumetric_extrusion_rate_slope_positive",
-    ),
     ("min_print_speed", "min_speed_factor"),
     ("perimeter_generator", "perimeter_generator"),
     ("retract_before_wipe", "retract_before_wipe"),

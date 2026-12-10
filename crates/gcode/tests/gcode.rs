@@ -3105,3 +3105,45 @@ fn the_move_plan_is_deterministic() {
         "the same input recorded a different move list"
     );
 }
+
+/// The rate slope cap is held on the move that is written, not on the path it came from.
+///
+/// A bead whose width changes inside itself used to carry one speed, so the whole step
+/// landed on its first move — the one interval over which a machine cannot absorb it. The
+/// cap is now solved per move and ramped: a move too short to take the whole step stops on
+/// the ramp and the next move carries on from there. `scripts/rate-slope.py` on
+/// `fixtures/taper_wall.stl` at a cap of 4 mm3/s2 measures the worst step over one move
+/// at 110.4 before this and 4.6 after (the remainder is the file's own rounding of `F`
+/// and `;WIDTH:`), and the worst over 20 ms of toolpath at 52.5 before and 3.7 after.
+#[test]
+fn the_rate_slope_cap_is_held_on_the_move_that_is_written() {
+    let cap = 4.0;
+    let mut cfg = voron();
+    cfg.max_volumetric_rate_slope_positive = cap;
+    cfg.max_volumetric_rate_slope_negative = cap;
+    let (gcode, _job) = make("taper_wall.stl", &cfg);
+    let mut worst = 0.0f64;
+    let mut previous: Option<f64> = None;
+    for m in &gcode.moves.moves {
+        if m.kind != MoveKind::Extrude || m.speed <= 0.0 {
+            continue;
+        }
+        let len = ((m.end[0] - m.start[0]).powi(2) + (m.end[1] - m.start[1]).powi(2)).sqrt();
+        if len <= 1e-9 {
+            continue;
+        }
+        if let Some(before) = previous {
+            let step = (m.flow - before).abs() / (len / m.speed);
+            worst = worst.max(step);
+        }
+        previous = Some(m.flow);
+    }
+    assert!(
+        worst > 0.0,
+        "no extruding move was recorded, so the check measured nothing"
+    );
+    assert!(
+        worst <= cap * (1.0 + 1e-6),
+        "a move steps the volumetric rate at {worst:.2} mm3/s2 against a cap of {cap}"
+    );
+}

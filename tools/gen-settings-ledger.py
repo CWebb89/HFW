@@ -713,17 +713,24 @@ HFW_CAVEATS = {
         "large base prints solid while the base around it keeps its sparse fill",
     ),
     "max_volumetric_extrusion_rate_slope_positive": (
-        "partial",
-        "solved per bead path against the widest section on it, so a widening bead "
-        "cannot push its own rate past the cap and a narrowing one pays its wide "
-        "end's price. What is not done is what upstream does: splitting the move, "
-        "so that two beads of different width meeting at a path boundary cannot "
-        "step the rate between them. Measured on taper_wall, that boundary step "
-        "reaches 6.2 mm3/s2 against a 4 mm3/s2 cap",
+        "applied",
+        "solved on the move that is written, against that move's own section and "
+        "length, and ramped: a move too short to absorb the whole step stops on the "
+        "ramp and the next one carries on from there, so a path that widens inside "
+        "itself rises across its moves instead of stepping once at its start. "
+        "`scripts/rate-slope.py fixtures/taper_wall.stl` at a 4 mm3/s2 cap: the worst "
+        "step over one move is 4.6 (what is left is the file's own rounding of `F`) "
+        "and the worst over 20 ms of toolpath is 3.7; before the ramp they were 110.4 "
+        "and 52.5. OrcaSlicer's own file on the same model and cap is 395.9, because "
+        "OrcaSlicer 2.5 does not honour the key: its file is byte-identical with the "
+        "slope set to 0 and to 4, in the process preset and in the filament preset",
     ),
     "max_volumetric_extrusion_rate_slope_negative": (
-        "partial",
-        "the same solve and the same gap for the falling direction",
+        "applied",
+        "the same ramp for the falling direction: a move that would drop the rate "
+        "faster than the slope allows is sped up toward the previous rate, capped by "
+        "the profile's own maximum speed, and a move too short to reach it lands on "
+        "the ramp like the rising case",
     ),
     "support_material_synchronize_layers": (
         "applied",

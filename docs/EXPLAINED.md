@@ -101,8 +101,8 @@ quoted here; speed has not been the limiting factor since the wall rewrite.
 ### 3b. Do the same settings do the same thing? — 98 % of the ones one extruder can use
 
 The reference dialect defines **385 settings**. Of those, **374 apply to a machine with one
-extruder**; **312 change HFW's output** (83 %). Ignore the 56 that need a second extruder and it is
-**312 of 318 (98 %)**.
+extruder**; **314 change HFW's output** (84 %). Ignore the 56 that need a second extruder and it is
+**314 of 318 (99 %)**.
 
 That last sentence is the one to remember, because the 83 % is misleading: most of the missing 62
 are settings that mean nothing without a second extruder. The remaining five that a one-extruder
