@@ -1410,7 +1410,17 @@ fn wipe_drags_the_nozzle_back_before_the_travel() {
     let mut wipes = 0;
     let lines: Vec<&str> = gcode.text.lines().collect();
     for (i, line) in lines.iter().enumerate() {
-        if line.starts_with("G1 E-") && i + 1 < lines.len() && lines[i + 1].starts_with("G1 X") {
+        // A wipe is marked, because it is a non-extruding move along material laid a moment
+        // ago and a reader that cannot tell it from a travel counts it as crossing a printed
+        // perimeter: with `wipe` on, that read 2 208 crossings against 931 on a file whose
+        // travels had not moved at all.
+        if line.starts_with("G1 E-") && lines.get(i + 1) == Some(&";WIPE") {
+            assert!(
+                lines
+                    .get(i + 2)
+                    .is_some_and(|next| next.starts_with("G1 X")),
+                "the wipe marker must sit on the move it names"
+            );
             wipes += 1;
         }
     }

@@ -33,6 +33,36 @@ open question.
 
 
 
+## The crossing count counted wipes, and counted a move that leaves the bead it starts on
+
+**Found 2026-12-10**, while preparing one printed part that could answer several questions at once.
+The owner asked whether the retraction and wipe changes could be judged on the same Benchy as the
+engine fixes, so the two profiles' *files* were compared before printing anything — and a profile
+that only turned `wipe` on reported **1 992** travels crossing a printed perimeter against **931**
+for the same slice without it, on a file whose travels had not otherwise moved.
+
+Two causes, both in the counters rather than in the motion:
+
+1. **A wipe is a non-extruding move along the bead it just laid.** By construction every segment it
+   can cross is material laid one move ago, so it is not a scar and not a crossing. The writer now
+   marks it `;WIPE` and both counters — the writer's own and the verifier's — skip the marked move.
+2. **A move that begins *on* a printed segment has not crossed it.** After a wipe the nozzle sits on
+   the bead, so the following travel starts on a segment and was counted as crossing it.
+
+**Measured**, `3DBenchy.stl` at `~/print-test/pla215.cfg`, 3 walls, 15 %:
+
+| | wipe off | wipe on |
+| --- | ---: | ---: |
+| before | 931 | 2 208 |
+| after both exclusions | **933** | **1 240** |
+
+The 933 against 931 is the start-on exclusion changing two routing decisions (the router asks the
+same question), not a regression. **The residual on the wipe file is named rather than chased:** a
+2 mm wipe along a bead of 15 mm radius leaves the nozzle **0.13 mm off** the bead (the wipe runs
+straight while the bead curves), which is past the 0.02 mm "starts on" tolerance, so the following
+travel begins beside the bead and counts once. It is a counting artefact on a curved wall, not a
+scar, and no decision depends on it.
+
 ## B-11 — the vertical-shell band was filled across the ring, so 9-18 % of it was never laid (fixed 2026-12-09)
 
 **Symptom.** After B-10 the skin class was the panel's deficit: sphere **−18.0 %** (671.5 mm³ against a

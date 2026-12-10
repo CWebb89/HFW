@@ -72,10 +72,10 @@ verdict:  the bridge class passes: straight, unbroken strands with no sag, which
 
 ```
 file:       ~/print-test/benchy-hfw.gcode (re-sliced after DECISION-37, then
-            again after DECISION-38; the earlier file is kept as
-            ~/print-test/benchy-hfw-9b504ea.gcode)
-layers:     240, 4 054 mm of filament, 12.09 g, about 47 minutes
-verifier:   PASS (240 layers); 931 travels cross a printed perimeter, down from
+            again after DECISION-38 and the crossing-counter fix; the first file is
+            kept as ~/print-test/benchy-hfw-9b504ea.gcode)
+            240 layers, 4 054 mm of filament, 12.09 g, 46.9 minutes
+verifier:   PASS (240 layers); 933 travels cross a printed perimeter, down from
             1 196 before the fill rows were joined and 1 263 before islands
 printed:    Klipper ran the previous file in 3 290 s (54.8 min) and used 4 065 mm
             of filament against the 4 055 the estimate said, so the machine
@@ -87,5 +87,11 @@ look at:    seam down the hull, the hull line, the chimney, the overhang
 The verifier reports **931 travels that cross a printed perimeter** on this model:
 1 263 before islands were ordered (DECISION-36) and 1 196 before the fill rows were
 joined (DECISION-37); the vertical shell band (DECISION-38) added two, and the
-eleven millimetres of filament it added are its rings. Look for scars or hairs where the nozzle crossed a wall, a
+eleven millimetres of filament it added are its rings. The counter itself had been
+counting wipes and re-departures (BUGS.md, "The crossing count counted wipes"); wipe is off
+in this profile, so the number moved by the two routing decisions that fix touches.
+
+The same model at `~/print-test/pla215-dry.cfg` (retract 0.8 / 0.6 mm, wipe 2 mm) is
+`~/print-test/benchy-hfw-dry.gcode`: the same 4 054 mm of filament, 2 500 retractions
+against 2 001, 48.4 minutes. Look for scars or hairs where the nozzle crossed a wall, a
 hair field on the deck and in the arch, and the seam on the stern.

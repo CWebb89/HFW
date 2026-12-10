@@ -78,7 +78,7 @@ Recorded in `BUGS.md`; no work is planned.
 
 - **Internal bridges lift 687 times.** A bridge bead is anchored at both ends, so the fill-row join
   excludes it; joining two of them would print across the span. That needs its own rule.
-- **Shell-level planning inside an island.** The remaining 929 crossings are hops between the hull,
+- **Shell-level planning inside an island.** The remaining 933 crossings are hops between the hull,
   the cabin and the chimney, which one island joins through the deck fill (`DECISION-36`).
 - **The hairs are partly settings**: `retract_len` 0.5 → 0.8, `retract_min_travel` 1.5 → 0.6, wipe
   on, and dry the filament. That is a profile question, not an engine one, and it is the cheapest

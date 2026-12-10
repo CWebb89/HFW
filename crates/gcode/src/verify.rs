@@ -125,6 +125,21 @@ fn gap_type(tag: &str) -> bool {
     tag == "Gap infill"
 }
 
+/// How close a move's start has to be to a printed segment to be starting on it.
+const START_ON_TOLERANCE: f64 = 0.02;
+
+/// True when `p` lies within `tol` of the segment `c`-`d`.
+fn point_near(p: (f64, f64), c: (f64, f64), d: (f64, f64), tol: f64) -> bool {
+    let (dx, dy) = (d.0 - c.0, d.1 - c.1);
+    let len2 = dx * dx + dy * dy;
+    if len2 <= 1e-18 {
+        return ((p.0 - c.0).powi(2) + (p.1 - c.1).powi(2)).sqrt() <= tol;
+    }
+    let t = (((p.0 - c.0) * dx + (p.1 - c.1) * dy) / len2).clamp(0.0, 1.0);
+    let foot = (c.0 + t * dx, c.1 + t * dy);
+    ((p.0 - foot.0).powi(2) + (p.1 - foot.1).powi(2)).sqrt() <= tol
+}
+
 /// True when `a`-`b` crosses `c`-`d`; touching an endpoint does not count.
 fn segments_cross(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
     if b.0.max(a.0) < c.0.min(d.0)
@@ -349,6 +364,11 @@ pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
     let mut in_perimeter = false;
     let mut in_gap = false;
     let mut walls: Vec<((f64, f64), (f64, f64))> = Vec::new();
+    // A wipe retraces the bead it just laid, so it is not a travel crossing a printed
+    // perimeter: the writer marks it `;WIPE` and the move that follows the marker is
+    // skipped. Without this a profile with `wipe` on read as 1 992 crossings against 931,
+    // on a file whose travels had not moved at all.
+    let mut wipe_next = false;
     let (mut low, mut high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     let half_x = if cfg.origin_center {
         0.5 * cfg.bed_x
@@ -379,6 +399,8 @@ pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
                 in_gap = gap_type(kind.trim());
             } else if let Some(h) = tag.strip_prefix("HEIGHT:") {
                 height = h.trim().parse().unwrap_or(f64::NAN);
+            } else if tag == "WIPE" {
+                wipe_next = true;
             }
             continue;
         }
@@ -727,12 +749,19 @@ pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
                     _ => {
                         if distance > 1e-6 {
                             r.est_seconds += distance / speed;
-                            if moved_xy
-                                && walls
-                                    .iter()
-                                    .any(|&(c, d)| segments_cross(previous, (x, y), c, d))
-                            {
-                                r.travel_crossings += 1;
+                            let retraces = std::mem::take(&mut wipe_next);
+                            if moved_xy && !retraces {
+                                // A move that begins on a printed segment has not crossed
+                                // it: after a wipe the nozzle sits in the middle of the bead
+                                // it just laid, so every following travel starts on one.
+                                let begins_on = |&(c, d): &((f64, f64), (f64, f64))| {
+                                    point_near(previous, c, d, START_ON_TOLERANCE)
+                                };
+                                if walls.iter().any(|&(c, d)| {
+                                    !begins_on(&(c, d)) && segments_cross(previous, (x, y), c, d)
+                                }) {
+                                    r.travel_crossings += 1;
+                                }
                             }
                         }
                     }

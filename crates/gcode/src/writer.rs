@@ -1317,6 +1317,14 @@ fn crosses(a: V2, b: V2, segments: &[(V2, V2)]) -> bool {
     let lo = V2::new(a.x.min(b.x), a.y.min(b.y));
     let hi = V2::new(a.x.max(b.x), a.y.max(b.y));
     segments.iter().any(|&(c, d)| {
+        // A move that *begins* on a printed segment has not crossed it. After a wipe the
+        // nozzle sits in the middle of the bead it just laid, so every following travel
+        // starts on a segment and was being counted as crossing it: with `wipe` on, the
+        // Benchy's count read 1 338 against 931 without it (`verify.rs` makes the same
+        // exclusion, which is what keeps the two counts equal).
+        if point_near(a, c, d, START_ON_TOLERANCE) {
+            return false;
+        }
         let slo = V2::new(c.x.min(d.x), c.y.min(d.y));
         let shi = V2::new(c.x.max(d.x), c.y.max(d.y));
         if shi.x < lo.x || slo.x > hi.x || shi.y < lo.y || slo.y > hi.y {
@@ -1324,6 +1332,21 @@ fn crosses(a: V2, b: V2, segments: &[(V2, V2)]) -> bool {
         }
         straddles_edges(a, b, c, d)
     })
+}
+
+/// How close a move's start has to be to a printed segment to be starting on it.
+const START_ON_TOLERANCE: f64 = 0.02;
+
+/// True when `p` lies within `tol` of the segment `c`–`d`.
+fn point_near(p: V2, c: V2, d: V2, tol: f64) -> bool {
+    let (dx, dy) = (d.x - c.x, d.y - c.y);
+    let len2 = dx * dx + dy * dy;
+    if len2 <= 1e-18 {
+        return ((p.x - c.x).powi(2) + (p.y - c.y).powi(2)).sqrt() <= tol;
+    }
+    let t = (((p.x - c.x) * dx + (p.y - c.y) * dy) / len2).clamp(0.0, 1.0);
+    let foot = V2::new(c.x + t * dx, c.y + t * dy);
+    p.dist(foot) <= tol
 }
 
 /// True when two segments cross, with a touch at an endpoint not counting.
@@ -3027,11 +3050,12 @@ impl Writer<'_> {
             V2::new(self.snap(self.pos.x), self.snap(self.pos.y)),
             V2::new(self.snap(to.x), self.snap(to.y)),
         );
-        let head = V2::new(self.printed(from.x), self.printed(from.y));
-        let tail = V2::new(self.printed(arrived.x), self.printed(arrived.y));
-        if crosses(head, tail, &self.drawn_printed) {
-            self.stats.travel_crossings += 1;
-        }
+        // Not counted as a crossing, and marked so the verifier can make the same exclusion
+        // from the file: a wipe runs backwards along the bead it just laid, so every segment
+        // it could cross is one laid a moment ago. Without the marker a profile with `wipe`
+        // on read as 1 992 crossings against 931, on a file whose travels had not moved.
+        let _ = writeln!(self.out, ";WIPE");
+        let _ = (from, arrived);
         let _ = writeln!(
             self.out,
             "G1 X{:.3} Y{:.3} F{:.0}",
