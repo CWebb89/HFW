@@ -1587,7 +1587,8 @@ layers of a hundred and fifty.
 (-8.5 -> +0.6 % of OrcaSlicer's 782.6), total 4830.1 -> 4897.4 (-1.0 -> +0.4 %), and z = 19.20, the
 layer this was opened for, is filled. Twelve-model panel: sphere +67.3, torus +34.1, the Benchy
 +27.9 mm3; every other row unchanged to 0.1 mm3. Deposit against the model's own volume at 100 %
-density is unchanged, because the band lies inside solid fill there.
+density is unchanged, because the band lies inside solid fill there. The Benchy's print file was
+sliced again behind it: 4 043 -> 4 054 mm of filament, 929 -> 931 crossings, 46.8 -> 46.9 minutes.
 
 **Reverses** by returning `floor(recession / width) * width` again;
 `a_band_under_one_bead_wide_is_still_laid` fails, and so does the corpus job `sphere-0.2`.

@@ -43,7 +43,7 @@ four sides, no zits, no holes), the 3-wall cube (X 20.13, Y 20.08, Z 20.05, no l
 walls, one tiny top-surface gap) and bridge30 (strands straight and unbroken, no sag; the pillar
 walls rough). The Benchy is printed too, and it is the one that found defects: a hair field, a seam
 that was not aligned, and 7 022 unretracted hops. Two of those are fixed (`DECISION-36`, `37`); the
-next action is to print the re-sliced Benchy (`~/print-test/benchy-hfw.gcode`, 46.8 min) and judge
+next action is to print the re-sliced Benchy (`~/print-test/benchy-hfw.gcode`, 46.9 min) and judge
 the seam, the hairs and the hull line against what the file now says.
 
 ### 2. The vertical-shell band — done 2026-12-10
