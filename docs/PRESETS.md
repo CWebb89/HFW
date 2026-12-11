@@ -66,6 +66,18 @@ counts.
 that wants a guarantee rather than a report. It is off by default deliberately:
 an engine that rejects a user's preset teaches them nothing.
 
+
+### Values whose meaning differs, not only their name
+
+A name that matches is half of an import. Three families in an OrcaSlicer file carry a *value*
+whose meaning is not the one this engine's field takes, and each needs its own rule:
+
+| OrcaSlicer writes | means | this engine reads |
+|---|---|---|
+| `line_width = 100%`, `bridge_line_width = 100%` | that many nozzle diameters, so 0.4 mm on a 0.4 nozzle | the same, through `width_mm`; a plain number is millimetres |
+| `cool_plate_temp` / `textured_plate_temp` / `hot_plate_temp` / `supertack_plate_temp` / `eng_plate_temp` | one pair per build plate; the pair `curr_bed_type` names is the one printed with | that pair, and only that pair |
+| `support_type = tree(auto)`, `support_style = default`, `fuzzy_skin = disabled_fuzzy`, `ensure_vertical_shell_thickness = ensure_all`, `top_surface_pattern = monotonicline`, `support_interface_pattern = auto` | Orca's words for the same choices | the same choice; `auto` is this engine's empty pattern, which follows the body |
+
 ## Inheritance
 
 `inherits = Parent` is resolved from the same directory (`Parent.ini` or

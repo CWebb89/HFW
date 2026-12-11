@@ -413,6 +413,7 @@ impl PrinterConfig {
             config.name = preset.name().to_owned();
         }
         config.adopt_bed_shape();
+        config.adopt_plate_temperatures(preset.entries());
         config.adopt_speed_ceiling();
         fill_placeholders(&mut config, preset, &mut report);
         if let Err(problem) = config.resolve_widths(preset.entries()) {
@@ -1474,6 +1475,38 @@ accel_to_decel_enable = 1
         let preset = Preset::parse("support_material = none\n").expect("parses");
         let (config, _report) = PrinterConfig::from_preset(&preset);
         assert!(!config.support);
+    }
+
+    /// The bed temperature is the one the selected plate carries, not the last pair in the file.
+    ///
+    /// OrcaSlicer writes a temperature pair per build plate. A real Voron 2.4 profile on a
+    /// "Cool Plate" carries 35/35 there and 65/60 for the smooth plate; taking whichever pair
+    /// came last printed the first benchy profile at 55 degrees bed.
+    #[test]
+    fn the_selected_plate_decides_the_bed_temperature() {
+        let preset = Preset::parse(
+            r#"{"curr_bed_type": "Cool Plate", "cool_plate_temp": ["35"], "cool_plate_temp_initial_layer": ["35"], "hot_plate_temp": ["65"], "hot_plate_temp_initial_layer": ["60"], "textured_plate_temp": ["55"]}"#,
+        )
+        .expect("parses");
+        let (config, _report) = PrinterConfig::from_preset(&preset);
+        assert!(
+            (config.bed_temp - 35.0).abs() < 1e-9,
+            "bed {}",
+            config.bed_temp
+        );
+        assert!((config.first_layer_bed_temp - 35.0).abs() < 1e-9);
+
+        let smooth = Preset::parse(
+            r#"{"curr_bed_type": "Hot Plate", "cool_plate_temp": ["35"], "hot_plate_temp": ["65"], "hot_plate_temp_initial_layer": ["60"], "textured_plate_temp": ["55"]}"#,
+        )
+        .expect("parses");
+        let (config, _report) = PrinterConfig::from_preset(&smooth);
+        assert!(
+            (config.bed_temp - 65.0).abs() < 1e-9,
+            "bed {}",
+            config.bed_temp
+        );
+        assert!((config.first_layer_bed_temp - 60.0).abs() < 1e-9);
     }
 
     /// A per-extruder list is one setting, and this engine's extruder is its first entry.

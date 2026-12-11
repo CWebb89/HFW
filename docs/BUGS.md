@@ -33,6 +33,40 @@ open question.
 
 
 
+## An imported OrcaSlicer profile aborted on its own bridge width, and printed at the wrong bed temperature
+
+**Found 2026-12-11** importing the owner's *resolved* Voron 2.4 profile (739 keys, taken from the
+config block Orca writes into a slice). The intake reported 6 unconverted values, and the slice
+then refused to run at all:
+
+    error: 'bridge_line_width' must be 0 for line_width, or up to 2x the nozzle diameter, got 1
+
+**Cause, three of them, all the same kind of mistake — a value whose *meaning* differs.**
+
+- **Widths are ratios in Orca.** `line_width = 100%` and `bridge_line_width = 100%` mean *one
+  nozzle width* (0.4 mm on a 0.4 nozzle). Every other width setting in this engine already went
+  through `width_mm`, which multiplies a percentage by the nozzle diameter; these two went through
+  the plain number reader, which divides by 100 and produced 1.0 mm — a width above the ceiling,
+  so the whole slice was refused.
+- **OrcaSlicer keeps one bed temperature pair per build plate** and prints with the pair
+  `curr_bed_type` names: `cool_plate_temp`, `textured_plate_temp`, `hot_plate_temp`,
+  `supertack_plate_temp`, `textured_cool_plate_temp`, `eng_plate_temp`. The intake took whichever
+  pair came last in the file, so a profile whose plate is `Cool Plate` (35/35) with the smooth
+  plate's 65/60 beside it printed the first benchy at **55 °C**.
+- **Six enum words are Orca's**: `support_style = default`, `support_type = normal(auto)` and
+  `tree(auto)`, `support_interface_pattern = auto`, `fuzzy_skin = disabled_fuzzy`,
+  `ensure_vertical_shell_thickness = ensure_all`, `top_surface_pattern = monotonicline`.
+
+**Fix.** `line_width` and `bridge_line_width` read through `width_mm`; \
+`PrinterConfig::adopt_plate_temperatures` reads the pair the selected plate names (longest plate
+name first, so a *textured cool* plate is not read as *textured*), and a file that names no plate
+keeps its own `hot_plate_temp`; the six words join the enum tables, with `auto` mapping to this
+engine's empty "follow the body" pattern rather than to a guess.
+
+**Measured**, `hfw-cli fixtures/cube.stl --preset ~/.local/share/nextlayer-rust/import/voron24-orca-resolved.ini`:
+intake **230 applied, 13 partial, 126 recognised, 0 unconverted** (was 225/12/126/6) and the slice
+runs to completion at bed 35 °C, matching the `M190 S35` Orca itself emitted for the same preset.
+
 ## A per-extruder list was refused whole, so a real preset lost its temperature and pressure advance
 
 **Found 2026-12-10** while answering "will my OrcaSlicer profiles work here": the owner's exported

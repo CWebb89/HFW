@@ -270,8 +270,8 @@ fn skin_pattern(key: &str, value: &str) -> Result<String, ConfigError> {
         concentric, hilbertcurve, archimedeanchords, octagramspiral";
     let lowered = value.trim().to_ascii_lowercase().replace('_', "");
     let name = match lowered.as_str() {
-        "rectilinear" | "monotonic" | "monotoniclines" | "alignedrectilinear" | "concentric"
-        | "hilbertcurve" | "archimedeanchords" | "octagramspiral" => lowered,
+        "rectilinear" | "monotonic" | "monotoniclines" | "monotonicline" | "alignedrectilinear"
+        | "concentric" | "hilbertcurve" | "archimedeanchords" | "octagramspiral" => lowered,
         _ => {
             return Err(ConfigError::BadChoice {
                 key: if key == "top_fill_pattern" {
@@ -627,7 +627,7 @@ impl PrinterConfig {
             "nozzle_diameter" => self.nozzle_diameter = number(key, value)?,
             "filament_diameter" => self.filament_diameter = number(key, value)?,
             "filament_density" => self.filament_density = number(key, value)?,
-            "line_width" => self.line_width = number(key, value)?,
+            "line_width" => self.line_width = width_mm(key, value, self.nozzle_diameter)?,
             "min_bead_width" => self.min_bead_width = width_mm(key, value, self.nozzle_diameter)?,
             "layer_height" => self.layer_height = number(key, value)?,
             "first_layer_height" => self.first_layer_height = number(key, value)?,
@@ -737,10 +737,15 @@ impl PrinterConfig {
                 // outside the list stays a reported gap rather than a silent guess.
                 let style = value.trim().to_ascii_lowercase();
                 self.support_style = match style.as_str() {
-                    "normal" | "grid" | "snug" | "support_material_style" => "normal".to_owned(),
-                    "tree" | "organic" | "tree slim" | "tree strong" | "tree hybrid" => {
-                        "tree".to_owned()
-                    }
+                    "normal"
+                    | "grid"
+                    | "snug"
+                    | "support_material_style"
+                    | "default"
+                    | "normal(auto)"
+                    | "normal(manual)" => "normal".to_owned(),
+                    "tree" | "organic" | "tree slim" | "tree strong" | "tree hybrid"
+                    | "tree(auto)" | "tree(manual)" => "tree".to_owned(),
                     _ => return Err(ConfigError::BadChoice {
                         key: "support_style",
                         value: value.to_owned(),
@@ -883,10 +888,10 @@ impl PrinterConfig {
                 self.inner_walls_first = !boolean(key, value)?;
             }
             "ensure_vertical_shell_thickness" => {
-                self.ensure_vertical_shell_thickness = match value {
+                self.ensure_vertical_shell_thickness = match value.trim() {
                     "disabled" => "disabled".to_owned(),
-                    "partial" => "partial".to_owned(),
-                    "enabled" => "enabled".to_owned(),
+                    "partial" | "ensure_moderate" => "partial".to_owned(),
+                    "enabled" | "ensure_all" => "enabled".to_owned(),
                     _ => {
                         return Err(ConfigError::BadChoice {
                             key: "ensure_vertical_shell_thickness",
@@ -992,6 +997,9 @@ impl PrinterConfig {
                 }
             },
             "support_material_interface_pattern" => match value {
+                // OrcaSlicer's `auto` is "let the slicer choose", and this engine's empty
+                // pattern already means "the same as the body": nothing to guess at.
+                "auto" => self.support_interface_pattern = String::new(),
                 "rectilinear" | "grid" => self.support_interface_pattern = value.to_owned(),
                 _ => {
                     return Err(ConfigError::BadChoice {
@@ -1081,8 +1089,10 @@ impl PrinterConfig {
             "support_material_first_layer_density" => {
                 self.support_first_layer_density = number(key, value)?
             }
-            "fuzzy_skin" => match value {
-                "none" | "external" | "all" => self.fuzzy_skin = value.to_owned(),
+            "fuzzy_skin" => match value.trim().to_ascii_lowercase().as_str() {
+                "none" | "disabled_fuzzy" => self.fuzzy_skin = "none".to_owned(),
+                "external" | "external_fuzzy" => self.fuzzy_skin = "external".to_owned(),
+                "all" | "all_fuzzy" | "all_edges" => self.fuzzy_skin = "all".to_owned(),
                 _ => {
                     return Err(ConfigError::BadChoice {
                         key: "fuzzy_skin",
@@ -1096,7 +1106,9 @@ impl PrinterConfig {
             "bridge_speed" => self.bridge_speed = number(key, value)?,
             "bridge_flow" => self.bridge_flow = number(key, value)?,
             "bridge_density" => self.bridge_density = number(key, value)?,
-            "bridge_line_width" => self.bridge_line_width = number(key, value)?,
+            "bridge_line_width" => {
+                self.bridge_line_width = width_mm(key, value, self.nozzle_diameter)?
+            }
             "wall_width" => self.wall_width = width_mm(key, value, self.nozzle_diameter)?,
             "outer_wall_width" => {
                 self.outer_wall_width = width_mm(key, value, self.nozzle_diameter)?
@@ -1249,6 +1261,52 @@ impl PrinterConfig {
             }
         }
         Ok(())
+    }
+
+    /// Takes the bed temperatures of the plate the profile actually selected.
+    ///
+    /// OrcaSlicer keeps one pair of bed temperatures per build plate -- cool_plate_temp,
+    /// textured_plate_temp, hot_plate_temp, supertack_plate_temp and two more -- and prints
+    /// with the pair that curr_bed_type names. Reading whichever pair a file happens to list
+    /// last is wrong by up to 30 degrees: a real Voron 2.4 profile whose plate is 'Cool Plate'
+    /// carries 35/35 there and 65/60 for the smooth plate beside it, so the engine printed at
+    /// 55 until this was measured. The selected pair wins; a file that names no plate keeps
+    /// what its own hot_plate_temp said.
+    pub(crate) fn adopt_plate_temperatures(&mut self, entries: &[(String, String)]) {
+        let lookup = |name: &str| {
+            entries
+                .iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.trim().to_owned())
+        };
+        let Some(plate) = lookup("curr_bed_type") else {
+            return;
+        };
+        let plate = plate.to_ascii_lowercase();
+        // Longest first: a textured cool plate starts with "textured".
+        let prefix = if plate.contains("textured cool") {
+            "textured_cool"
+        } else if plate.contains("textured") {
+            "textured"
+        } else if plate.contains("supertack") {
+            "supertack"
+        } else if plate.contains("cool") {
+            "cool"
+        } else if plate.contains("engineering") {
+            "eng"
+        } else {
+            "hot"
+        };
+        if let Some(value) = lookup(&format!("{prefix}_plate_temp")) {
+            if let Ok(temperature) = number("bed_temp", &value) {
+                self.bed_temp = temperature;
+            }
+        }
+        if let Some(value) = lookup(&format!("{prefix}_plate_temp_initial_layer")) {
+            if let Ok(temperature) = number("first_layer_bed_temp", &value) {
+                self.first_layer_bed_temp = temperature;
+            }
+        }
     }
 
     /// Rejects settings the engine cannot print safely.
@@ -2460,6 +2518,49 @@ mod tests {
             !off.avoid_crossing_perimeters,
             "and a profile may turn it off"
         );
+    }
+
+    /// A width written as a percentage is nozzle widths, not a fraction of one.
+    ///
+    /// Both dialects write every width setting as either millimetres or a percentage of the
+    /// nozzle diameter, and the two spellings of the same number are far apart: 100% is 0.4 mm
+    /// on a 0.4 nozzle, and reading it as 1.0 mm aborted a real imported OrcaSlicer profile on
+    /// its own bridge width.
+    #[test]
+    fn a_width_written_as_a_percentage_is_nozzle_widths() {
+        let config = PrinterConfig::parse("line_width = 100%\nbridge_line_width = 100%\n")
+            .expect("the widths parse");
+        assert!(
+            (config.line_width - 0.4).abs() < 1e-9,
+            "100% of a 0.4 nozzle is 0.4 mm, got {}",
+            config.line_width
+        );
+        assert!((config.bridge_line_width - 0.4).abs() < 1e-9);
+    }
+
+    /// OrcaSlicer's own words for the enums this engine reads.
+    ///
+    /// Each of these reached the intake as an unconverted value on a real imported profile:
+    /// the names matched and the word did not, which is the class that looks like a bug to a
+    /// user and like a missing table to us.
+    #[test]
+    fn orca_enum_words_reach_the_engine() {
+        let config = PrinterConfig::parse(
+            "support_style = default\n\
+             support_material_interface_pattern = auto\n\
+             fuzzy_skin = disabled_fuzzy\n\
+             ensure_vertical_shell_thickness = ensure_all\n\
+             top_fill_pattern = monotonicline\n",
+        )
+        .expect("every word parses");
+        assert_eq!(config.support_style, "normal");
+        assert_eq!(
+            config.support_interface_pattern, "",
+            "auto means the body pattern, which is this engine's empty value"
+        );
+        assert_eq!(config.fuzzy_skin, "none");
+        assert_eq!(config.ensure_vertical_shell_thickness, "enabled");
+        assert_eq!(config.top_fill_pattern, "monotonicline");
     }
 
     #[test]
