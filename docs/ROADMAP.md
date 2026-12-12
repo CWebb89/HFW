@@ -160,3 +160,33 @@ order; this repository does not schedule it.
   the file. Do not widen the assertion to fit.
 - **One defect at a time, with the number before and after**, in `BUGS.md`: symptom, cause, fix,
   reproduction.
+
+## The import goal, and what "better than both" means
+
+**The goal.** A person exports a profile from OrcaSlicer or PrusaSlicer, imports it here, and every setting in
+it is understood: applied, or reported with the reason it was not. Then the panel edits it as this
+application's own preset, with no link back to the other slicer. For one extruder, this engine should match
+both references and be better where verification, determinism and honesty of the report are worth more than
+feature count; a toolchanger is a later chapter, not a precondition.
+
+**Measured on the owner's real Voron 2.4 profile** (`~/.local/share/nextlayer-rust/import/voron24-orca-resolved.ini`,
+738 keys, taken from the config block Orca writes into its G-code): **230 applied, 13 partial, 126 recognised,
+0 unconverted, 370 unknown** — `hfw-cli fixtures/cube.stl --preset <that file>`. The 0 is the result of the
+2026-12-11 value work: widths written as ratios, bed temperature from the plate `curr_bed_type` names, six
+Orca enum spellings.
+
+**What is left, and why it is a known quantity rather than 739 items of work:**
+
+| class | count | close it by |
+|---|---|---|
+| partial — same name, meaning differs here | 13 | one documented decision each |
+| recognised — a real decision not implemented | 126, of which **~60 matter to one extruder** | the ledger's gap buckets, named in `SETTINGS-GAPS.md` |
+| unknown — not this dialect | 370 | not planned: `zaa_*`, toolchanger, air filtration, identity strings |
+
+**Order.** (1) the pressure-advance-lost-in-sequence defect; (2) an Import action in the application that
+shows the report (the library half exists); (3) the ~60 decisions, highest output impact first; (4) the parity
+proof on the same model and profile, against Orca's own G-code and a real print; (5) then the advantages —
+the independent verifier, byte-identical reruns, exact-predicate geometry, and a report that never claims a
+setting it did not apply.
+
+
