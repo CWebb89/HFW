@@ -160,5 +160,5 @@ One change per print from here.
 
 Next file: ~/print-test/benchy-next.gcode = clean tree + DECISION-41 (skin rows at the
 bead-groove pitch and the shell lap) + pla215.cfg (no wipe, retract 0.5, min travel 1.5),
-seam pin withdrawn: 1 643 retractions, 0 wipes, 4 175 mm of filament, 47.5 min, verify PASS,
+seam pin withdrawn: 1 643 retractions, 0 wipes, 4 172.2 mm of filament, 47.5 min, verify PASS,
 oracle total +6.3 % from OrcaSlicer (PASS). Gate: ALL HFW ENGINE CHECKS PASSED.
