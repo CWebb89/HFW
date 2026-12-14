@@ -41,6 +41,8 @@ struct Cell {
     count: usize,
     /// Width of each of those beads, in millimetres.
     width: f64,
+    /// Shared width at the contact between successive loops.
+    overlap: f64,
 }
 
 impl Default for Cell {
@@ -49,6 +51,7 @@ impl Default for Cell {
             depth: 0.0,
             count: 0,
             width: 0.0,
+            overlap: 0.0,
         }
     }
 }
@@ -100,6 +103,7 @@ pub(crate) fn generate(region: &Region, p: &Params) -> Output {
                 depth: 2.0 * reach,
                 count: p.walls,
                 width: p.w,
+                overlap: 0.0,
             };
             continue;
         }
@@ -119,12 +123,7 @@ pub(crate) fn generate(region: &Region, p: &Params) -> Output {
         if cells[id].count > 0 || cells[id].depth <= 0.0 {
             continue;
         }
-        let section = section_at(&grid, &cells, id, p);
-        cells[id] = Cell {
-            depth: cells[id].depth,
-            count: section.count,
-            width: section.width,
-        };
+        cells[id] = section_at(&grid, &cells, id, p);
     }
     stats.ms_offset += t.elapsed().as_secs_f64() * 1e3;
 
@@ -145,7 +144,7 @@ pub(crate) fn generate(region: &Region, p: &Params) -> Output {
             let at = if nominal {
                 p.loop_offset(k)
             } else {
-                (k as f64 + 0.5) * cell.width
+                (k as f64 + 0.5) * cell.width - k as f64 * cell.overlap
             };
             level.push(cell.depth - at);
             width.push(if holds { bead } else { f64::NAN });
@@ -318,10 +317,10 @@ fn unfold(
 /// The section is the distance to the surface plus the distance onwards to the far
 /// side, marched along the inward normal. Where the even division of the section by
 /// the bead count is a printable width, that division is what is used, which is what
-/// fills a feature narrower than the walls it asked for. Where the division would need
-/// a bead wider than [`Params::w_max`], the section is wider than the walls being
-/// filled with it: the beads are the widths the profile asks for and the middle belongs
-/// to the infill.
+/// fills a feature narrower than the walls it asked for. If one stack would need
+/// over-wide beads but two nominal stacks would collide, share the section between
+/// both sides, accounting for each contact once. Wider sections keep their profile
+/// widths and leave the middle to infill.
 ///
 /// The count is taken from those widths rather than from the nominal one, because a
 /// wider outer bead leaves room for fewer beads behind it: 0.62 + 0.4 + 0.4 does not fit
@@ -335,6 +334,7 @@ fn section_at(grid: &Grid, cells: &[Cell], id: usize, p: &Params) -> Cell {
             depth,
             count: p.walls,
             width: p.w,
+            overlap: 0.0,
         };
     };
     let total = depth + far;
@@ -350,15 +350,28 @@ fn section_at(grid: &Grid, cells: &[Cell], id: usize, p: &Params) -> Cell {
     }
     let count = count.clamp(1, p.walls);
     let even = total / count as f64;
-    let width = if even <= p.w_max {
-        even.clamp(p.w_min, p.w_max)
-    } else {
-        p.w
-    };
+    if even > p.w_max && total < 2.0 * p.thick_radius() {
+        let beads = 2.0 * count as f64;
+        let overlap = p.bead_overlap();
+        let width = (total + (beads - 1.0) * overlap) / beads;
+        if (p.w_min..=p.w_max).contains(&width) {
+            return Cell {
+                depth,
+                count,
+                width,
+                overlap,
+            };
+        }
+    }
     Cell {
         depth,
         count,
-        width,
+        width: if even <= p.w_max {
+            even.clamp(p.w_min, p.w_max)
+        } else {
+            p.w
+        },
+        overlap: 0.0,
     }
 }
 

@@ -613,6 +613,21 @@ mod tests {
     }
 
     #[test]
+    fn field_fits_both_stacks_before_the_inner_loop_folds_back() {
+        let p = Params::new(0.4, 3);
+        let output = generate(&sheet(40.0, 2.0), &p, Mode::Field);
+        let section = sheet_section(&output, 20.0);
+        assert_eq!(section.len(), 6, "{section:.5?}");
+        let (left, a) = section[2];
+        let (right, b) = section[3];
+        let pitch = 0.5 * (a + b) - p.bead_overlap();
+        assert!((right - left - pitch).abs() < p.simplify, "{section:.5?}");
+        assert!((0.5 * (left + right) - 1.0).abs() < p.simplify);
+        let gross: f64 = section.iter().map(|&(_, width)| width).sum();
+        assert!((gross - 5.0 * p.bead_overlap() - 2.0).abs() < 0.04);
+    }
+
+    #[test]
     fn thick_wall_spacing_follows_layer_height_at_fixed_width() {
         let region = sheet(30.0, 5.0);
         let spacing = |layer_height| {
