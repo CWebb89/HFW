@@ -63,7 +63,10 @@ models measured, except the Benchy (−9.3 %). Solid skin is the class where the
 most from each other (up to 20 % by class on these models) and the engine's rows move several points
 with the width model; that split remains a policy question, not one constant (`docs/BUGS.md`,
 2026-12-09). The thin class is a label and a detection question, measured and closed; one number
-cannot tune it.
+cannot tune it. On the Benchy it reads 290.6 against OrcaSlicer's 565.0 (-48.6 %), down from
+429.6 (-24.0 %) before the width branch: commit 47bd02a moved 139 mm3 of gap fill into wall
+beads (wall +376.6 at that commit), so the plastic is filed elsewhere, not missing -
+docs/BUGS.md, 2026-12-14.
 
 The rows more than 2 % from OrcaSlicer are torus +3.7 %, cone +5.8 %, the Benchy +6.3 % and
 `taper_wall` +8.3 % — all on models where the two references differ by 3-6 % in total, except
