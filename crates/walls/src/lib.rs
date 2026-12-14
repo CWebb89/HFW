@@ -639,7 +639,11 @@ mod tests {
 
     #[test]
     fn sharing_a_straight_strip_keeps_both_outside_edges() {
-        for (nominal, thickness) in [(0.4, 1.0), (0.4, 0.92), (0.5, 1.25)] {
+        for (nominal, thickness, expected_width) in [
+            (0.4, 1.0, 0.52146),
+            (0.4, 0.92, 0.48146),
+            (0.5, 1.25, 0.64646),
+        ] {
             let p = Params {
                 w_min: nominal * 0.5,
                 ..Params::new(nominal, 3)
@@ -650,7 +654,8 @@ mod tests {
                 let &[(left, a), (right, b)] = section.as_slice() else {
                     panic!("{thickness} mm at {x}: expected a pair, got {section:.4?}");
                 };
-                assert!((a - thickness * 0.5).abs() < 0.001 && (a - b).abs() < 0.001);
+                assert!((a - expected_width).abs() < 0.00001, "{section:.6?}");
+                assert!((b - expected_width).abs() < 0.00001, "{section:.6?}");
                 assert!((left - a * 0.5).abs() < 0.001, "{section:.4?}");
                 assert!((right + b * 0.5 - thickness).abs() < 0.001, "{section:.4?}");
             }
@@ -672,11 +677,11 @@ mod tests {
         let output = generate(&region, &p, Mode::Hfw);
         assert!(gaps(&output.lines).is_empty(), "{:?}", output.lines);
         assert!((mean_width_of(&output.lines, 0).expect("outer") - 0.4).abs() < 0.001);
-        assert!((mean_width_of(&output.lines, 1).expect("inner") - 0.5).abs() < 0.001);
+        assert!((mean_width_of(&output.lines, 1).expect("inner") - 0.56438).abs() < 0.00001);
     }
 
     #[test]
-    fn a_one_mm_wall_uses_two_half_mm_beads_spaced_for_a_point_two_mm_layer() {
+    fn a_one_mm_wall_shares_the_overlap_on_a_point_two_mm_layer() {
         let p = Params {
             layer_height: 0.2,
             w_min: 0.2,
@@ -687,15 +692,29 @@ mod tests {
         let &[(left, left_width), (right, right_width)] = section.as_slice() else {
             panic!("expected two beads across the wall, got (centre, width) in mm: {section:.4?}");
         };
-        assert!(
-            (left_width - 0.5).abs() < 0.001 && (right_width - 0.5).abs() < 0.001,
-            "expected two 0.5 mm widths, got {left_width} and {right_width}"
-        );
-        let spacing = right - left;
-        assert!(
-            (spacing - 0.45708).abs() < 0.001,
-            "expected 0.457 mm between centres on a 0.2 mm layer, got {spacing}"
-        );
+        assert!((left_width - 0.52146).abs() < 0.00001, "{section:.6?}");
+        assert!((right_width - 0.52146).abs() < 0.00001, "{section:.6?}");
+        assert!((left - 0.26073).abs() < 0.00001, "{section:.6?}");
+        assert!((right - 0.73927).abs() < 0.00001, "{section:.6?}");
+    }
+
+    #[test]
+    fn a_point_six_mm_wall_keeps_its_two_gap_fill_lanes() {
+        let p = Params {
+            layer_height: 0.2,
+            w_min: 0.2,
+            ..Params::new(0.4, 3)
+        };
+        let output = generate(&sheet(30.0, 0.6), &p, Mode::Hfw);
+        let section = sheet_section(&output, 15.0);
+        let &[(left, left_width), (right, right_width)] = section.as_slice() else {
+            panic!("expected two gap-fill lanes, got {section:.6?}");
+        };
+        assert!(output.lines.iter().all(|line| line.kind == Kind::Middle));
+        assert!((left_width - 0.30017).abs() < 0.00001, "{section:.6?}");
+        assert!((right_width - 0.30017).abs() < 0.00001, "{section:.6?}");
+        assert!((left - 0.15009).abs() < 0.00001, "{section:.6?}");
+        assert!((right - 0.45026).abs() < 0.00001, "{section:.6?}");
     }
 
     #[test]

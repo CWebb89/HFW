@@ -110,7 +110,7 @@ fn ladder(region: &Region, p: &Params, track: bool) -> (Vec<Line>, Vec<Vec<V2>>,
         push_loops(
             &path,
             width,
-            Kind::Side(i as u8),
+            i,
             p,
             track && p.gap_fill,
             &mut lines,
@@ -212,24 +212,31 @@ pub(crate) fn without_bead(
 
 /// Shares a narrow remainder between the two sides of a straight strip.
 /// The ring runs down the centres of the nominal beads. Its short span plus
-/// one nominal width is the whole band available to this pair. At a tie
-/// between two and three beads, keep the pair. Move the centres as well as
-/// widening the beads so neither outside edge moves.
+/// one nominal width is the whole band available to this pair. Judge the
+/// two-versus-three tie on the nominal span: each preceding loop adds an
+/// overlap on each side, not extra room for a middle bead. Use the actual
+/// span for widening and moving the beads so neither outside edge moves.
 ///
 /// Measure in the frame of the longest edge. Only a positive ring filling
 /// that frame has the same span throughout; holes, bends and tapers must
 /// keep their local measurements instead.
-fn shared_pair(ring: &Vec<V2>, width: f64, p: &Params) -> Option<(Vec<V2>, Vec<f64>)> {
+fn shared_pair(
+    ring: &Vec<V2>,
+    width: f64,
+    loop_index: usize,
+    p: &Params,
+) -> Option<(Vec<V2>, Vec<f64>)> {
     let axis = (0..ring.len())
         .map(|i| ring[(i + 1) % ring.len()] - ring[i])
         .max_by(|a, b| a.len2().total_cmp(&b.len2()))?
         .norm();
     let offset_tolerance_mm = 0.0001;
+    let max_span = 1.5 * width + 2.0 * loop_index as f64 * p.bead_overlap();
     let mut frame = Bounds::empty();
     for &point in ring {
         let v = point - ring[0];
         frame.add(V2::new(axis.dot(v), axis.cross(v)));
-        if frame.width().min(frame.height()) > 1.5 * width + offset_tolerance_mm {
+        if frame.width().min(frame.height()) > max_span + offset_tolerance_mm {
             return None;
         }
     }
@@ -237,7 +244,7 @@ fn shared_pair(ring: &Vec<V2>, width: f64, p: &Params) -> Option<(Vec<V2>, Vec<f
     if extra <= offset_tolerance_mm {
         return None;
     }
-    let paired = width + 0.5 * extra;
+    let paired = width + 0.5 * (extra + p.bead_overlap());
     if paired < p.w_min || paired > p.w_max {
         return None;
     }
@@ -264,7 +271,7 @@ fn shared_pair(ring: &Vec<V2>, width: f64, p: &Params) -> Option<(Vec<V2>, Vec<f
 fn push_loops(
     rings: &[Vec<V2>],
     width: f64,
-    kind: Kind,
+    loop_index: usize,
     p: &Params,
     share: bool,
     out: &mut Vec<Line>,
@@ -275,7 +282,7 @@ fn push_loops(
             continue;
         }
         let pair = if share {
-            shared_pair(ring, width, p)
+            shared_pair(ring, width, loop_index, p)
         } else {
             None
         };
@@ -295,7 +302,7 @@ fn push_loops(
             pts,
             width: w,
             closed: true,
-            kind,
+            kind: Kind::Side(loop_index as u8),
             flow: 1.0,
             overhang: 0.0,
             object: 0,
