@@ -2501,3 +2501,28 @@ revert plus `pla215.cfg` reproduces `benchy-width.gcode` byte-identical
 seam pin is withdrawn, and the profile stays on `pla215.cfg`. One change per print, and
 the profile is not a free variable during a code test.
 
+
+## The Benchy's thin class moved -24 % to -48.6 % in the width model, and no plastic went missing
+
+**Found 2026-12-14** when the Benchy thin row read 290.6 mm3 against OrcaSlicer's 565.0
+(-48.6 %) and the 2026-12-09 record said 429.6/502.6. Bisected on the Benchy with
+`scripts/oracle.py ~/downloads/3DBenchy.stl --profile ~/print-test/pla215.cfg`:
+
+| commit | wall | skin | sparse | thin | total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| b0c0fd2 (master before the width branch) | 5708.5 | 3005.4 | 1098.3 | **429.6** | 10241.7 (+3.3 %) |
+| 47bd02a (Split a 1 mm straight wall into 0.5 + 0.5 mm) | 6085.1 | 3114.4 | 1119.7 | **290.6** | 10609.8 (+7.0 %) |
+| d12925f (HEAD after f45b275 and DECISION-41) | 6085.1 | 3054.3 | 1110.3 | **290.6** | 10540.3 (+6.3 %) |
+
+The one commit is 47bd02a: wall +376.6, skin +109.0, sparse +21.4, thin -139.0, total
++368.1. Narrow features the reference fills with gap-fill strands are laid as wall beads
+by the width model, so the plastic is filed under `wall`, not lost - and the commit
+over-deposited by 7.0 % until f45b275 zeroed the solid-skin overlap and brought it to
++6.0 %. Do not quote the thin row alone as a defect; the class is a label, and since the
+width model it no longer means the same thing as it did on 2026-12-09.
+
+**Instrument trap.** Bisecting in `git worktree` with one shared `CARGO_TARGET_DIR`
+and copying `release/hfw-cli` out of it after building a *later* commit measures the later
+commit twice. The first pass of this bisect said 99836c6 was already 290.6 for that reason;
+rebuilt one commit at a time it is 429.6. Copy the binary immediately after each build.
+
