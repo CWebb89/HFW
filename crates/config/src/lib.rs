@@ -610,12 +610,11 @@ pub struct PrinterConfig {
     /// could cover.
     ///
     /// **The number is a size, and the two engines measure it differently.** This one
-    /// compares the *fillable* area, which its inset puts half a bead plus the overlap
-    /// inside the perimeter's ink: 0.96 mm from the boundary at 0.4 mm beads and two
-    /// walls. The dialect compares the area at the perimeter's edge, 0.80 mm in. So its
-    /// 70 mm² is a body 9.97 mm across (sqrt(70) + 1.60) and the same body here leaves
-    /// (9.97 - 1.92)^2 = **64.75 mm²** of fill, which is why the default is not 70: at
-    /// 70 a 10 x 10 pillar standing in a bore printed solid where both references
+    /// compares the *fillable* area. With two 0.4 mm walls at 0.2 mm layer height,
+    /// wall overlap puts the fillable inset at 0.91708 mm from the boundary.
+    /// The dialect measures at 0.80 mm, so its 70 mm² square leaves **66.14 mm²**
+    /// here (see the small-island threshold test in hfw-infill).
+    /// At 70 a 10 x 10 pillar standing in a bore printed solid where both references
     /// leave it sparse, and the fixture that found it was
     /// `fixtures/island_in_hole.stl` (docs/BUGS.md, B-3; DECISION-27).
     pub solid_infill_below_area: f64,
@@ -1270,7 +1269,7 @@ impl Default for PrinterConfig {
             top_fill_pattern: "monotonic".to_owned(),
             bottom_fill_pattern: "monotonic".to_owned(),
             solid_infill_every_layers: 0,
-            solid_infill_below_area: 64.75,
+            solid_infill_below_area: 66.14,
             filament_max_volumetric_speed: 0.0,
             filament_infill_max_speed: 0.0,
             filament_infill_max_crossing_speed: 0.0,

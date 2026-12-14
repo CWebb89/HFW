@@ -446,44 +446,35 @@ fn what_each_mode_covers_on_a_bar() {
     }
 }
 
-/// Every bar a wall's width can be is covered by its own beads, swept rather than sampled.
-///
-/// This is the standard the engine is held to, in numbers: libslic3r decides how many beads a
-/// section holds and spreads them, so a wall's own area is what it prints. The sweep runs from
-/// thinner than one bead (0.46 mm) to two whole beads over the three the profile asks for (3.2 mm)
-/// in 0.1 mm steps, because a table of eight widths hides the defect in the widths it does not
-/// name: 1.5, 1.7, 2.2 and 3.2 mm all mis-filled while each of those eight passed.
-///
-/// Measured, covered area over the bar's own, `cargo test --release -p hfw-walls --test
-/// field_beads -- --ignored --nocapture what_each_mode_covers_on_a_bar`:
-///
-/// | bar | before the bead-width rule | after it |
-/// | --- | --- | --- |
-/// | 1.5 mm | 63.84 mm² of 60.00 (106.4 %) | 59.94 (99.9 %) |
-/// | 1.7 mm | 64.16 of 68.00 (94.4 %) | 68.10 (100.1 %) |
-/// | 2.2 mm | 95.52 of 88.00 (108.5 %) | 87.89 (99.9 %) |
-/// | 3.2 mm | 119.94 of 128.00 (93.7 %) | 127.28 (99.4 %) |
-///
-/// The other sixteen widths were already within 1.2 % and stay there; the widest error anywhere in
-/// the sweep is now 1.2 % (0.46 mm, at 98.8 %).
+/// Gross bead area counts the shared strip at each rounded contact twice.
+/// Gap lanes and pairs narrowed to fit only abut; a widened straight pair
+/// also shares a strip across its centre.
+fn expected_area(height: f64, contacts: usize) -> f64 {
+    let overlap = 0.2 * (1.0 - std::f64::consts::FRAC_PI_4);
+    40.0 * (height + contacts as f64 * overlap)
+}
+
 #[test]
 fn every_bar_is_covered_by_its_own_beads() {
     let p = WallParams::new(0.4, 3);
-    let sweep: Vec<f64> = (0..=27).map(|k| 0.46 + 0.1 * k as f64).collect();
-    for h in sweep {
+    for hundredths in (46..=316).step_by(10) {
+        let h = f64::from(hundredths) / 100.0;
+        let contacts = match hundredths {
+            46..=76 | 106..=126 => 0,
+            86..=96 => 1,
+            136..=146 | 186..=196 => 2,
+            156..=176 => 3,
+            206..=216 | 266..=316 => 4,
+            226..=256 => 5,
+            _ => unreachable!(),
+        };
         let region = Region::new(vec![rect(0.0, 0.0, 40.0, h)]);
         let out = generate(&region, &p, WallMode::Hfw);
         let laid = total(&out.lines);
-        let band = 40.0 * h;
-        let ratio = laid / band;
+        let expected = expected_area(h, contacts);
         assert!(
-            (ratio - 1.0).abs() < 0.02,
-            "a {h} mm bar holds {band:.2} mm² of bead; the plan lays {laid:.2} mm², a ratio of              {ratio:.3} ({} lines: {:?})",
-            out.lines.len(),
-            out.lines
-                .iter()
-                .map(|l| format!("{:.3} mm wide", l.mean_width()))
-                .collect::<Vec<_>>()
+            (laid - expected).abs() < 0.02 * 40.0 * h,
+            "a {h} mm bar with {contacts} contacts needs {expected:.2} mm², got {laid:.2}"
         );
         assert!(
             out.lines
@@ -495,36 +486,23 @@ fn every_bar_is_covered_by_its_own_beads() {
     }
 }
 
-/// A wall that is a whole number of beads thick gets beads, and never the same bead twice.
-///
-/// On a bar two beads thick the ladder's third loop (at `0.5 w` from each side, its bead reaching a
-/// whole `w` in) lands on the bar's own midline from both sides: the eroded region comes back as a
-/// strip of no width and the loop runs out along one side of it and back along the other, so the bead
-/// in the middle is printed twice. It is not printed at all any more — the strip is left to the gap
-/// pass, which lays one bead of its measured width — and the wall comes out with five beads across it,
-/// which is what PrusaSlicer puts there for the same request
-/// (`prusa-slicer --export-gcode --perimeters 3 --layer-height 0.2 ~/downloads/3DBenchy.stl`).
+/// The five-bead bar has a gap strand; the six-bead bar has a shared inner pair.
 #[test]
 fn a_wall_a_whole_number_of_beads_thick_does_not_print_one_twice() {
     let p = WallParams::new(0.4, 3);
-    // A 1.4 mm bar used to be in this table expecting four nominal beads, and that expectation was
-    // the defect: four 0.4 mm beads are 1.6 mm of material in a 1.4 mm wall, laid as two pairs
-    // whose inner beads overlap by 0.2 mm. It is three beads now — 0.4, 0.6, 0.4 — and
-    // `every_bar_is_covered_by_its_own_beads` below pins its coverage.
-    for (height, expected) in [(2.0, 5), (2.4, 6)] {
+    for (height, contacts) in [(2.0, 2), (2.4, 5)] {
+        let expected = expected_area(height, contacts) / (40.0 * p.w);
         let region = Region::new(vec![rect(0.0, 0.0, 40.0, height)]);
         let out = generate(&region, &p, WallMode::Hfw);
-        let beads: f64 = total(&out.lines) / (40.0 * 0.4);
+        let beads = total(&out.lines) / (40.0 * p.w);
         assert!(
-            (beads - expected as f64).abs() < 0.35,
-            "a {height} mm wall takes {expected} beads; the plan laid {beads:.2} \
+            (beads - expected).abs() < 0.35,
+            "a {height} mm wall takes {expected:.2} nominal bead widths; the plan laid {beads:.2} \
              ({} lines, {:.2} mm² of bead on {:.2} mm² of wall)",
             out.lines.len(),
             total(&out.lines),
             40.0 * height
         );
-        // And nothing in it doubles back: a bead whose two sides are closer than an eighth of a bead
-        // is the same bead twice.
         assert!(
             total(&out.lines) <= 1.2 * 40.0 * height,
             "a {height} mm wall is covered {:.2} mm² against its own {:.2}",

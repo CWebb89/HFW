@@ -180,7 +180,7 @@ pub struct InfillParams {
     pub solid_every: usize,
     /// An island whose fillable area is below this prints solid, in square millimetres.
     ///
-    /// 64.75 is the reference dialect's 70 mm² expressed in this engine's inset: the
+    /// 66.14 is the reference dialect's 70 mm² expressed in this engine's inset: the
     /// threshold is a *size*, and the two engines measure the area at different
     /// distances from the boundary (docs/BUGS.md, B-3; DECISION-27).
     pub solid_below_area: f64,
@@ -188,15 +188,8 @@ pub struct InfillParams {
     pub overlap: f64,
     /// Overlap between a *solid* fill's edge and the shell, in millimetres.
     ///
-    /// The references state this separately from the sparse fill's overlap
-    /// (`top_bottom_infill_wall_overlap`, 25 % of the width by default) because the two do
-    /// different jobs: sparse fill only has to tie into the shell, while a solid surface has
-    /// to meet it with no seam, so it reaches further in. This engine used the sparse value
-    /// for both, which cost 0.055 mm of fill width on every side. Measured at 100 % density
-    /// against the mesh's own volume, where the answer is arithmetic and no slicer is the
-    /// judge: cube −1.38 %, sphere −1.17 %, torus −1.69 %, cone −1.41 %, stress_gear
-    /// −1.10 % against OrcaSlicer's −0.2..−0.5 % (`scripts/oracle.py --density 1.0
-    /// --truth`). Zero means 25 % of the width.
+    /// Zero clips solid rows at the shell's inner edge. Positive values extend
+    /// them into the wall independently of the sparse fill's overlap.
     pub skin_overlap: f64,
     /// Mask resolution used for skin classification.
     pub skin_res: f64,
@@ -247,6 +240,10 @@ pub struct Combine<'a> {
 
 impl InfillParams {
     /// Defaults for extrusion width `w`.
+    ///
+    /// Solid skin defaults to zero overlap. On the cube, 0.25 × width deposited
+    /// 3% too much solid fill and put the edge rows 0.111 mm farther into the
+    /// wall than OrcaSlicer (`scripts/oracle.py fixtures/cube.stl --density 1.0 --truth --keep`).
     pub fn new(w: f64) -> InfillParams {
         InfillParams {
             density: 0.15,
@@ -261,9 +258,9 @@ impl InfillParams {
             top_pattern: SkinPattern::Monotonic,
             bottom_pattern: SkinPattern::Monotonic,
             solid_every: 0,
-            solid_below_area: 64.75,
+            solid_below_area: 66.14,
             overlap: 0.1 * w,
-            skin_overlap: 0.25 * w,
+            skin_overlap: 0.0,
             skin_res: w / 4.0,
             step: w / 4.0,
             bridge: BridgeParams::new(w),
@@ -362,7 +359,7 @@ impl InfillParams {
     /// room for a line at all, which is what left the staircase annulus on a curved
     /// part to the perimeters.
     pub fn skin_offset(&self, p: &WallParams) -> f64 {
-        let overlap = if self.skin_overlap > 0.0 {
+        let overlap = if self.skin_overlap >= 0.0 {
             self.skin_overlap
         } else {
             0.25 * self.width
@@ -3382,10 +3379,19 @@ mod tests {
         assert!(top >= bottom, "5 layers of skin reach at least as far as 4");
     }
 
+    #[test]
+    fn solid_skin_stops_at_the_shell_unless_overlap_is_requested() {
+        let mut ip = InfillParams::new(0.4);
+        let p = WallParams::new(0.4, 2);
+        assert!((ip.skin_offset(&p) - p.thick_radius()).abs() < 1e-9);
+        ip.skin_overlap = 0.05;
+        assert!((ip.skin_offset(&p) - (p.thick_radius() - 0.05)).abs() < 1e-9);
+    }
+
     /// The small-island threshold is a *size*, and it is stated in this engine's units.
     ///
     /// The dialect's 70 mm2 is measured at the perimeter's edge; this engine's area is
-    /// measured at the fillable region, half a bead plus the overlap further in, so the
+    /// measured at the fillable region, half a bead minus the overlap further in, so the
     /// same body leaves less area here and the same number would fill a larger island
     /// solid. A 10 x 10 pillar in a bore sat exactly between the two and printed solid
     /// where both references leave it sparse (docs/BUGS.md, B-3; DECISION-27).
@@ -3395,7 +3401,7 @@ mod tests {
         let p = WallParams::new(0.4, 2);
         let inset = ip.inner_offset(&p);
         assert!(
-            (inset - 0.96).abs() < 1e-9,
+            (inset - 0.917079632679).abs() < 1e-9,
             "the fillable inset moved to {inset}, so the conversion below is stale"
         );
         // The reference's widest solid island, carried through both insets.

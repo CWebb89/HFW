@@ -410,20 +410,10 @@ fn every_layer_planned_covers_the_model() {
         report.volume_mm3,
         planned
     );
-    // Wall beads round off into the corners they do not fill, and the skin reaches into
-    // the innermost loop by its own overlap so that it meets the wall. At the same
-    // settings the references carry 0.996 (OrcaSlicer) and 1.011 (PrusaSlicer) of the
-    // cube; this engine carried 0.991 while the solid fill used the sparse fill's 15 %
-    // overlap, and carried 1.0021 with `top_bottom_infill_wall_overlap`'s 25 %.
-    //
-    // 1.0130 is that plus the cost of joining the fill rows end to end: each join lays one
-    // bead across the gap between two rows, which on a 100 % fill is a corner the two rows
-    // already cover. It is 1.1 % of a solid cube and 0.6 % of the Benchy, and it buys the
-    // 3 046 unretracted hops and 3 792 mm of travel the joins removed on that model, so it
-    // is kept and pinned here rather than hidden.
+    // File versus solid model with zero skin overlap and joined fill rows.
     let covered = report.volume_mm3 / 8000.0;
     assert!(
-        (covered - 1.0130).abs() < 0.01,
+        (covered - 1.0024).abs() < 0.01,
         "the file carries {covered:.4} of the cube"
     );
 }

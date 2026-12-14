@@ -1666,3 +1666,32 @@ vocabulary.
 **What it costs.** Any document quoting 385/374/314 is stale and the gate's ledger section now
 counts 370; the application's `the_row_count_is_the_engines_and_the_documents_quote_it` test
 pins the old number and has to be bumped in that repository.
+
+---
+
+## DECISION-40 — share the last narrow strip without moving the outside edges
+
+**Scope.** For straight, constant-width walls with gap filling enabled, the
+innermost pair can take the leftover space. Keep the pair when the choice
+between widening it and adding a middle line is a tie. Both lines must fit
+the profile. Widening them without moving their centres would push plastic
+past the model edges, so inset the loop again before measuring what is left.
+Do not spread one width across a taper, a bend or a hole.
+
+**Check.** `cargo test --release -p hfw-walls --lib strip` checks the outside
+edges and a rotated strip with an untouched outer loop.
+
+**Still open.** This is width sharing, not the change to spacing in DECISION-7.
+`cargo test --release -p hfw-walls --lib a_one_mm_wall` asks for two 0.5 mm
+lines with centres 0.457 mm apart. That would leave the outside edges short
+of a full millimetre. The check remains red rather than silently accepting
+a thinner wall.
+
+On a full 20 mm cube layer, the solid fill deposits 1.65 mm³ too much, visible
+only after the wall width split; `infill_overlap` 0.0 and 0.15 both give
+81.65 mm³, so that key is not the cause (layer 50 of
+`target/release/hfw-cli fixtures/cube.stl --profile "$profile" --walls 3 --layer-height 0.2 --density 1.0 --skin-top 5 --skin-bottom 4 --pattern rectilinear --out-dir "$out" --gcode "$out/cube.gcode"`
+with the Voron Klipper profile, flow 1.0 and extra perimeters off).
+
+**Reverse** by removing the `shared_pair` branch in `push_loops` and its
+enable flag. The previous local width and gap passes then handle every ring.

@@ -593,6 +593,145 @@ mod tests {
         }
     }
 
+    fn sheet_section(output: &Output, x: f64) -> Vec<(f64, f64)> {
+        let mut section = Vec::new();
+        for line in &output.lines {
+            let n = line.pts.len();
+            for end in usize::from(!line.closed)..n {
+                let start = if end == 0 { n - 1 } else { end - 1 };
+                let (a, b) = (line.pts[start], line.pts[end]);
+                if (a.x < x) == (b.x < x) {
+                    continue;
+                }
+                let t = (x - a.x) / (b.x - a.x);
+                let width = line.width[start] + t * (line.width[end] - line.width[start]);
+                section.push((a.lerp(b, t).y, width));
+            }
+        }
+        section.sort_by(|a, b| a.0.total_cmp(&b.0));
+        section
+    }
+
+    #[test]
+    fn field_fits_both_stacks_before_the_inner_loop_folds_back() {
+        let p = Params::new(0.4, 3);
+        let output = generate(&sheet(40.0, 2.0), &p, Mode::Field);
+        let section = sheet_section(&output, 20.0);
+        assert_eq!(section.len(), 6, "{section:.5?}");
+        let (left, a) = section[2];
+        let (right, b) = section[3];
+        let pitch = 0.5 * (a + b) - p.bead_overlap();
+        assert!((right - left - pitch).abs() < p.simplify, "{section:.5?}");
+        assert!((0.5 * (left + right) - 1.0).abs() < p.simplify);
+        let gross: f64 = section.iter().map(|&(_, width)| width).sum();
+        assert!((gross - 5.0 * p.bead_overlap() - 2.0).abs() < 0.04);
+    }
+
+    #[test]
+    fn thick_wall_spacing_follows_layer_height_at_fixed_width() {
+        let region = sheet(30.0, 5.0);
+        let spacing = |layer_height| {
+            let p = Params {
+                layer_height,
+                ..Params::new(0.4, 3)
+            };
+            let output = generate(&region, &p, Mode::Hfw);
+            let section = sheet_section(&output, 15.0);
+            let &[(outer, a), (inner, b), ..] = section.as_slice() else {
+                panic!("expected adjacent wall lines, got {section:.4?}");
+            };
+            assert!((a - 0.4).abs() < 0.001 && (b - 0.4).abs() < 0.001);
+            inner - outer
+        };
+        let low = spacing(0.1);
+        let high = spacing(0.2);
+        assert!(
+            (low - 0.37854).abs() < 0.001 && (high - 0.35708).abs() < 0.001,
+            "0.1 mm layer: expected 0.37854 mm spacing, got {low:.5}; \
+             0.2 mm layer: expected 0.35708 mm spacing, got {high:.5}"
+        );
+    }
+
+    #[test]
+    fn sharing_a_straight_strip_keeps_both_outside_edges() {
+        for (nominal, thickness, expected_width) in [
+            (0.4, 1.0, 0.52146),
+            (0.4, 0.92, 0.48146),
+            (0.5, 1.25, 0.64646),
+        ] {
+            let p = Params {
+                w_min: nominal * 0.5,
+                ..Params::new(nominal, 3)
+            };
+            let output = generate(&sheet(30.0, thickness), &p, Mode::Hfw);
+            for x in [1.0, 15.0, 29.0] {
+                let section = sheet_section(&output, x);
+                let &[(left, a), (right, b)] = section.as_slice() else {
+                    panic!("{thickness} mm at {x}: expected a pair, got {section:.4?}");
+                };
+                assert!((a - expected_width).abs() < 0.00001, "{section:.6?}");
+                assert!((b - expected_width).abs() < 0.00001, "{section:.6?}");
+                assert!((left - a * 0.5).abs() < 0.001, "{section:.4?}");
+                assert!((right + b * 0.5 - thickness).abs() < 0.001, "{section:.4?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_rotated_strip_shares_only_the_innermost_pair() {
+        let direction = V2::new(0.8, 0.6);
+        let rotated = rect(0.0, 0.0, 30.0, 1.8)
+            .into_iter()
+            .map(|point| direction * point.x + direction.perp() * point.y)
+            .collect();
+        let region = Region::new(vec![rotated]);
+        let p = Params {
+            w_min: 0.2,
+            ..Params::new(0.4, 3)
+        };
+        let output = generate(&region, &p, Mode::Hfw);
+        assert!(gaps(&output.lines).is_empty(), "{:?}", output.lines);
+        assert!((mean_width_of(&output.lines, 0).expect("outer") - 0.4).abs() < 0.001);
+        assert!((mean_width_of(&output.lines, 1).expect("inner") - 0.56438).abs() < 0.00001);
+    }
+
+    #[test]
+    fn a_one_mm_wall_shares_the_overlap_on_a_point_two_mm_layer() {
+        let p = Params {
+            layer_height: 0.2,
+            w_min: 0.2,
+            ..Params::new(0.4, 3)
+        };
+        let output = generate(&sheet(30.0, 1.0), &p, Mode::Hfw);
+        let section = sheet_section(&output, 15.0);
+        let &[(left, left_width), (right, right_width)] = section.as_slice() else {
+            panic!("expected two beads across the wall, got (centre, width) in mm: {section:.4?}");
+        };
+        assert!((left_width - 0.52146).abs() < 0.00001, "{section:.6?}");
+        assert!((right_width - 0.52146).abs() < 0.00001, "{section:.6?}");
+        assert!((left - 0.26073).abs() < 0.00001, "{section:.6?}");
+        assert!((right - 0.73927).abs() < 0.00001, "{section:.6?}");
+    }
+
+    #[test]
+    fn a_point_six_mm_wall_keeps_its_two_gap_fill_lanes() {
+        let p = Params {
+            layer_height: 0.2,
+            w_min: 0.2,
+            ..Params::new(0.4, 3)
+        };
+        let output = generate(&sheet(30.0, 0.6), &p, Mode::Hfw);
+        let section = sheet_section(&output, 15.0);
+        let &[(left, left_width), (right, right_width)] = section.as_slice() else {
+            panic!("expected two gap-fill lanes, got {section:.6?}");
+        };
+        assert!(output.lines.iter().all(|line| line.kind == Kind::Middle));
+        assert!((left_width - 0.30017).abs() < 0.00001, "{section:.6?}");
+        assert!((right_width - 0.30017).abs() < 0.00001, "{section:.6?}");
+        assert!((left - 0.15009).abs() < 0.00001, "{section:.6?}");
+        assert!((right - 0.45026).abs() < 0.00001, "{section:.6?}");
+    }
+
     #[test]
     fn a_field_mode_sheet_narrower_than_its_walls_is_filled_by_them() {
         let p = Params::new(0.4, 2);
