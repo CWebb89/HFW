@@ -11,8 +11,12 @@ Usage:
     scripts/oracle.py fixtures/sphere.stl --density 1.0
     scripts/oracle.py fixtures/*.stl --markdown
 
-The script exits non-zero when any feature class is further than the tolerance
-from the mean of the two reference slicers.
+The script exits non-zero when the deposited total is further than the tolerance
+from the *named* reference (`--reference`, OrcaSlicer by default), or from the
+model's own volume under `--truth`. The per-class rows are printed and are not a
+pass/fail: their split depends on infill-versus-perimeter overlap policy, which
+differs between slicers by design. `EXPECTED` overrides the tolerance per fixture,
+with the reason printed beside it.
 """
 
 import argparse

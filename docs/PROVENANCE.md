@@ -11,6 +11,7 @@ the algorithms that share a name with published work are named below.
 | `kernel` | floating-point `V2`, bounds, regions, nearest-segment and nearest-point indices, ring area and winding, and `cap`: a region with holes as triangles | textbook computational geometry; spatial hashing is standard. `cap` is the bridge-then-ear-clip construction (Eberly's description of bridging is the textbook one): a hole is joined to its boundary along the shortest segment that crosses nothing, then ears are clipped, and an ear is refused when it is clockwise, holds another ring point, or has a ring edge through it. A band sweep was written first and removed: it cuts the boundary at heights of its own choosing and leaves T-junctions against the walls |
 | `mesh` (3MF) | STL parse, welding, topology diagnostics, repair, transforms; 3MF read and write (ZIP, model part, components, build transforms, `Metadata/` parts) | STL and the 3MF core specification's model, resource and build elements; triangle-plane intersection is standard, and so is Sutherland–Hodgman clipping of a triangle against a plane, which is how `cut` splits one; the cap rings are walked out of the segments the plane leaves and capped by `kernel`'s clipper, and separate shells are found with a union-find over shared vertices. The writer emits only what the reader above already parses, so the two cannot drift into a format neither of them has tested |
 | `slicing` | layer schedule, marginal plane-triangle intersection, segment deduplication, contour assembly | own design |
+| `walls` (straight strips) | share a narrow remainder between the innermost pair and keep the outside edges fixed | Kuipers, Doubrovski, Wu and Wang, *Computer-Aided Design* 128 (2020) 102907, arXiv:2004.13497, inward distributed scheme (the symmetric pair case). The strip test in the longest edge's frame, tie rule and re-inset are our own design. |
 | `walls` | beads as level sets of the distance to the layer's boundary, widths divided from the section measured along the inward normal, marching-squares tracer carrying per-vertex width, polygon offset ladder with miter joins, tape-ordered bead footprints, gap pass by inward-normal ray, morphological opening for the feature floor, width-aware Douglas–Peucker, raster adhesion brim | level sets of a distance field are the standard construction for a contour-parallel path, and the section division is Wu, Kuipers, Doubrovski and Wang (2020) applied per section rather than per medial edge; the ladder's offset-through-union structure follows Clipper2; Douglas & Peucker 1973 for the simplifier; the tracer, the gap pass and the coverage bands are own design (`docs/WALLS-SKELETON.md`, `archive/SLICE-SPEED-STATUS-2026-11-19.md` §The wall rewrite) |
 | `skeleton` | Voronoi of the layer outline's own segments walked into a medial-axis graph; nodes carry the distance to the boundary, edges carry discretized geometry and the layer's section at every sample, each edge is marked central or not, and beads are laid along the edges and joined at their ends | the algorithm published by Kuipers, Doubrovski, Wu and Wang (2020), *A framework for adaptive width control of dense contour-parallel toolpaths in fused deposition modeling*, and the structure any skeletal wall generator needs; the central-edge test is that paper's width-to-length angle test, restated in `docs/WALLS-SKELETON.md`. The parabolic-edge sampling is derived here from the definition of a parabola, and the section measurement from sphere tracing, not taken from a source |
 | `font` | sfnt/TrueType reading: the table directory and collections, `cmap` formats 4 and 12, `head`/`hhea`/`maxp`/`hmtx`/`loca`, simple and composite `glyf` outlines, and quadratic-Bézier flattening at a caller's tolerance | the OpenType/TrueType specifications for the tables read, and nothing else: no font code was copied from anywhere. The step count for a quadratic is derived from the error bound `\|P0 − 2P1 + P2\| / (8n²)` and the implied-midpoint rule is the specification's own. Verified against FreeType — the library behind every renderer on this machine — through `scripts/font-oracle.py`: advances agree to 0.00002 mm and ink boxes to 0.00218 mm on a real font at 10 mm |
@@ -253,3 +254,33 @@ checked by counting the reference's own G-code.
   dialects, which this engine already parses. The construction is own design: one rear-centre point
   per object measured over the whole stack, then the nearest vertex on each loop, which replaced a
   per-layer tracker that swapped loops and produced the streak the print showed.
+
+## What a `built from` cell may name (2026-12-15)
+
+Four kinds of input, and nothing else:
+
+1. **A published description** — a paper by name, venue and DOI or arXiv id (the Arachne
+   algorithm is Kuipers, Doubrovski, Wu and Wang, *Computer-Aided Design* 128 (2020) 102907,
+   open at `arXiv:2004.13497`; formulas and pseudocode, no C++), or a vendor's user-facing
+   documentation and release notes.
+2. **A measurement**, naming the command that produced it (`scripts/oracle.py …`, `wallbench`).
+3. **A data file this engine parses** — a preset, a dialect table, a specification document.
+4. **Own design**, which needs no source at all.
+
+Never: a source file from Slic3r, PrusaSlicer, OrcaSlicer, CuraEngine, libArachne or
+CuraEngine's `Arachne`, **in any language** — a translation is the same derivative work as a
+copy. Never anything under `reference/` or `~/dev/reference/`.
+
+The derived-structure notes are also not a source: `docs/WALLS-SKELETON.md` records OrcaSlicer's
+stage list, and DECISION-6 records that `crates/skeleton` follows it. A module may not be built
+from either of them.
+
+**Model sessions.** The rule covers what a model is *shown*, not only what a person read. A brief
+that names the paper is the legal form; pasting upstream source into the session is not, and
+"write it like Arachne" is not — the model can return memorised fragments either way, which is the
+residual risk already stated above ("Inspection can only report absence of derivation…").
+
+**Two statements, reconciled.** Line 67 of this file says `skeleton` "implements the published
+algorithm"; DECISION-6 says its stage list was read from OrcaSlicer's `Arachne` directory and is a
+derived structure. Both are true, and the second governs: the crate carries the licence risk until
+the owner takes DECISION-6's call (recommendation: delete).

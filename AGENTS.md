@@ -43,6 +43,25 @@ reference. The application is the grader: nothing here is "done" because it comp
   through `scripts/oracle.py`, and every module records what it was built from in
   `docs/PROVENANCE.md`. A new crate or a new algorithm gets a row there in the
   same commit.
+  The rule covers what a model is *shown*, not only what a person reads: never
+  paste their source into a session, never ask a model to translate or reproduce
+  it, and never ask for "code like Arachne" — a model can return memorised
+  fragments without either side noticing. Ask for the *published method* instead,
+  and name it in the brief:
+  - the peer-reviewed paper: Kuipers, Doubrovski, Wu and Wang, *A framework for
+    adaptive width control of dense contour-parallel toolpaths in FDM*,
+    Computer-Aided Design 128 (2020) 102907, open at `arXiv:2004.13497` —
+    formulas and pseudocode, no C++;
+  - the vendor's user-facing documentation and the release notes that say what a
+    knob does;
+  - the tools' behaviour, measured by `scripts/oracle.py`;
+  - the preset and dialect files this engine already parses.
+  Not legal inputs: anything under `reference/` or `~/dev/reference/`, and the
+  derived structure recorded in `docs/WALLS-SKELETON.md` and `crates/skeleton`
+  (DECISION-6) — hand those to a model and the derivative structure comes back
+  with them. `extensions/guards.ts` now refuses the mechanical half: writing
+  into an AGPL tree, copying out of one, and a source file carrying that
+  project's identifiers or copyright header.
 - **Generated documents are generated.** `docs/SETTINGS-LEDGER.md`,
   `docs/SETTINGS-GAPS.md`, `docs/PARITY-BACKLOG.md` and
   `crates/config/assets/settings-surface.json` come from `tools/gen-settings-*.py`.

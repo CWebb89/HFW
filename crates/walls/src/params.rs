@@ -17,11 +17,13 @@ pub enum Mode {
     Field,
 }
 
-/// Nominal extrusion width in millimetres.
+/// Wall generation settings for one layer, with lengths in millimetres.
 #[derive(Clone, Copy, Debug)]
 pub struct Params {
     /// Nominal extrusion width.
     pub w: f64,
+    /// Thickness of this layer, independent of line width and brim resolution.
+    pub layer_height: f64,
     /// Width of the outermost loop; zero means `w`.
     ///
     /// PrusaSlicer and OrcaSlicer let the visible surface be printed with its
@@ -59,10 +61,11 @@ pub struct Params {
 }
 
 impl Params {
-    /// Creates parameters for width `w` and `walls` loops.
+    /// Creates parameters for width `w` and `walls` loops on a 0.2 mm layer.
     pub fn new(w: f64, walls: usize) -> Params {
         Params {
             w,
+            layer_height: 0.2,
             w_outer: 0.0,
             walls,
             w_min: 0.6 * w,
@@ -114,9 +117,6 @@ impl Params {
         if self.walls == 0 {
             return 0.0;
         }
-        if self.distribution.max(1) < 2 {
-            return self.outer_width() + (self.walls - 1) as f64 * self.w;
-        }
         let last = self.walls - 1;
         self.loop_offset(last) + 0.5 * self.loop_width(last)
     }
@@ -166,24 +166,28 @@ impl Params {
         self.w + delta * self.distribution_weight(i)
     }
 
+    /// Centre spacing for equal rounded beads, using the same half-width
+    /// floor as the deposited cross-section in the toolpath stage.
+    fn bead_spacing(&self, width: f64) -> f64 {
+        let corners = self.layer_height.max(0.0) * (1.0 - std::f64::consts::FRAC_PI_4);
+        (width - corners).max(0.5 * width)
+    }
+
     /// Distance from the model surface to the centre of loop `i`.
+    /// The outer face stays on the model. Each neighbouring pair contributes
+    /// half of each bead's spacing, so intermediate loops contribute a full step.
     pub fn loop_offset(&self, i: usize) -> f64 {
-        if self.distribution.max(1) < 2 {
-            let outer = self.outer_width();
-            return if i == 0 {
-                0.5 * outer
-            } else {
-                outer + (i as f64 - 0.5) * self.w
-            };
+        let outer = self.loop_width(0);
+        if i == 0 {
+            return 0.5 * outer;
         }
-        let mut offset = 0.5 * self.loop_width(0);
-        let mut previous = self.loop_width(0);
-        for k in 1..=i {
-            let width = self.loop_width(k);
-            offset += 0.5 * (previous + width);
-            previous = width;
-        }
-        offset
+        let middle = if self.distribution < 2 || self.outer_width() == self.w {
+            (i - 1) as f64 * self.bead_spacing(self.w)
+        } else {
+            (1..i).map(|k| self.bead_spacing(self.loop_width(k))).sum()
+        };
+        let ends = self.bead_spacing(outer) + self.bead_spacing(self.loop_width(i));
+        0.5 * outer + 0.5 * ends + middle
     }
 }
 

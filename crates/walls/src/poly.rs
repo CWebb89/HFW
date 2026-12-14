@@ -107,7 +107,15 @@ fn ladder(region: &Region, p: &Params, track: bool) -> (Vec<Line>, Vec<Vec<V2>>,
         stats.loops += 1;
         stats.rings += path.len();
         let first = lines.len();
-        push_loops(&path, width, Kind::Side(i as u8), p, &mut lines, &mut stats);
+        push_loops(
+            &path,
+            width,
+            Kind::Side(i as u8),
+            p,
+            track && p.gap_fill,
+            &mut lines,
+            &mut stats,
+        );
         if track {
             for line in &lines[first..] {
                 rest = without_the_band(&rest, &line.pts, 0.5 * line.width[0]);
@@ -202,12 +210,63 @@ pub(crate) fn without_bead(
     difference_rings(rest, &band)
 }
 
+/// Shares a narrow remainder between the two sides of a straight strip.
+/// The ring runs down the centres of the nominal beads. Its short span plus
+/// one nominal width is the whole band available to this pair. At a tie
+/// between two and three beads, keep the pair. Move the centres as well as
+/// widening the beads so neither outside edge moves.
+///
+/// Measure in the frame of the longest edge. Only a positive ring filling
+/// that frame has the same span throughout; holes, bends and tapers must
+/// keep their local measurements instead.
+fn shared_pair(ring: &Vec<V2>, width: f64, p: &Params) -> Option<(Vec<V2>, Vec<f64>)> {
+    let axis = (0..ring.len())
+        .map(|i| ring[(i + 1) % ring.len()] - ring[i])
+        .max_by(|a, b| a.len2().total_cmp(&b.len2()))?
+        .norm();
+    let offset_tolerance_mm = 0.0001;
+    let mut frame = Bounds::empty();
+    for &point in ring {
+        let v = point - ring[0];
+        frame.add(V2::new(axis.dot(v), axis.cross(v)));
+        if frame.width().min(frame.height()) > 1.5 * width + offset_tolerance_mm {
+            return None;
+        }
+    }
+    let extra = frame.width().min(frame.height()) - width;
+    if extra <= offset_tolerance_mm {
+        return None;
+    }
+    let paired = width + 0.5 * extra;
+    if paired < p.w_min || paired > p.w_max {
+        return None;
+    }
+    let area = frame.width() * frame.height();
+    let area_tolerance = offset_tolerance_mm * frame.width().max(frame.height());
+    if (area - ring_signed_area(ring)).abs() > area_tolerance {
+        return None;
+    }
+    let mut inset = offset_rings(
+        std::slice::from_ref(ring),
+        -0.5 * (paired - width),
+        ARC_TOL,
+        Join::Miter,
+    );
+    if inset.len() != 1 {
+        return None;
+    }
+    let points = inset.pop()?;
+    let widths = vec![paired; points.len()];
+    Some((points, widths))
+}
+
 /// Turns closed offset rings into wall lines.
 fn push_loops(
     rings: &[Vec<V2>],
     width: f64,
     kind: Kind,
     p: &Params,
+    share: bool,
     out: &mut Vec<Line>,
     stats: &mut Stats,
 ) {
@@ -215,14 +274,19 @@ fn push_loops(
         if ring.len() < 3 {
             continue;
         }
-        let Some(widths) = bead_widths(ring, width, p.w_min, p.w_max) else {
-            // The whole ring is tighter than the narrowest bead the profile will print: what is
-            // inside it belongs to the gap pass, which lays one strand of the strip's measured
-            // width instead of two beads that would both be too thin to print.
-            continue;
+        let pair = if share {
+            shared_pair(ring, width, p)
+        } else {
+            None
         };
-
-        let (pts, w) = simplify(ring, &widths, p.simplify, 0.05 * p.w, true);
+        let (pts, w) = if let Some(pair) = pair {
+            pair
+        } else {
+            let Some(widths) = bead_widths(ring, width, p.w_min, p.w_max) else {
+                continue;
+            };
+            simplify(ring, &widths, p.simplify, 0.05 * p.w, true)
+        };
         if pts.len() < 3 {
             continue;
         }
@@ -367,6 +431,8 @@ const MIN_STRAND: f64 = 3.0;
 const MIN_STRAND_OF_FLOOR: f64 = 0.5;
 
 /// Fills the uncovered remainder of a layer where it is narrower than a bead.
+/// A gap can be as narrow as half a bead even when the profile's minimum
+/// loop width is larger. The feature floor still applies.
 pub(crate) fn gap_fill(rest: &[Vec<V2>], p: &Params, out: &mut Vec<Line>, stats: &mut Stats) {
     if rest.is_empty() {
         return;
@@ -376,12 +442,6 @@ pub(crate) fn gap_fill(rest: &[Vec<V2>], p: &Params, out: &mut Vec<Line>, stats:
         return;
     }
     let floor = 0.5 * p.w;
-    // Half a bead, and no wider floor than that. A middle strip is what a wall loop leaves when the
-    // section is not a whole number of beads wide, and the ladder now drops a loop only where the
-    // strand that fills it fits under `w_max`; a floor above half a bead would then leave the
-    // narrowest of those sections unprinted — a 1.0 mm wall is 0.4 + 0.2 + 0.4. `w_min` is not the
-    // floor here: it is the narrowest *loop* a profile will print, and a strand filling a measured gap
-    // is a different thing from a loop at a fixed offset.
     let narrowest = p.min_feature.max(floor);
     let widest = p.w_max.max(p.w);
     let bounds = region.bounds().grown(widest + p.w);

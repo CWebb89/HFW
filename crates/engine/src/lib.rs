@@ -13,7 +13,7 @@
 use hfw_config::PrinterConfig;
 use hfw_geometry::Contour;
 use hfw_infill::{infill_layer as generate_infill, Combine};
-use hfw_slicing::{LayerSchedule, SliceError, SliceLayer};
+use hfw_slicing::{LayerSchedule, LayerSpec, SliceError, SliceLayer};
 use hfw_support::SupportParams;
 use hfw_toolpath::{evaluate, evaluate_full, extruded_volume, PlannedLayer};
 use hfw_walls::BrimSide;
@@ -254,6 +254,7 @@ impl Settings {
         } else {
             cfg.line_width
         };
+        self.wall.layer_height = cfg.layer_height;
         self.wall.w_outer = cfg.outer_wall_width;
         self.ironing = cfg.ironing;
         self.ironing_target = match cfg.ironing_type.as_str() {
@@ -362,6 +363,13 @@ impl Settings {
         } else {
             None
         };
+    }
+
+    fn wall_for_layer(&self, layer: &LayerSpec) -> WallParams {
+        WallParams {
+            layer_height: layer_height_mm(layer),
+            ..self.wall
+        }
     }
 
     /// Recomputes the infill numbers that are fractions of the width it ended up with.
@@ -1314,6 +1322,10 @@ impl PlanPass {
     }
 }
 
+fn layer_height_mm(layer: &LayerSpec) -> f64 {
+    (layer.print_z - layer.bottom_z) as f64 / 1e6
+}
+
 /// Plans walls, skin, support and infill for one settings group over a whole stack.
 fn plan_regions(
     schedule: &LayerSchedule,
@@ -1350,15 +1362,11 @@ fn plan_regions(
             None
         };
 
+    let heights: Vec<f64> = schedule.layers().iter().map(layer_height_mm).collect();
     let support_ms;
     let supports = match (settings.support.as_ref(), cache.as_mut()) {
         (Some(sp), Some(cache)) => {
             let t = std::time::Instant::now();
-            let heights: Vec<f64> = schedule
-                .layers()
-                .iter()
-                .map(|s| (s.print_z - s.bottom_z) as f64 / 1e6)
-                .collect();
             let masks = hfw_support::Supports::build_with_paint(
                 &regions,
                 cache,
@@ -1375,11 +1383,6 @@ fn plan_regions(
         }
     };
 
-    let heights: Vec<f64> = schedule
-        .layers()
-        .iter()
-        .map(|spec| (spec.print_z - spec.bottom_z) as f64 / 1e6)
-        .collect();
     let combined = match (settings.infill.as_ref(), cache.as_ref()) {
         (Some(ip), Some(cache)) => combine_plan(cache, ip, &heights, settings.nozzle),
         _ => Vec::new(),
@@ -1425,14 +1428,16 @@ fn plan_regions(
             } else {
                 *ip
             };
-            let print_z = (schedule.layers()[k].print_z) as f64 / 1e6;
+            let layer = &schedule.layers()[k];
+            let wall = settings.wall_for_layer(layer);
+            let print_z = layer.print_z as f64 / 1e6;
             let mut lines: Vec<Path> = Vec::new();
             if settings.extra_perimeters_overhangs {
                 lines.extend(hfw_infill::overhang_perimeter(
                     &regions[k],
                     cache,
                     k,
-                    &settings.wall,
+                    &wall,
                     &layer_ip,
                 ));
             }
@@ -1446,7 +1451,7 @@ fn plan_regions(
                 cache,
                 k,
                 print_z,
-                &settings.wall,
+                &wall,
                 &layer_ip,
                 combine.as_ref(),
             ));
@@ -1525,11 +1530,12 @@ fn plan_regions(
         if regions[k].is_empty() || (k % step != 0 && k != last) {
             return Ok(None);
         }
+        let mut wall = settings.wall_for_layer(&schedule.layers()[k]);
         let mut lines = Vec::new();
         if k == 0 && settings.brim_loops > 0 {
             lines.extend(hfw_walls::brim(
                 &regions[k],
-                &settings.wall,
+                &wall,
                 settings.brim_loops,
                 settings.brim_gap,
                 settings.brim_separation,
@@ -1537,15 +1543,10 @@ fn plan_regions(
             ));
         }
         let vase = settings.spiral_vase && k >= vase_base;
-        let mut wall = if vase {
-            WallParams {
-                walls: 1,
-                gap_fill: false,
-                ..settings.wall
-            }
-        } else {
-            settings.wall
-        };
+        if vase {
+            wall.walls = 1;
+            wall.gap_fill = false;
+        }
         if k == 0 && settings.first_layer_width > 0.0 {
             wall = wall.scaled_to(settings.first_layer_width);
         }
@@ -1657,8 +1658,9 @@ fn plan_regions(
                     .filter(|l| l.kind.is_wall())
                     .cloned()
                     .collect();
-                let mut m = evaluate(&regions[k], &shell, &settings.wall, res);
-                let full = evaluate_full(&regions[k], &planned.paths, &settings.wall, res);
+                let wall = settings.wall_for_layer(spec);
+                let mut m = evaluate(&regions[k], &shell, &wall, res);
+                let full = evaluate_full(&regions[k], &planned.paths, &wall, res);
                 m.area_region = full.area_region;
                 metrics.push(m);
                 stats.ms_metrics += t2.elapsed().as_secs_f64() * 1e3;
@@ -2078,6 +2080,19 @@ mod tests {
             std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sphere.stl");
         let _ = radius;
         Mesh::load_stl(&path).expect("fixture loads")
+    }
+
+    #[test]
+    fn walls_use_the_scheduled_thickness_even_on_the_first_and_last_layers() {
+        let schedule = LayerSchedule::from_mm(0.0, 0.55, 0.28, 0.18).expect("valid layers");
+        let mut settings = Settings::new(0.4, 3);
+        settings.wall.layer_height = 0.16;
+        let layers = schedule.layers();
+        let first = settings.wall_for_layer(&layers[0]).scaled_to(0.6);
+        assert_eq!(first.layer_height, 0.28);
+        assert_eq!(settings.wall_for_layer(&layers[1]).layer_height, 0.18);
+        assert_eq!(settings.wall_for_layer(&layers[2]).layer_height, 0.09);
+        assert_eq!(settings.wall.layer_height, 0.16);
     }
 
     /// The infill finish follows the width, wherever the width was changed.
