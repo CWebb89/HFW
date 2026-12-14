@@ -1,8 +1,8 @@
 # The width model: where the missing 0.043 mm goes
 
-Written 2026-12-15 by a session working on branch `width-control`; saved here so it
-does not have to be re-derived. This is the design for DECISION-7's spacing model and
-the band-redistribution item in `docs/STATUS.md`.
+Written 2026-12-14 on branch `width-control`; saved here so it does not have
+to be re-derived. This is the design for DECISION-7's spacing model and the
+band-redistribution item, now DECISION-41.
 
 ## The rule
 
@@ -48,7 +48,7 @@ a single strand with no neighbour to overlap); the outside dimensions.
 A straight-pair correction alone will not fix the taper or the excess solid fill; both
 need the same width accounting wherever walls share space.
 
-## State on width-control
+## State on master (merged 2026-12-14, `cab7f1f`)
 
 The straight pair shares the overlap. For an inner pair, the offset from each
 outside face already includes overlap with earlier loops. Discount that extra
@@ -59,7 +59,18 @@ the inner beads are 0.56438 mm each and no middle bead is needed.
 The 0.6 mm strip still takes the separate gap-fill path. The worked example
 above is the shared-pair calculation, not a measurement of those gap-fill lanes.
 
-Reproduce the focused checks with `cargo test --release -p hfw-walls --lib <filter>`
-for each of `a_rotated_strip`, `outer_loop_`, `mm_wall`, `sharing_a_straight_strip`
-and `thick_wall_spacing`. These passed. The gate and the remaining failures
-from the spacing trial have not been checked on this state.
+The focused checks pass: `cargo test --release -p hfw-walls --lib` for
+`a_rotated_strip`, `outer_loop_`, `mm_wall`, `sharing_a_straight_strip` and
+`thick_wall_spacing`, and the full test suite (770 passed, 13 ignored,
+2026-12-14).
+
+**Solid skin rows (2026-12-14).** The printed Benchy's deck top layer showed gaps
+because solid skin rows were still laid touching: on the cube top layer this engine
+measured 0.398 mm pitch at 0.400 mm width, while OrcaSlicer measured 0.362 mm pitch at
+0.405 mm width (its `top` fill uses the same groove overlap as the walls).
+`InfillParams::solid_spacing` now gives solid rows the same overlap as walls, and
+`section_area` treats `Solid` / `TopSolid` rows like wall beads; the vertical-shell
+band keeps its full-rectangle flow because it is a single bead across the band. The
+default shell lap is the groove `D`. Measured: cube 3310.9 mm³ (+1.1 % vs OrcaSlicer),
+sphere 4929.0 (+1.0 %), corpus check PASS. Reverse by restoring the old solid row
+spacing and the zero skin lap. 

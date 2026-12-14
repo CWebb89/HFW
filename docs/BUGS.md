@@ -8,11 +8,13 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 | entry | state |
 |---|---|
+| The deck's top layer showed gaps between solid rows | fixed 2026-12-14 (skin-row overlap) |
+| The aligned seam slid along the curved hull side | fixed 2026-12-14 (vertical seam line) |
 | B-11 the shell band filled across the ring | fixed 2026-12-09 |
 | B-10 the sparse anchor applied to solid skin | fixed 2026-12-09 |
 | B-9 the vertical-shell band matched against a support | fixed 2026-12-09 |
 | B-8 two bridge families over one mask | fixed 2026-12-09 |
-| B-7 the three class questions | two answered by measurement; **one decision open** (should a gap strand lap onto the walls) |
+| B-7 the three class questions | all three answered by measurement; the gap-lap policy is closed (STATUS.md) |
 | B-6 a gap strand asked for 2.9 line widths | fixed 2026-12-09 |
 | B-5 an internal bridge was a layer height tall | fixed by B-7 §2's tag rule |
 | B-4 the bridge tag landed one layer late | fixed 2026-12-08 |
@@ -32,6 +34,57 @@ open question.
 
 
 
+
+## The deck's top layer showed gaps between solid rows (fixed 2026-12-14)
+
+**Symptom, from the owner's print of `~/print-test/benchy-width.gcode` (engine
+`cab7f1f`):** walls, bridges and the small stack looked right, but the deck top layer
+had dark gaps between its diagonal rows and their ends did not meet the walls. The
+same print showed the aligned seam column wandering on the +Y hull side and hairs
+from the un-dried profile, recorded in `docs/real-prints.md` (the seam fix is the next entry).
+
+**Cause.** Solid skin rows were laid touching. Measured on the cube top layer with
+`scripts/oracle.py fixtures/cube.stl --density 1.0 --truth --keep`: this engine's
+seed rows ran at 0.398 mm pitch with a 0.400 mm width, OrcaSlicer's at 0.362 mm pitch
+with a 0.405 mm width, i.e. OrcaSlicer gives its solid rows the same groove overlap
+the wall model uses. The last commit (`f45b275`) had also zeroed the skin-to-shell
+lap, so the deck layer's top-surface path fell from 1573.8 to 1510.5 mm.
+
+**Fix.** `InfillParams::solid_spacing` lays solid rows at the wall's groove overlap
+(`width - D`), solid rows take the wall bead section in `section_area`, and the
+default shell lap is `D`. The vertical-shell band keeps the full-rectangle flow
+because it is a single bead across the band. See `DECISION-41` and
+`docs/WIDTH-MODEL.md`.
+
+**Measured.** `scripts/oracle.py fixtures/cube.stl --density 1.0 --truth` cube
+8044.3 mm³ (+0.55 % of the model, between OrcaSlicer and PrusaSlicer); the 12-model
+panel cube 3310.9 (+1.1 % vs Orca) and sphere 4929.0 (+1.0 %); `scripts/corpus.py
+--check` PASS; `cargo test --release --workspace --all-targets` 770 passed, 13
+ignored. The re-sliced Benchy is `~/print-test/benchy-width2.gcode` (4 172.2 mm of
+filament, 48.9 min, 2 152 retractions, 1 083 crossings with the dry profile, verifies PASS) and
+is the next print to judge.
+
+## The aligned seam slid along the curved hull side (fixed 2026-12-14)
+
+**Symptom:** the 2026-12-14 Benchy's +Y hull side looked rough while the −Y side was clean,
+and the seam was still too visible. Measured from `~/print-test/benchy-width.gcode`: the hull
+seam's X drifted from 174.6 to 175.6 over layers 10–60 and jumped to 177.8 and beyond as the
+hull narrowed, because `align_to_anchor` chose the loop vertex nearest one fixed point.
+
+**Cause:** a fixed point outside a curved loop does not define a fixed position along the
+perimeter; the nearest vertex slides as the cross-section grows and shrinks.
+
+**Fix (`DECISION-42`):** `align_to_anchor` now intersects each closed perimeter loop with the
+object's vertical seam line at the anchor's X on the +Y side and inserts a vertex there when
+the edge crosses between vertices; a loop wholly to one side of the line keeps the
+nearest-vertex fallback. Measured on the re-sliced file: hull layers 0–60 all start at
+x = 175.000, with median layer-to-layer step 0.125 mm (the hull's own slope) instead of the
+slide and jump.
+
+**Dry profile:** `~/print-test/pla215-dry.cfg` was cleaned up (retract 0.8 / min-travel 0.6,
+`retract_before_wipe` 100, 2 mm wipe, z-hop 0.2; settings moved out of the end-G-code tail)
+and used for the re-sliced file. `cargo test --release --workspace --all-targets`: 770 passed,
+13 ignored; `scripts/corpus.py --check` PASS; verifier PASS.
 
 ## An imported OrcaSlicer profile aborted on its own bridge width, and printed at the wrong bed temperature
 
@@ -2419,3 +2472,32 @@ The same hour, two traps in the same file, both kept in mind for the next edit:
 - **A gate section can pass by never running.** Both of the new scenarios first went into the file
   and printed nothing at all, and the gate still ended with *ALL HFW ENGINE CHECKS PASSED* - which
   is why they were read line by line rather than trusted to the exit code.
+
+## The seam metric measured island order, not the seam
+
+**Found 2026-12-14**, when DECISION-42 was reverted after a print that made the seam worse
+while `scripts/oracle.py --seams` said nothing had happened.
+
+`seam_stats` takes the **first** outer-wall point of each layer and reports the distance it
+moves from one layer to the next. On a layer that carries several outer loops — the Benchy
+has 1 to 10 depending on the height — that point belongs to whichever island is emitted
+first, so the number tracks the island ordering, not where any loop's seam sits. It read a
+7.71 mm median jump for this engine against 0.15 mm for OrcaSlicer while every loop's seam
+was in fact stable: matching each layer's **largest** outer loop to the next (the hull) gives
+a **0.125 mm median** here against 0.279 mm for OrcaSlicer. The engine's outer loops alternate
+which one is written first; the reference keeps one order. That is a routing question, not a
+seam defect, and the metric was wrong to imply one — do not read the `--seams` number as
+seam wander until `seam_stats` matches loops between layers.
+
+## Three untested changes in one printed Benchy
+
+**Found 2026-12-14.** `~/print-test/benchy-width2.gcode` bundled the dry profile
+(retract 0.5 -> 0.8, min travel 1.5 -> 0.6, 2 mm wipe with `retract_before_wipe` 100:
+1 630 -> 2 152 retractions, 0 -> 2 024 wipes, every one at the seam), the solid-skin pitch
+change (DECISION-41) and the seam pin (DECISION-42). The print came back worse than
+`benchy-width.gcode` in every respect: rough deck, visible seam, +Y side very bad. The
+revert plus `pla215.cfg` reproduces `benchy-width.gcode` byte-identical
+(`diff` 0 lines), so the bundle is separable without a print. DECISION-41 is kept, the
+seam pin is withdrawn, and the profile stays on `pla215.cfg`. One change per print, and
+the profile is not a free variable during a code test.
+

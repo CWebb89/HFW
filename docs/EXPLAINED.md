@@ -1,7 +1,7 @@
 # The engine, explained
 
 Written for the person who owns the project, not for a compiler. Read this when a number in
-`STATUS.md` stops meaning anything. Last measured **2026-12-09**; every number names the command
+`STATUS.md` stops meaning anything. Last measured **2026-12-14**; every number names the command
 that produced it.
 
 ---
@@ -126,10 +126,13 @@ continuous stroke that turns at the edge into the next row, and this engine was 
 its own.
 
 Rows are now joined (`DECISION-37`), and the joins are counted by the plan so the reported volume
-still matches the file. The same Benchy drops to **4 017** short hops, 24 170 mm of travel and 929
-travels that cross an already printed wall, against 27 948 mm and 1 196 before. The cost is real and
-small: a solid 20 mm cube now carries 1.0028 of its own volume instead of 0.9929, because each join
-lays a bead in a corner the two rows already covered.
+still matches the file. The 2026-12-14 Benchy rebuild reports **839** travels crossing a printed
+perimeter and 21 026 mm of travel with the wet profile, and **1 083** crossings and 25 127 mm
+with the dry profile (4 304 mm of that is the 2 152 two-mm wipes), down from 1 263 crossings
+before islands and row joins (`hfw-cli --check-gcode`). The cost is real and small: the solid
+20 mm cube carries 1.0055 of its own
+volume (`cargo test --release -p hfw-engine --test pipeline solid_infill_reproduces`), because each
+join lays a bead in a corner the two rows already covered and solid rows now lap the shell.
 
 ### 3c. Does it put down the same amount of plastic? — within about 2 %, and the gap is skin
 
@@ -145,31 +148,29 @@ A model whose walls are exact and whose infill is exact but whose solid skin is 
 
 | model | walls | skin | sparse | total |
 |---|---:|---:|---:|---:|
-| cube | −0.2 % | −1.5 % | −1.8 % | **−1.0 %** |
-| sphere | −0.8 % | **−13.4 %** | +0.6 % | **−2.3 %** |
-| torus | −0.3 % | −6.7 % | +1.6 % | **−1.1 %** |
-| bridge30 | −1.0 % | **−19.2 %** | +2.4 % | **−8.6 %** |
-| 3DBenchy | −0.3 % | +7.1 % | −8.3 % | **−0.2 %** |
+| cube | +0.3 % | +1.8 % | +1.9 % | **+1.1 %** |
+| sphere | +0.1 % | +1.3 % | +2.1 % | **+1.0 %** |
+| torus | −0.1 % | +8.0 % | +4.8 % | **+3.7 %** |
+| bridge30 | +0.8 % | −5.5 % | +7.3 % | **−1.5 %** |
+| 3DBenchy | +7.4 % | +24.3 % | −9.3 % | **+6.3 %** |
 
-Read that table as three sentences:
+The columns are HFW against OrcaSlicer from the 2026-12-14 panel (`scripts/oracle.py ... --markdown`,
+recorded in `STATUS.md` and `ORACLE.md`). Read it as three sentences:
 
-1. **Walls are right.** Eleven of the twelve models are within 1 % of both references. The two
-   exceptions are the stress gear (−2.3 %) and `taper_wall` (+5.1 %), whose profile asks for a
-   width below one bead and is printed at its measured width. This is the part people see first,
-   and it is done.
-2. **Sparse infill is close.** Within 4 % on every fixture except the Benchy (−8.3 %), where the
-   pattern the two references use differs in a way the total cannot resolve.
-3. **Solid skin is the deficit, and it used to be worse.** On curved parts HFW lays 6–19 % less
-   skin than the references' average: the sphere −13.4 % (it was −18.0 % until the ring was filled along
-   itself instead of across it), the torus −6.7 %, bridge30 −19.2 %. The Benchy reads +7.1 %, inside the
-   references' own 20 % spread on that class. On the sphere, nine layers still get no ring where both
-   references lay one; the criterion for those layers is the reference's comparison of the contours
-   *after* the perimeters, which this engine does not construct yet (`BUGS.md` B-7, B-11).
+1. **Walls are right on the simple shapes** — within 1 % on eight of the eleven models with a wall
+   class. The exceptions are `stress_gear` (−3.0 %), the Benchy (+7.4 %) and `taper_wall`
+   (+15.7 %, whose profile asks for a width below one bead and is printed at its measured width).
+2. **Sparse infill is close** on the simple shapes (within 3.5 %), except the Benchy (−9.3 %), where
+   the two references use a different pattern; the torus reads +4.8 %.
+3. **Solid skin swings with the model and the references.** The width model and the 2026-12-14
+   skin-row overlap moved the sphere's skin to +1.3 % and the cube to +1.8 %, while the torus is
+   +8.0 %, bridge30 −5.5 % and the Benchy +24.3 % (the two references themselves differ by up to
+   20 % by class on these models), so it remains a policy split rather than one constant.
 
-The **thin/gap class** (features narrower than a bead) is unsettled in both directions: the torus
-reads +231 % on 19 mm³ where the references deposit 4.5 and 7.0, `taper_wall` −69.5 %, the Benchy
-−16.0 %. Errors that point opposite ways mean one constant cannot fix them; the rule is the work
-(`BUGS.md` B-6).
+The **thin/gap class** (features narrower than a bead) is a label and detection question, closed by
+measurement: on the torus it reads +442.9 % on 24.2 mm³ where the references deposit 4.5 and 7.0,
+and the Benchy —48.6 %. Errors that point opposite ways mean one constant cannot fix them; the rule
+is the work (`BUGS.md` B-6).
 
 **How big is 2 % in the hand?** A 20 mm cube is 8 000 mm³ of plastic. 2 % of that is 160 mm³, which
 spread over its six faces is about **0.07 mm** — a fifth of a 0.2 mm layer. It is not a hole and it
@@ -179,10 +180,11 @@ show as a slightly more translucent or less rigid top surface.
 
 ### The one-line answer
 
-**HFW is a working one-extruder slicer whose walls and infill already match the references within
-their own disagreement; its solid skin is still measurably light on curved parts (13–19 % on two
-shapes, 7 % heavy on a third); it has no
-multi-material, no STEP import, and no snug/organic supports; and 98 % of the settings a
+**HFW is a working one-extruder slicer whose walls and infill match the references within
+their own disagreement on the simple shapes; solid skin still swings by model (sphere +1.3 % to
+Benchy +24.3 % against OrcaSlicer, whose own class spread reaches 20 %); the 2026-12-14 print
+found the deck gaps that the solid-skin groove overlap fixes in source, pending a re-print; it has
+no multi-material, no STEP import, and no snug/organic supports; and 98 % of the settings a
 one-extruder machine can use do what the reference says.** That is much closer than the 83 %
 headline suggests and further away than "it slices" suggests, and both of those are true at once.
 

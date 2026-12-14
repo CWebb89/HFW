@@ -1,7 +1,8 @@
 # The documents, and what each one is for
 
-Twenty-four documents live here. Each has one job, and no two answer the same question.
-"Generated" means a script writes it — edit the script, never the file.
+Twenty-four documents plus this index live here. Each has one job, and no two
+answer the same question. "Generated" means a script writes it — edit the script,
+never the file.
 
 ## Start with these
 
@@ -25,7 +26,8 @@ Twenty-four documents live here. Each has one job, and no two answer the same qu
 | `SUPPORTS.md` | support generation against what the two references do | current |
 | `TEXT.md` | text as geometry: font reader, prism, and what is still missing (kerning, shaping, text on a surface) | current |
 | `TESTING-BY-HAND.md` | copy-paste manual testing, written for someone who does not write Rust | current |
-| `PRINT-TESTS.md` | the physical print sheet. **Unfilled** — no claim of print equivalence is made until it is | waiting on a print |
+| `PRINT-TESTS.md` | the physical print sheet. The 2026-12-09 and 2026-12-14 HFW columns are filled from `real-prints.md`; Orca columns are still blank | partly filled |
+| `real-prints.md` | what was printed, measured and found, one block per part | current |
 
 ## What it understands
 
@@ -41,6 +43,7 @@ Twenty-four documents live here. Each has one job, and no two answer the same qu
 |---|---|---|
 | `PROVENANCE.md` | every crate, what it does and what it was built from — the clean-room claim, auditable | current |
 | `DECISIONS.md` | numbered decisions: options, choice, reason, how to reverse it | append-only |
+| `WIDTH-MODEL.md` | the wall and solid-skin width model: the groove overlap, bead spacing and the shell lap | design record |
 | `WALLS-SKELETON.md` | the skeletal wall generator (`crates/skeleton`), why it exists, why it is not the default, and the accepted middle-bead case | design record |
 | `PREVIEW-RENDERER.md` | the move-plan data contract, and the options costed for drawing it. The widget choice belonged to the now-frozen Qt application; the budget and the contract are still used | partly historical |
 | `NEXTLAYER-BRIDGE.md` | how each settings object and job reaches the engine from the application, and the ABI | current |

@@ -10,7 +10,7 @@ Filament: PLA, 215 °C nozzle, 60 °C bed, Voron 2.4 350 (Klipper).
 ### Part 1 — vase cube (1 wall, spiral) — **done, printed 2026-12-09**
 
 ```
-HWF wall:    0.40 mm on all four walls, measured with calipers at the top rim
+HFW wall:    0.40 mm on all four walls, measured with calipers at the top rim
 zits on one corner:   no
 holes or thin spots:  no
 outside:              "the cube looks very good"
@@ -95,3 +95,70 @@ The same model at `~/print-test/pla215-dry.cfg` (retract 0.8 / 0.6 mm, wipe 2 mm
 `~/print-test/benchy-hfw-dry.gcode`: the same 4 054 mm of filament, 2 500 retractions
 against 2 001, 48.4 minutes. Look for scars or hairs where the nozzle crossed a wall, a
 hair field on the deck and in the arch, and the seam on the stern.
+
+## 2026-12-14 — second Benchy, width model — engine `cab7f1f`
+
+Filament: PLA, 215 °C nozzle, 60 °C bed, Voron 2.4 350 (Klipper).
+Profile: `~/print-test/pla215.cfg` (flow 0.95, retract 0.5, min travel 1.5, no wipe — the
+dry profile was not used for this print).
+
+```
+file:       ~/print-test/benchy-width.gcode
+            240 layers, 4 160.8 mm of filament (12.41 g), 46.7 minutes
+verifier:   PASS (240 layers)
+looked at:  deck, seam down the hull, both Y sides, the cabin, the chimney
+```
+
+Owner's report:
+
+- **walls, bridges and the small stack on top:** good.
+- **deck top layer:** gaps in the solid rows, and the row ends did not meet the walls
+  cleanly.
+- **seam:** still too visible; the **+Y back side** of the hull looks bad while the
+  **−Y front side** looks much better. The aligned seam was never pinned to a vertical
+  line: the hull cross-section put it on the +Y side, and the nearest vertex to the
+  object anchor slid from x 174.6 to 175.6 over layers 10–60, then jumped farther as
+  the hull narrowed.
+- **hairs/stringing:** still visible around the cabin and chimney; this file used
+  `pla215.cfg` with the old retract settings, so the `pla215-dry.cfg` fix
+  (retract 0.8 / 0.6 mm, wipe 2 mm, dry filament) has still not been tested on a print.
+- **deck gap cause, measured from the G-code:** the deck top is layer 41 (z 8.4). Its
+  solid rows were at about 0.398 mm pitch at 0.400 mm width (just touching), against
+  OrcaSlicer's 0.362 mm pitch at 0.405 mm width; the previous commit had also zeroed
+  the shell lap, cutting that layer's top-surface path from 1573.8 to 1510.5 mm.
+
+**After the fixes (2026-12-14):** solid skin rows now share the wall groove overlap and
+lap the shell by that groove (`DECISION-41`, `docs/WIDTH-MODEL.md`); the aligned seam
+now lands where the object's vertical seam line crosses each loop's +Y side, inserting
+a point on the edge when needed (`DECISION-42`), so the hull seam is x = 175.000 for
+layers 0–60 instead of sliding; and the dry profile is cleaned up
+(`retract_len 0.8`, `retract_min_travel 0.6`, `retract_before_wipe 100`, `wipe` on at
+2 mm, `z_hop 0.2`) and used for the build. The re-sliced file is
+`~/print-test/benchy-width2.gcode`: 4 172.2 mm of filament, 240 layers, 48.9 minutes,
+2 152 retractions, 1 083 perimeter crossings, and verifies PASS
+(`hfw-cli ~/downloads/3DBenchy.stl --profile ~/print-test/pla215-dry.cfg --walls 3
+--gcode ~/print-test/benchy-width2.gcode`). **A print of this file was started on
+2026-12-14 and was still running when the session ended (18:46 UTC); it has not been judged
+yet.** 
+## 2026-12-14 — benchy-width2 judged worse than benchy-width, all fixes reverted
+
+Owner's verdict on the file printed from 18:46: rough deck, visible seam line,
+the +Y backside very bad, "everything ... way worse than last print".
+
+Three untested changes went into that one print: the dry profile (retract 0.5 to 0.8,
+min travel 1.5 to 0.6, wipe 2 mm on -> 1 630 to 2 152 retractions and 0 to 2 024
+wipes, all at the seam); solid skin at 0.357 mm pitch with flow/mm cut 7 %; and the
+seam pinned to the anchor vertical line with an inserted vertex. Each one targets the
+deck gap or the +Y seam, and each one made its target worse.
+
+Reverted. The previous file is reproduced byte-identical: clean tree at cab7f1f (code,
+not docs) with pla215.cfg gives ~/print-test/benchy-revert.gcode == the old
+benchy-width.gcode (diff 0 lines). ~/print-test/benchy-profile-only.gcode is the same
+clean code with the dry profile and nothing else, so the profile is isolated in a file.
+One change per print from here.
+
+
+Next file: ~/print-test/benchy-next.gcode = clean tree + DECISION-41 (skin rows at the
+bead-groove pitch and the shell lap) + pla215.cfg (no wipe, retract 0.5, min travel 1.5),
+seam pin withdrawn: 1 643 retractions, 0 wipes, 4 175 mm of filament, 47.5 min, verify PASS,
+oracle total +6.3 % from OrcaSlicer (PASS). Gate: ALL HFW ENGINE CHECKS PASSED.

@@ -28,6 +28,39 @@ from the mean of the two references. Per-feature classes are printed but not
 gated: their split depends on infill-versus-perimeter overlap policy, which
 differs between slicers by design (see the note at the end).
 
+## Width model and solid skin rows, 2026-12-14
+
+The width model (`DECISION-41`) and the solid-skin groove overlap were measured on
+the same day. Commands and results:
+
+    cd ~/dev/HFW && .venv/bin/python scripts/oracle.py fixtures/cube.stl \
+        fixtures/sphere.stl fixtures/torus.stl fixtures/cone.stl fixtures/bridge30.stl \
+        fixtures/overhang.stl fixtures/overhang_span.stl fixtures/overhang_tall.stl \
+        fixtures/stress_gear.stl fixtures/taper_wall.stl fixtures/thin_wall.stl \
+        ~/downloads/3DBenchy.stl --markdown
+
+| model | HFW mm³ | Orca mm³ | Prusa mm³ | gap vs Orca |
+|---|---:|---:|---:|---:|
+| cube | 3310.9 | 3274.7 | 3307.6 | +1.1 % |
+| sphere | 4929.0 | 4878.0 | 4990.9 | +1.0 % |
+| torus | 2327.5 | 2244.1 | 2328.3 | +3.7 % |
+| cone | 3335.9 | 3152.1 | 3355.9 | +5.8 % |
+| bridge30 | 2224.1 | 2257.1 | 2391.3 | −1.5 % |
+| overhang | 2460.3 | 2451.7 | 2527.2 | +0.3 % |
+| overhang_span | 4695.4 | 4637.9 | 4769.2 | +1.2 % |
+| overhang_tall | 4610.5 | 4599.4 | 4696.8 | +0.2 % |
+| stress_gear | 4604.2 | 4537.3 | 4603.1 | +1.5 % |
+| taper_wall | 588.1 | 543.1 | 585.8 | +8.3 % |
+| thin_wall | 89.0 | 0.0 | 90.0 | −1.1 % (one reference) |
+| 3DBenchy | 10540.3 | 9913.7 | 10547.2 | +6.3 % |
+
+At 100 % density against the model's own volume the same day
+(`scripts/oracle.py fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl
+fixtures/cone.stl fixtures/stress_gear.stl --density 1.0 --truth`): HFW −0.08 % to
++0.56 % of the mesh volume; cube 8044.3, sphere 14112.2, torus 3795.4, cone 7063.4,
+stress_gear 7666.5 mm³. `scripts/corpus.py --check` reported all six jobs unchanged
+from `corpus/baseline.json`.
+
 ## `scripts/class-map.py`: where a class sits, not just how much, 2026-12-09
 
 `--layers` localises a difference to a layer; it still cannot say whether a light class is a

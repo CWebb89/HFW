@@ -132,7 +132,9 @@ files is the owner's call.
 give loop 1 the mean of the outer and inner spacing; (b) leave the ladder spacing
 at one nominal width per loop and let the gap pass cover the remainder.
 
-**Choice for this pass**: (b) — the change is planned, not rejected.
+**Choice for this pass**: (b) — the change was planned, not rejected; **superseded
+2026-12-14 by DECISION-41**, which landed (a): `Params::bead_spacing` now spaces
+loops by the deposited width, and the width model also reaches solid skin rows.
 
 **Reason**: (a) is correct physics and removes the unmodelled groove between
 beads, but it moves every loop centre and therefore every pinned volume in the
@@ -140,7 +142,7 @@ gate and every oracle number. Doing it without re-measuring all of them would be
 a guess dressed as a fix. The work needs the layer height inside `Params`, which
 today has no height at all.
 
-**How to reverse**: nothing to reverse; (a) is the work item.
+**How to reverse**: DECISION-41 records the reversal; nothing else here.
 
 ---
 
@@ -1681,17 +1683,104 @@ Do not spread one width across a taper, a bend or a hole.
 **Check.** `cargo test --release -p hfw-walls --lib strip` checks the outside
 edges and a rotated strip with an untouched outer loop.
 
-**Still open.** This is width sharing, not the change to spacing in DECISION-7.
-`cargo test --release -p hfw-walls --lib a_one_mm_wall` asks for two 0.5 mm
-lines with centres 0.457 mm apart. That would leave the outside edges short
-of a full millimetre. The check remains red rather than silently accepting
-a thinner wall.
-
-On a full 20 mm cube layer, the solid fill deposits 1.65 mm³ too much, visible
-only after the wall width split; `infill_overlap` 0.0 and 0.15 both give
-81.65 mm³, so that key is not the cause (layer 50 of
-`target/release/hfw-cli fixtures/cube.stl --profile "$profile" --walls 3 --layer-height 0.2 --density 1.0 --skin-top 5 --skin-bottom 4 --pattern rectilinear --out-dir "$out" --gcode "$out/cube.gcode"`
-with the Voron Klipper profile, flow 1.0 and extra perimeters off).
+**Superseded 2026-12-14 by DECISION-41.** The spacing change (`DECISION-7`)
+landed with the width model; `a_one_mm_wall` now passes with two 0.5 mm lines
+at 0.457 mm centres, and the cube solid-fill check that used to be 1.65 mm³ over
+is re-recorded at 1.0055 of the model in the pipeline test. The earlier "check
+remains red" note is historical.
 
 **Reverse** by removing the `shared_pair` branch in `push_loops` and its
 enable flag. The previous local width and gap passes then handle every ring.
+
+---
+
+## DECISION-41 — the width model, and solid skin rows take the same groove
+
+**Date:** 2026-12-14. **Landed:** `width-control` merged at `cab7f1f`; solid skin
+rows added the same day.
+
+**The question.** A wall of thickness T was divided into nominal-width beads laid
+edge to edge, and solid skin rows were laid with spacing equal to width. Both
+leave the rounded-bead groove between neighbours unfilled: on the printed Benchy
+the deck top layer showed dark gaps along and between its rows, while the walls
+(which now share the groove overlap) looked right. The oracle measured OrcaSlicer
+at 0.362 mm row pitch for a 0.405 mm top bead, this engine at 0.398 for 0.400.
+
+**Choice.** Use the published inward-distributed scheme (Kuipers et al., 2020) for
+the strip pairs: share the groove overlap `D = layer_height (1 - pi/4)` between
+neighbouring beads so the outside edges stay put; keep `Params::w_min` as the floor.
+Extend the same rule to solid skin: `InfillParams::solid_spacing` is
+`width - D`, solid rows are extruded through the wall bead section, and the shell
+lap defaults to `D`. The vertical-shell band loop, which is a single bead across
+its band, carries full-rectangle flow because it has no neighbour to share corners
+with. Details and worked examples are in `docs/WIDTH-MODEL.md`.
+
+**Measured.**
+
+- `scripts/oracle.py fixtures/cube.stl --density 1.0 --truth --keep`: cube deposit
+  8013.5 -> 8044.3 mm³ (+0.17 -> +0.55 % of the model; between OrcaSlicer and
+  PrusaSlicer), wall 1618.3, skin 6426.0.
+- `scripts/oracle.py fixtures/cube.stl fixtures/sphere.stl --keep`: cube 3310.9
+  (+1.1 % vs Orca), sphere 4929.0 (+1.0 %, skin 792.4 mm³, the vertical-shell band
+  intact).
+- `scripts/corpus.py --check`: PASS.
+- `cargo test --release --workspace --all-targets`: 770 passed, 13 ignored, 0 failed.
+  The full `fish scripts/test-hfw.fish` gate was not run in the reviewing shell
+  (fish is blocked by its allowlist); `cargo fmt --check` and
+  `cargo clippy --release --workspace --all-targets -- -D warnings` passed.
+- The printed Benchy still owes the verification print; the re-sliced file is
+  `~/print-test/benchy-width2.gcode`, 4 172.2 mm of filament (from 4 160.8), 48.9 min,
+  2 152 retractions, 1 083 perimeter crossings with the dry profile, and verifies PASS.
+
+**Reverse.** Remove `InfillParams::solid_spacing` and the `Solid`/`TopSolid`
+branch of `section_area` (both `toolpath::metrics` and `gcode::writer`), restore
+the shell band flow to 1.0 and the default `skin_overlap` to 0.0; the old
+`solid_infill_reproduces_the_published_volume_ratios` pins in
+`crates/engine/tests/pipeline.rs` and the cube pin in `crates/gcode/tests/gcode.rs`
+return to 1.0028 and 1.0024. The wall side reverses by DECISION-40's route.
+
+---
+
+## DECISION-42 — the aligned seam follows a vertical line, not a nearest vertex
+
+**Date:** 2026-12-14.
+
+**The question.** With `seam = aligned`, the Benchy hull's seam slid along the +Y side (its
+X moved from 174.6 to 175.6 over layers 10–60 and then jumped as the hull narrowed), which
+left the +Y side rough. The anchor was one fixed point per object, the rear-centre of the
+object's bounding box, and each loop started at its vertex nearest that point; on a curved
+loop the nearest vertex moves as the cross-section changes.
+
+**Choice.** `anchor_pick` intersects each closed perimeter loop with the vertical line
+through the object's anchor X and starts at the +Y-most crossing, interpolating the width
+and inserting a vertex when the crossing lies between two vertices (or taking an existing
+vertex on the line). A loop wholly to one side of the line keeps the nearest-vertex
+fallback, and an enforced painted point still wins.
+
+**Measured.** On the Benchy hull loop, layers 0–60 after the change all start at
+x = 175.000, with median layer-to-layer step 0.125 mm (the hull's own slope) and maximum
+step 0.338 mm; before the change the X moved 174.6–175.6 and then jumped past 177.8 as the
+hull narrowed. `cargo test --release --workspace --all-targets`: 770 passed, 13 ignored;
+`scripts/corpus.py --check` PASS; the re-sliced Benchy verifies PASS.
+
+**Dry profile (not an engine change).** `~/print-test/pla215-dry.cfg` now keeps its settings
+in the main block (retract 0.8 mm, min travel 0.6 mm, `retract_before_wipe` 100, 2 mm wipe,
+z-hop 0.2) instead of trailing after `end_gcode`, and was used for the rebuild.
+
+**Reverse.** Remove `anchor_pick` and restore nearest-vertex selection in
+`align_to_anchor`; the old behaviour starts each loop at the vertex closest to the fixed
+anchor point, and the seam slides with the tessellation again. 
+
+**Reverted 2026-12-14, same day: the print was worse and the measure does not move.**
+The Benchy printed from this tree (rough deck, visible seam, +Y side very bad) was worse
+than the one before it in every respect; the seam change was one of three changes in that
+print and is withdrawn with the profile change. And the metric it was argued on is not
+measuring the seam: `scripts/oracle.py --seams` takes the **first** outer-wall point of
+each layer, which on a layer with several outer loops is whichever island is emitted first.
+Before the change it read 7.71 mm median jump, after it 8.06 mm; matching each layer's
+*largest* outer loop to the next instead gives **0.125 mm median** for this engine against
+0.279 mm for OrcaSlicer, so the hull seam was never jumping by eight millimetres — the
+outer loops of the layer alternate which one is written first, and the reference does not.
+The inserted mid-edge vertex bought nothing measurable and is gone; see the 2026-12-14
+entry in `docs/BUGS.md` for the instrument.
+

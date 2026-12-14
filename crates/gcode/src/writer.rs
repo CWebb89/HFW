@@ -1390,12 +1390,16 @@ fn is_perimeter(f: Feature) -> bool {
 /// Walls round off into the corners they do not fill, and both reference slicers
 /// subtract that area from a perimeter's flow. A gap strand is the exception: it
 /// fills a slot whose corners its neighbours already own, so it deposits the
-/// rectangle. Skin and infill do not get the corner treatment either: their beads
-/// merge into their neighbours and fill the region solid. The planner's volume
-/// figures come from `hfw_toolpath::section_area`, which draws the line in the
-/// same place.
+/// rectangle. Solid skin rows are lapped into each other by the same groove, so
+/// they take the corner treatment too and together still lay one layer of
+/// plastic. Sparse infill and bridges do not get the corner treatment: they are
+/// separate strands. The planner's volume figures come from
+/// `hfw_toolpath::section_area`, which draws the line in the same place.
 fn section_area(feature: Feature, width: f64, height: f64) -> f64 {
-    if matches!(feature, Feature::Outer | Feature::Inner) {
+    if matches!(
+        feature,
+        Feature::Outer | Feature::Inner | Feature::Solid | Feature::TopSolid
+    ) {
         crate::bead_area(width, height)
     } else {
         width * height

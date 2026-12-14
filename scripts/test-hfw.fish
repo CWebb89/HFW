@@ -125,17 +125,21 @@ for model in cube sphere torus cone stress_gear
     # lays one bead across the gap between two rows, which a solid fill already covers, so
     # the cube pays 1 % and the others a fifth of that or less; on the Benchy at 15 % it is
     # 0.6 %. In exchange the model loses 3 046 unretracted hops and 3 792 mm of travel.
+    #
+    # Re-measured 2026-12-14 when solid skin rows took the bead-groove overlap and lapped the
+    # shell by it: cube 1.0028 -> 1.0055, sphere 0.9964 -> 1.0001, torus 0.9965 -> 1.0063,
+    # cone 0.9955 -> 1.0001, stress_gear 0.9983 -> 1.0054.
     switch $model
         case cube
-            set want 1.0028
+            set want 1.0055
         case sphere
-            set want 0.9964
+            set want 1.0001
         case torus
-            set want 0.9965
+            set want 1.0063
         case cone
-            set want 0.9955
+            set want 1.0001
         case stress_gear
-            set want 0.9983
+            set want 1.0054
     end
     set -l delta (math "abs($got - $want)")
     test -n "$delta"; or fail "could not compute the deviation for $model"
@@ -199,8 +203,10 @@ test -n "$cube_mm"; or fail 'no layer and filament summary was printed'
 # 15 %: +2.8 mm of filament on this cube, and the same change is worth 0.7 of a point
 # against the model's own volume at 100 % density on five fixtures. 1155.5 is the fill
 # rows joined end to end: +2.4 mm on this cube, the connector beads the joins add.
-set drift (math "abs($cube_mm - 1155.5)")
-awk -v d="$drift" 'BEGIN { exit !(d < 2) }'; or fail "the filament total drifted $drift mm from 1155.5 mm"
+# 1158.4 is the solid skin rows at the bead-groove pitch (0.357 mm) over the shell lap:
+# +2.9 mm on this cube, the extra rows the overlap adds (measured 2026-12-14).
+set drift (math "abs($cube_mm - 1158.4)")
+awk -v d="$drift" 'BEGIN { exit !(d < 2) }'; or fail "the filament total drifted $drift mm from 1158.4 mm"
 $bin fixtures/cube.stl --profile profiles/voron_klipper.cfg --layer-height 0.2 \
     --out-dir "$tmp/gcode2" --gcode "$tmp/cube2.gcode" >/dev/null
 or fail 'the second G-code run failed'

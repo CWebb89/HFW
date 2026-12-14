@@ -241,14 +241,15 @@ pub fn line_volume(line: &Line, height: f64) -> f64 {
 /// Walls are beads squeezed between the nozzle and the wall beside them, so their two
 /// long sides round off and the corners they do not fill are subtracted. Both
 /// reference slicers do that for perimeters, and a profile calibrated against their
-/// files over-extrudes by 10.7% at 0.4 × 0.2 mm if this does not. They do **not** do
-/// it for skin and infill, where beads merge into their neighbours and the region is
-/// filled solid; subtracting there would leave every solid surface 11% short, which
-/// is exactly what the oracle's 100%-infill comparison catches.
+/// files over-extrudes by 10.7% at 0.4 × 0.2 mm if this does not. Solid skin rows
+/// take the same section because they are laid with the same groove overlap: each
+/// row is shared with its neighbours, so the region still receives one full layer of
+/// plastic. Sparse infill and bridges stay rectangular: they are separate strands,
+/// not a merged sheet.
 pub fn section_area(kind: Kind, width: f64, height: f64) -> f64 {
     if matches!(kind, Kind::Middle) {
         width * height
-    } else if kind.is_wall() {
+    } else if kind.is_wall() || matches!(kind, Kind::Solid | Kind::TopSolid) {
         bead_area(width, height)
     } else {
         width * height
@@ -405,13 +406,14 @@ mod tests {
 
     /// The section the `E` values use, stated where the inverse lives.
     ///
-    /// A perimeter bead is a rectangle less the four corners it does not fill — the term both reference
-    /// slicers subtract, 10.7 % of 0.4 x 0.2 — and `bead_width` is its exact inverse. Skin and infill
-    /// beads merge into their neighbours and keep the rectangle, which is why a solid surface is not
-    /// 11 % short. This is the arithmetic behind
+    /// A perimeter or solid-skin bead is a rectangle less the four corners it does not
+    /// fill — the term both reference slicers subtract, 10.7 % of 0.4 x 0.2 — and
+    /// `bead_width` is its exact inverse. Solid rows are laid with the same groove
+    /// overlap, so the layer still receives one full layer of plastic; sparse infill
+    /// is a separate strand and keeps the rectangle. This is the arithmetic behind
     /// `the_width_comment_names_the_bead_the_e_values_deposit` in `crates/gcode/tests/gcode.rs`.
     #[test]
-    fn a_wall_bead_loses_its_corners_and_a_skin_bead_does_not() {
+    fn wall_and_solid_skin_beads_lose_their_corners() {
         let (w, h) = (0.4, 0.2);
         let corners = h * h * (1.0 - std::f64::consts::FRAC_PI_4);
         assert!(
@@ -428,12 +430,24 @@ mod tests {
             "bead_width must invert bead_area, or the verifier cannot name a width from E"
         );
         assert!(
-            (section_area(Kind::Solid, w, h) - w * h).abs() < 1e-12,
-            "a solid bead is the rectangle: its corners are its neighbours'"
+            (section_area(Kind::Solid, w, h) - bead_area(w, h)).abs() < 1e-12,
+            "a solid skin bead loses its corners like a wall bead"
+        );
+        assert!(
+            (section_area(Kind::TopSolid, w, h) - bead_area(w, h)).abs() < 1e-12,
+            "a top skin bead loses its corners like a wall bead"
         );
         assert!(
             (section_area(Kind::Side(0), w, h) - bead_area(w, h)).abs() < 1e-12,
             "a perimeter bead loses its corners"
+        );
+        assert!(
+            (section_area(Kind::Infill, w, h) - w * h).abs() < 1e-12,
+            "a sparse strand keeps the rectangle"
+        );
+        assert!(
+            (section_area(Kind::Middle, w, h) - w * h).abs() < 1e-12,
+            "a gap strand keeps the rectangle"
         );
     }
 }

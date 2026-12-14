@@ -166,9 +166,11 @@ pub struct InfillParams {
     pub width: f64,
     /// Extrusion width for solid (skin) fill; zero means `width`.
     ///
-    /// A solid skin is drawn with its beads touching, so its width is also its
-    /// spacing. PrusaSlicer and OrcaSlicer let the skin be printed with its own
-    /// bead width (`solid_infill_extrusion_width`) rather than the sparse one.
+    /// Adjacent skin rows overlap by the same groove the rounded beads leave
+    /// half-filled, so spacing is the width less that groove rather than the
+    /// width itself. PrusaSlicer and OrcaSlicer let the skin be printed with its
+    /// own bead width (`solid_infill_extrusion_width`) rather than the sparse
+    /// one, and overlap its rows the same way.
     pub solid_width: f64,
     /// Extrusion width for the top surface; zero means `solid_width`.
     pub top_width: f64,
@@ -188,8 +190,10 @@ pub struct InfillParams {
     pub overlap: f64,
     /// Overlap between a *solid* fill's edge and the shell, in millimetres.
     ///
-    /// Zero clips solid rows at the shell's inner edge. Positive values extend
-    /// them into the wall independently of the sparse fill's overlap.
+    /// A negative value uses the bead groove at this layer height, so the last
+    /// row laps the wall by the same overlap that neighbouring rows share. Zero
+    /// clips solid rows at the shell's inner edge; positive values extend them
+    /// into the wall independently of the sparse fill's overlap.
     pub skin_overlap: f64,
     /// Mask resolution used for skin classification.
     pub skin_res: f64,
@@ -241,9 +245,9 @@ pub struct Combine<'a> {
 impl InfillParams {
     /// Defaults for extrusion width `w`.
     ///
-    /// Solid skin defaults to zero overlap. On the cube, 0.25 × width deposited
-    /// 3% too much solid fill and put the edge rows 0.111 mm farther into the
-    /// wall than OrcaSlicer (`scripts/oracle.py fixtures/cube.stl --density 1.0 --truth --keep`).
+    /// Solid skin laps the shell by the bead groove, the same overlap that
+    /// neighbouring rows share. The printed deck showed the cost of zero: rows
+    /// stopped short of the wall and left a gap.
     pub fn new(w: f64) -> InfillParams {
         InfillParams {
             density: 0.15,
@@ -260,7 +264,7 @@ impl InfillParams {
             solid_every: 0,
             solid_below_area: 66.14,
             overlap: 0.1 * w,
-            skin_overlap: 0.0,
+            skin_overlap: -1.0,
             skin_res: w / 4.0,
             step: w / 4.0,
             bridge: BridgeParams::new(w),
@@ -362,9 +366,23 @@ impl InfillParams {
         let overlap = if self.skin_overlap >= 0.0 {
             self.skin_overlap
         } else {
-            0.25 * self.width
+            self.bead_overlap()
         };
         (p.thick_radius() - overlap).max(0.0)
+    }
+
+    /// The groove between two rounded beads at this layer height, in millimetres.
+    ///
+    /// Neighbouring walls share this overlap (see `hfw_walls::Params`), and solid
+    /// skin rows do too: without it the rows only touch and a print with any flow
+    /// trim leaves a groove between every pair.
+    fn bead_overlap(&self) -> f64 {
+        self.layer_height.max(0.0) * (1.0 - std::f64::consts::FRAC_PI_4)
+    }
+
+    /// Centre spacing of solid-skin rows of width `width`, in millimetres.
+    fn solid_spacing(&self, width: f64) -> f64 {
+        (width - self.bead_overlap()).max(0.5 * width)
     }
 
     fn sparse_spacing(&self) -> f64 {
@@ -1075,9 +1093,18 @@ impl<'a> MaskCache<'a> {
             if band <= 0.0 {
                 continue;
             }
-            let loops = (band / ip.width).round().max(1.0) as usize;
+            let spacing = ip.width;
+            let loops = (band / spacing).round().max(1.0) as usize;
+            // A band loop is the only bead across its strip, so it has no solid
+            // neighbour to share the rounded corners with; carry the full rectangle.
+            let groove = ip.bead_overlap();
+            let flow = if width > groove {
+                width / (width - groove)
+            } else {
+                1.0
+            };
             for i in 0..loops {
-                let d = start + (i as f64 + 0.5) * ip.width;
+                let d = start + (i as f64 + 0.5) * spacing;
                 let ring = hfw_walls::offset_region(&body, -d, tol(d));
                 for pts in &ring.rings {
                     let mut run: Vec<V2> = Vec::new();
@@ -1089,7 +1116,7 @@ impl<'a> MaskCache<'a> {
                             }
                             run.push(pair[1]);
                         } else if run.len() >= 2 {
-                            out.push(shell_line(std::mem::take(&mut run), width));
+                            out.push(shell_line(std::mem::take(&mut run), width, flow));
                         } else {
                             run.clear();
                         }
@@ -1099,7 +1126,7 @@ impl<'a> MaskCache<'a> {
                         run.push(run[0]);
                     }
                     if run.len() >= 2 {
-                        out.push(shell_line(run, width));
+                        out.push(shell_line(run, width, flow));
                     }
                 }
             }
@@ -1883,6 +1910,7 @@ pub fn infill_layer(
     };
     let solid_width = ip.solid_width();
     let top_width = ip.top_solid_width();
+    let top_pitch = ip.solid_spacing(top_width);
     let mut lines = Vec::new();
     if all_solid {
         // A skin is solid from wall to wall; the infill anchor is a *sparse* fill
@@ -1896,18 +1924,18 @@ pub fn infill_layer(
             ..cx
         };
         let filled = if ip.top_pattern == SkinPattern::Concentric {
-            concentric_skin(&grid, &sparse, top_width, top_width, Kind::Solid)
+            concentric_skin(&grid, &sparse, top_pitch, top_width, Kind::Solid)
         } else if matches!(
             ip.top_pattern,
             SkinPattern::HilbertCurve
                 | SkinPattern::ArchimedeanChords
                 | SkinPattern::OctagramSpiral
         ) {
-            curve_skin(&grid, &sparse, ip.top_pattern, top_width)
+            curve_skin(&grid, &sparse, ip.top_pattern, top_width, top_pitch)
         } else {
             let mut out = Vec::new();
             for deg in skin_angles(ip.top_pattern, k) {
-                out.extend(family(&cx_solid, deg.to_radians(), top_width, true));
+                out.extend(family(&cx_solid, deg.to_radians(), top_pitch, true));
             }
             out
         };
@@ -1920,6 +1948,7 @@ pub fn infill_layer(
             if mask.iter().all(|w| *w == 0) {
                 continue;
             }
+            let pitch = ip.solid_spacing(width);
             let cx_solid = Ctx {
                 mask,
                 width,
@@ -1928,18 +1957,18 @@ pub fn infill_layer(
                 ..cx
             };
             let filled = if pattern == SkinPattern::Concentric {
-                concentric_skin(&grid, mask, width, width, Kind::Solid)
+                concentric_skin(&grid, mask, pitch, width, Kind::Solid)
             } else if matches!(
                 pattern,
                 SkinPattern::HilbertCurve
                     | SkinPattern::ArchimedeanChords
                     | SkinPattern::OctagramSpiral
             ) {
-                curve_skin(&grid, mask, pattern, width)
+                curve_skin(&grid, mask, pattern, width, pitch)
             } else {
                 let mut out = Vec::new();
                 for deg in skin_angles(pattern, k) {
-                    out.extend(family(&cx_solid, deg.to_radians(), width, true));
+                    out.extend(family(&cx_solid, deg.to_radians(), pitch, true));
                 }
                 out
             };
@@ -1956,18 +1985,18 @@ pub fn infill_layer(
             ..cx
         };
         let filled = if ip.top_pattern == SkinPattern::Concentric {
-            concentric_skin(&grid, &only_sparse, top_width, top_width, Kind::Solid)
+            concentric_skin(&grid, &only_sparse, top_pitch, top_width, Kind::Solid)
         } else if matches!(
             ip.top_pattern,
             SkinPattern::HilbertCurve
                 | SkinPattern::ArchimedeanChords
                 | SkinPattern::OctagramSpiral
         ) {
-            curve_skin(&grid, &only_sparse, ip.top_pattern, top_width)
+            curve_skin(&grid, &only_sparse, ip.top_pattern, top_width, top_pitch)
         } else {
             let mut out = Vec::new();
             for deg in skin_angles(ip.top_pattern, k) {
-                out.extend(family(&cx_forced, deg.to_radians(), top_width, true));
+                out.extend(family(&cx_forced, deg.to_radians(), top_pitch, true));
             }
             out
         };
@@ -2479,7 +2508,7 @@ fn concentric_skin(
     concentric_skin_capped(grid, mask, spacing, width, kind, usize::MAX)
 }
 
-fn shell_line(pts: Vec<V2>, width: f64) -> Line {
+fn shell_line(pts: Vec<V2>, width: f64, flow: f64) -> Line {
     Line {
         width: vec![width; pts.len()],
         pts,
@@ -2487,7 +2516,7 @@ fn shell_line(pts: Vec<V2>, width: f64) -> Line {
         kind: Kind::Solid,
         overhang: 0.0,
         object: 0,
-        flow: 1.0,
+        flow,
     }
 }
 
@@ -2547,7 +2576,13 @@ fn concentric_skin_capped(
 }
 
 /// Draws `mask` with one of the plane-path curves, clipped to the mask.
-fn curve_skin(grid: &SkinGrid, mask: &[u64], pattern: SkinPattern, width: f64) -> Vec<Line> {
+fn curve_skin(
+    grid: &SkinGrid,
+    mask: &[u64],
+    pattern: SkinPattern,
+    width: f64,
+    spacing: f64,
+) -> Vec<Line> {
     let mut bounds = hfw_kernel::Bounds::empty();
     let g = &grid.grid;
     for iy in 0..g.ny {
@@ -2561,11 +2596,11 @@ fn curve_skin(grid: &SkinGrid, mask: &[u64], pattern: SkinPattern, width: f64) -
     if bounds.is_empty() {
         return Vec::new();
     }
-    bounds = bounds.grown(width);
+    bounds = bounds.grown(spacing);
     let path = match pattern {
-        SkinPattern::HilbertCurve => curves::hilbert(bounds, width),
-        SkinPattern::ArchimedeanChords => curves::archimedean(bounds, width),
-        SkinPattern::OctagramSpiral => curves::octagram(bounds, width),
+        SkinPattern::HilbertCurve => curves::hilbert(bounds, spacing),
+        SkinPattern::ArchimedeanChords => curves::archimedean(bounds, spacing),
+        SkinPattern::OctagramSpiral => curves::octagram(bounds, spacing),
         _ => return Vec::new(),
     };
     let mut out = Vec::new();
@@ -3380,12 +3415,26 @@ mod tests {
     }
 
     #[test]
-    fn solid_skin_stops_at_the_shell_unless_overlap_is_requested() {
+    fn solid_skin_laps_the_shell_by_the_bead_groove_and_honors_zero() {
         let mut ip = InfillParams::new(0.4);
         let p = WallParams::new(0.4, 2);
-        assert!((ip.skin_offset(&p) - p.thick_radius()).abs() < 1e-9);
+        let groove = 0.2 * (1.0 - std::f64::consts::FRAC_PI_4);
+        assert!((ip.skin_offset(&p) - (p.thick_radius() - groove)).abs() < 1e-9);
         ip.skin_overlap = 0.05;
         assert!((ip.skin_offset(&p) - (p.thick_radius() - 0.05)).abs() < 1e-9);
+        ip.skin_overlap = 0.0;
+        assert!((ip.skin_offset(&p) - p.thick_radius()).abs() < 1e-9);
+    }
+
+    #[test]
+    fn solid_skin_rows_overlap_by_the_bead_groove() {
+        let ip = InfillParams::new(0.4);
+        let expected = 0.4 - 0.2 * (1.0 - std::f64::consts::FRAC_PI_4);
+        assert!((ip.solid_spacing(0.4) - expected).abs() < 1e-12);
+        assert!(ip.solid_spacing(0.4) < 0.4);
+        let mut scaled = ip;
+        scaled.layer_height = 0.4;
+        assert!(scaled.solid_spacing(0.4) <= ip.solid_spacing(0.4));
     }
 
     /// The small-island threshold is a *size*, and it is stated in this engine's units.

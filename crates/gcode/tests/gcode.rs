@@ -372,7 +372,10 @@ fn the_crossing_count_falls_where_a_choice_exists_and_holds_where_none_does() {
     let cfg = voron();
     let mut avoiding = voron();
     avoiding.avoid_crossing_perimeters = true;
-    avoiding.avoid_crossing_perimeters_max_detour = 3.0;
+    // Detour 2 -> 3 plateaued at 87 torus crossings after solid skin rows took the
+    // bead-groove overlap (measured 2026-12-14: 1 -> 90, 2 -> 87, 3 -> 87, 4 -> 85),
+    // so the choice is made at 4.
+    avoiding.avoid_crossing_perimeters_max_detour = 4.0;
 
     let torus = verify(&make("torus.stl", &cfg).0.text, &cfg);
     let torus_avoiding = verify(&make("torus.stl", &avoiding).0.text, &avoiding);
@@ -410,10 +413,12 @@ fn every_layer_planned_covers_the_model() {
         report.volume_mm3,
         planned
     );
-    // File versus solid model with zero skin overlap and joined fill rows.
+    // File versus solid model with overlapped skin rows, the bead-groove shell lap
+    // and joined fill rows. Re-measured 2026-12-14 with
+    // `scripts/oracle.py fixtures/cube.stl --density 1.0 --truth`.
     let covered = report.volume_mm3 / 8000.0;
     assert!(
-        (covered - 1.0024).abs() < 0.01,
+        (covered - 1.0055).abs() < 0.01,
         "the file carries {covered:.4} of the cube"
     );
 }
@@ -2822,9 +2827,9 @@ fn a_stroke_with_no_length_or_no_speed_is_refused() {
 ///
 /// - `;WIDTH:` is the bead's **nominal width** for the move, the same number the writer multiplies
 ///   into the section;
-/// - the deposited section is `bead_area` for a perimeter — a rectangle **less the four corners it
-///   does not fill**, `h²(1 - π/4)`, which is 10.7 % of 0.4 x 0.2 — and the rectangle for skin and
-///   infill, where beads merge into their neighbours;
+/// - the deposited section is `bead_area` for a perimeter and for solid skin rows — a rectangle
+///   **less the four corners it does not fill**, `h²(1 - π/4)`, which is 10.7 % of 0.4 x 0.2 —
+///   and the rectangle for sparse infill, whose strands do not merge into a sheet;
 /// - every move also carries a per-vertex `flow` of at most 1, the scarf that lets the nozzle lift
 ///   and land on a continuous bead;
 /// - and the comment is only re-emitted when the width moves by more than 0.02 mm, so a move's own
@@ -2894,9 +2899,13 @@ fn the_width_comment_names_the_bead_the_e_values_deposit() {
         if len <= 0.0 {
             continue;
         }
-        // The width the deposited plastic implies, through the section the writer uses. A wall's
-        // section loses its four corners, so the inverse adds them back.
-        let implied = if kind.starts_with("Outer wall") || kind.starts_with("Inner wall") {
+        // The width the deposited plastic implies, through the section the writer uses. A wall
+        // or solid skin row loses its four corners, so the inverse adds them back.
+        let rounded = kind.starts_with("Outer wall")
+            || kind.starts_with("Inner wall")
+            || kind.starts_with("Internal solid infill")
+            || kind.starts_with("Top surface");
+        let implied = if rounded {
             hfw_toolpath::bead_width(e * area, len, height)
         } else {
             e * area / (len * height)

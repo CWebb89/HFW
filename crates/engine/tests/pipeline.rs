@@ -217,10 +217,16 @@ fn solid_infill_reproduces_the_published_volume_ratios() {
     // solid cube, 0.2 % of the sphere and 0.07 % of the torus, and 0.6 % of the Benchy at
     // 15 %. It buys 3 046 unretracted hops and 3 792 mm of travel on that model, so it is
     // kept and the numbers are pinned.
+    //
+    // Re-measured 2026-12-14 when solid skin rows took the bead-groove overlap and lapped the
+    // shell by it (the print showed the rows only touching and stopping short): cube
+    // 1.0028 -> 1.0055, sphere 0.9964 -> 1.0001, torus 0.9965 -> 1.0063. The rows now share
+    // the wall's groove and the torus's curved skin boundary gains the lap its short rows
+    // were missing; all three sit within 0.7 % of the model instead of 0.4 %.
     for (name, expected) in [
-        ("cube.stl", 1.0028),
-        ("sphere.stl", 0.9964),
-        ("torus.stl", 0.9965),
+        ("cube.stl", 1.0055),
+        ("sphere.stl", 1.0001),
+        ("torus.stl", 1.0063),
     ] {
         let m = mesh(name);
         let mut s = settings(3);

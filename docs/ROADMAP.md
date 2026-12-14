@@ -1,6 +1,6 @@
 # Roadmap
 
-The order of work, so the next action is never a question. State as of **2026-12-10**; numbers are
+The order of work, so the next action is never a question. State as of **2026-12-14**; numbers are
 regenerated, never typed where a script can produce them.
 
 Related: `STATUS.md` for the numbers, `EXPLAINED.md` for the same thing in plain words,
@@ -26,25 +26,35 @@ slices through `hfw-cli`; it is where screen comparison happens, not where work 
 
 **374 settings defined, 363 applicable to one extruder, 303 applied (83 %), 3 partial, 57 missing.
 Outside the multi-material bucket: 293 of 296 (99 %).** Panel against **OrcaSlicer** (the judge is
-named and version-pinned; PrusaSlicer is context): median 0.8 %, no row above both references, and on
-the two models where the references agree within 2 % the engine is within 1 %. Against the model's
-own volume at 100 % density it is −0.48 % to +0.31 % on five fixtures (bridge30 reads +2.48 %: its
-fill rows are joined, `DECISION-37`). Gate: 88 sections, 753 tests, green.
+named and version-pinned; PrusaSlicer is context): median 1.5 % on the eleven two-reference rows;
+seven between the two references, cube +1.1 % and stress_gear +1.5 % just above both, bridge30
+−1.5 % below both, taper_wall +8.3 % the measured-width divergence. Against the model's own volume
+at 100 % density it is −0.08 % to +0.56 % on five fixtures. Tests: 770 passed, 13 ignored
+(`cargo test --release --workspace --all-targets`, 2026-12-14); the full fish gate was last green
+at `cab7f1f` before the solid-skin change and was not rerun in this shell (fish blocked).
 
 **Finish line:** every row is *applied*, *n/a*, or *blocked on hardware* with the reason beside it.
 The old wording ("100 % applied") was unreachable while 56 rows wait for a toolchanger.
 
 ## The order of work
 
-### 1. Print the sheet (current)
+### 1. Print and judge the re-sliced Benchy (current)
 
-Three parts are printed and recorded in `docs/real-prints.md`: the vase cube (wall 0.40 mm on all
-four sides, no zits, no holes), the 3-wall cube (X 20.13, Y 20.08, Z 20.05, no light through the
-walls, one tiny top-surface gap) and bridge30 (strands straight and unbroken, no sag; the pillar
-walls rough). The Benchy is printed too, and it is the one that found defects: a hair field, a seam
-that was not aligned, and 7 022 unretracted hops. Two of those are fixed (`DECISION-36`, `37`); the
-next action is to print the re-sliced Benchy (`~/print-test/benchy-hfw.gcode`, 46.9 min) and judge
-the seam, the hairs and the hull line against what the file now says.
+The 2026-12-09 prints are recorded in `docs/real-prints.md`: the vase cube (wall 0.40 mm on all four
+sides, no zits, no holes), the 3-wall cube (X 20.13, Y 20.08, Z 20.05, no light through the walls,
+one tiny top-surface gap) and bridge30 (strands straight and unbroken, no sag; pillar walls rough).
+The first Benchy found a hair field, an unaligned seam and 7 022 unretracted hops; islands and row
+joins fixed the last two (`DECISION-36`, `37`).
+
+The second Benchy (`~/print-test/benchy-width.gcode`, engine `cab7f1f`, 2026-12-14) has walls,
+bridges and the small stack right, but the deck top layer showed gaps, the seam is still too visible
+and the +Y back side of the hull looks worse than the −Y front side; the hairs remain because it used
+`pla215.cfg` rather than the dry profile. The deck gaps are fixed in source (`DECISION-41`:
+solid skin rows share the wall groove and the shell lap), the aligned seam is pinned to the
+object's vertical line (`DECISION-42`), and the dry profile is cleaned up and used for the
+build. **Next action:** the print of `~/print-test/benchy-width2.gcode` was started on
+2026-12-14 and was still running at 18:46 UTC (4 172.2 mm of filament, 48.9 min, 2 152
+retractions, 1 083 crossings, verifies PASS); judge the deck, seam and hairs when it finishes.
 
 ### 2. The vertical-shell band — done 2026-12-10
 
@@ -62,8 +72,8 @@ is not worth a second construction until a print says the band is in the wrong p
 
 ### 3. The refs-disagreement rows
 
-`cone` +5.2 %, `bridge30` −4.1 %, the Benchy +3.3 %, the torus +3.0 % against OrcaSlicer — all on
-models where the two references differ by 3-7 % in total and up to 20 % by class. Closing them means adopting one
+`torus` +3.7 %, `cone` +5.8 %, the Benchy +6.3 %, `taper_wall` +8.3 % against OrcaSlicer — all on
+models where the two references differ by 3-6 % in total and up to 20 % by class. Closing them means adopting one
 reference's policy where the two contradict each other. That is a decision about which slicer this
 engine wants to be, not a defect, and it is worth nothing until a print says so.
 
@@ -80,9 +90,9 @@ Recorded in `BUGS.md`; no work is planned.
   excludes it; joining two of them would print across the span. That needs its own rule.
 - **Shell-level planning inside an island.** The remaining 933 crossings are hops between the hull,
   the cabin and the chimney, which one island joins through the deck fill (`DECISION-36`).
-- **The hairs are partly settings**: `retract_len` 0.5 → 0.8, `retract_min_travel` 1.5 → 0.6, wipe
-  on, and dry the filament. That is a profile question, not an engine one, and it is the cheapest
-  test of the damp-filament theory.
+- **The hairs are partly settings**: `pla215-dry.cfg` now sets `retract_len` 0.8,
+  `retract_min_travel` 0.6, `retract_before_wipe` 100 and a 2 mm wipe, and the re-sliced
+  Benchy is built with it. Dry the filament too; that is the cheapest test of the theory.
 
 ### 5. The three ledger rows that are real work
 

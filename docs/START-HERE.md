@@ -118,9 +118,11 @@ in this order and refuses to slice if none exists (no fallback, by design):
 - **The application**: `~/dev/NextLayer-rust/docs/STATE.md` → "The next piece of work".
 
 The engine is a working one-extruder slicer: walls and sparse infill match the references within
-their own disagreement, solid skin is 18–19 % light on curved parts, and multi-material, STEP
-import and snug/organic supports are not built. The next engine work is the skin deficit, measured
-before it is coded (`ROADMAP.md` §1).
+their own disagreement on the simple shapes, solid skin now shares the wall's groove overlap (the
+2026-12-14 deck-gap fix), and multi-material, STEP import and snug/organic supports are not built.
+The next step is to judge the Benchy print that was running at 2026-12-14 18:46 UTC
+(`~/print-test/benchy-width2.gcode`, which already carries the deck and seam fixes and the dry
+profile), then run the gate and record the verdict (`ROADMAP.md` §1, `docs/real-prints.md`).
 
 ## 7. The documents
 
