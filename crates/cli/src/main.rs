@@ -127,6 +127,7 @@ Printer:
                               names are accepted, Orca's renames are translated,
                               `inherits` is resolved, and nothing is refused: the
                               report says what was applied and what was not.
+                              Repeat to layer presets in order; later keys win.
   --preset-strict             Fail instead of reporting when a preset carries a
                               key this engine cannot apply.
   --intake-json <path>        Write the intake report as JSON: every key the
@@ -244,6 +245,7 @@ struct Options {
     gantry_height: Option<f64>,
     profile: Option<PathBuf>,
     profile_config: Option<PrinterConfig>,
+    merged_preset: Option<Preset>,
     preset_strict: bool,
     preset_report: Option<IntakeReport>,
     bundle: Option<PathBuf>,
@@ -331,6 +333,7 @@ impl Options {
             gantry_height: None,
             profile: None,
             profile_config: None,
+            merged_preset: None,
             preset_strict: false,
             preset_report: None,
             bundle: None,
@@ -353,6 +356,19 @@ impl Options {
             text: None,
             emboss: None,
         }
+    }
+
+    fn apply_preset(&mut self, path: PathBuf, preset: Preset) {
+        let merged = match &self.merged_preset {
+            Some(base) => preset.with_base(base),
+            None => preset,
+        };
+        let (config, report) = PrinterConfig::from_preset(&merged);
+        self.merged_preset = Some(merged);
+        print_intake(&path, &config, &report);
+        self.profile = Some(path);
+        self.profile_config = Some(config);
+        self.preset_report = Some(report);
     }
 
     fn apply_overrides(&mut self) {
@@ -759,15 +775,13 @@ fn parse_arguments() -> Result<Option<Options>, String> {
                 let config = PrinterConfig::load(&path).map_err(|error| error.to_string())?;
                 o.profile = Some(path);
                 o.profile_config = Some(config);
+                o.merged_preset = None;
+                o.preset_report = None;
             }
             "--preset" => {
                 let path = PathBuf::from(next_value(&mut arguments, "--preset")?);
                 let preset = Preset::load(&path).map_err(|error| error.to_string())?;
-                let (config, report) = PrinterConfig::from_preset(&preset);
-                print_intake(&path, &config, &report);
-                o.profile = Some(path);
-                o.profile_config = Some(config);
-                o.preset_report = Some(report);
+                o.apply_preset(path, preset);
             }
             "--preset-strict" => o.preset_strict = true,
             "--bundle" => o.bundle = Some(PathBuf::from(next_value(&mut arguments, "--bundle")?)),
@@ -2964,6 +2978,20 @@ fn print_metrics(m: &Metrics) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pressure_advance_survives_three_presets() {
+        let mut options = Options::base();
+        for (name, setting) in [
+            ("machine", "nozzle_diameter = 0.4"),
+            ("filament", "pressure_advance = 0.05"),
+            ("process", "layer_height = 0.2"),
+        ] {
+            options.apply_preset(name.into(), Preset::parse(setting).expect("valid preset"));
+        }
+        let config = options.profile_config.expect("presets applied");
+        assert_eq!(config.pressure_advance, 0.05);
+    }
 
     fn round_bed() -> PrinterConfig {
         let mut cfg = PrinterConfig {

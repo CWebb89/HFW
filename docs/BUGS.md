@@ -93,9 +93,26 @@ off zeroes it).
 `compatible_printers` metadata). The slice now carries their 215 °C, 210 °C first layer, 65/60 °C bed,
 0.969 flow and 0.05 pressure advance.
 
-**Not fixed, found on the way.** Applying the three presets *in sequence* ends with pressure advance 0
-even though each applies it alone: the printer or process intake recomputes the settings and drops it
-(the file's own audit line says `pressure_advance is 0`). Recorded rather than papered over.
+**Also fixed: repeated `--preset` discarded earlier settings.** The CLI built a fresh configuration
+from each file. The process preset said nothing about pressure advance, so its default replaced the
+filament's 0.05. The CLI now uses the same `Preset::with_base` merge as `--bundle`, in command-line
+order. Later files override only the keys they supply.
+
+The original reproduction (POSIX shell) gave `pressure_advance is 0` in the G-code audit:
+
+```sh
+d=$(mktemp -d /tmp/hfw-pa.XXXXXX)
+printf '%s\n' '{"type":"filament","name":"PA test","pressure_advance":["0.05"],"enable_pressure_advance":["1"]}' > "$d/filament.json"
+target/release/hfw-cli fixtures/cube.stl \
+  --preset fixtures/bundle/machine/demo.json \
+  --preset "$d/filament.json" \
+  --preset fixtures/bundle/process/demo.json \
+  --out-dir "$d/out" --gcode "$d/cube.gcode" > "$d/run.log" 2>&1
+printf '%s\n' "$d"
+```
+
+The regression test checks that 0.05 survives the process preset:
+`cargo test --release -p hfw-cli --bin hfw-cli pressure_advance_survives_three_presets`.
 
 ## The crossing count counted wipes, and counted a move that leaves the bead it starts on
 
