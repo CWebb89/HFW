@@ -290,7 +290,7 @@ fn clear_route(start: V2, via: &[V2], end: V2, walls: &[(V2, V2)]) -> bool {
 }
 
 /// Shortest distance between two segments, zero when they cross.
-fn segment_distance(a: V2, b: V2, c: V2, d: V2) -> f64 {
+pub(crate) fn segment_distance(a: V2, b: V2, c: V2, d: V2) -> f64 {
     if segments_cross(a, b, c, d) {
         return 0.0;
     }

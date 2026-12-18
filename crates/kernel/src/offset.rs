@@ -85,7 +85,45 @@ pub fn closing(rings: &[Vec<V2>], radius: f64, arc_tol: f64, join: Join) -> Vec<
     if rings.is_empty() || radius <= 0.0 {
         return rings.to_vec();
     }
-    lattice(rings, radius, -radius, arc_tol, join)
+    if join == Join::Round {
+        return lattice(rings, radius, -radius, arc_tol, join);
+    }
+    let contours: Vec<_> = rings.iter().map(|r| without_facet_splits(r)).collect();
+    lattice(&contours, radius, -radius, arc_tol, join)
+}
+
+/// A plane crossing a triangulated flat face can put a rounded point in the
+/// middle of an otherwise straight edge. A miter on that tiny turn can leave
+/// a notch on the return offset. Allow one lattice rounding at each end of
+/// the comparison. Never drop neighbours: each replacement chord must have
+/// both of its original endpoints, even across the start of the ring.
+fn without_facet_splits(ring: &[V2]) -> Vec<V2> {
+    let n = ring.len();
+    if n <= 3 {
+        return ring.to_vec();
+    }
+    let mut kept = Vec::with_capacity(n);
+    let mut skip_first = false;
+    let mut skip_previous = false;
+    for (i, &b) in ring.iter().enumerate() {
+        let a = ring[(i + n - 1) % n];
+        let c = ring[(i + 1) % n];
+        if !skip_previous
+            && !(i + 1 == n && skip_first)
+            && (b - a).dot(c - b) > 0.0
+            && crate::geom::seg_closest(b, a, c).0 <= 2.0 / UNITS_PER_MM
+        {
+            skip_first |= i == 0;
+            skip_previous = true;
+        } else {
+            kept.push(b);
+            skip_previous = false;
+        }
+    }
+    if kept.len() < 3 {
+        return ring.to_vec();
+    }
+    kept
 }
 
 /// Resolves a soup of rings into a region by winding number.
@@ -668,6 +706,24 @@ mod tests {
     #[test]
     fn shrinking_past_the_middle_removes_the_square() {
         assert!(round(&[square(10.0)], -6.0, 0.05).is_empty());
+    }
+
+    #[test]
+    fn facet_cleanup_keeps_the_endpoints_of_every_replaced_chord() {
+        let nm = 1.0 / UNITS_PER_MM;
+        let ring = vec![
+            V2::new(2.0, nm),
+            V2::new(3.0, 0.0),
+            V2::new(3.0, 3.0),
+            V2::new(1.5, 3.0 + 4.0 * nm),
+            V2::new(0.0, 3.0),
+            V2::new(0.0, 0.0),
+            V2::new(1.0, 0.0),
+        ];
+        assert_eq!(without_facet_splits(&ring), ring[1..]);
+        let mut spike = square(3.0);
+        spike.insert(1, V2::new(3.0 + nm, 0.0));
+        assert_eq!(without_facet_splits(&spike), spike);
     }
 
     /// A circle, `n` points, radius `r`, counter-clockwise.

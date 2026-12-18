@@ -111,7 +111,8 @@ def walk(data: bytes) -> dict:
             encoding = struct.unpack_from("<H", params, 0)[0]
             if encoding != 0:
                 raise Bad(f"{TYPES[kind]} block is not INI-encoded (encoding {encoding})")
-            block["rows"] = len([line for line in payload.decode("utf-8").splitlines() if line.strip()])
+            block["ini"] = payload.decode("utf-8")
+            block["rows"] = sum(bool(line.strip()) for line in block["ini"].splitlines())
         blocks.append(block)
 
     return {

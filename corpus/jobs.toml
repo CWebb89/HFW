@@ -1,9 +1,8 @@
 # The corpus: the fixed jobs this engine is measured on.
 #
-# `scripts/corpus.py --record` slices every job with hfw and both references via
-# `scripts/oracle.py`, and writes `corpus/baseline.json`. `scripts/corpus.py --check`
-# slices them again and compares against that file, so a change that moves the engine
-# away from where it was accepted fails here instead of being noticed months later.
+# The standalone gate uses `scripts/corpus.py --check-hfw` to compare HFW totals
+# with `corpus/baseline.json`. The optional benchmark uses `scripts/corpus.py --check`
+# to also compare live reference gaps and bands. Only `--record` writes the baseline.
 #
 # A job's `settings` are the ones every slicer is held to, so a job is a claim about
 # parity at those settings, not a preference. `models` is a list so a plate can be a job.
@@ -88,8 +87,8 @@ support = true
 # and this fixture's 10.00 mm pillar sat on the step. The threshold is now 64.75 mm2, the
 # same size in this engine's units (DECISION-27), and the job is at -0.7 % with no band.
 #
-# No band means the drift check compares every class at 1 %, so a resolver that drops the
-# pillar again moves the wall class by 20.9 % and fails, which is what the fixture is for.
+# The drift check compares the deposited total, not individual classes. The live
+# comparison uses the default band here.
 [[job]]
 name = "island-in-hole"
 models = ["fixtures/island_in_hole.stl"]

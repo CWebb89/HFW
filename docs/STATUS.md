@@ -1,25 +1,72 @@
-# Where HFW stands
+# HFW status
 
-Written to be read in two minutes by someone who does not work on this code. Every number here is
-measured and the command that measures it is named. Updated **2026-12-14**.
+**Experimental.** HFW can slice real models and produce good parts. We have
+not established repeatable production quality, general preset compatibility
+or a supported public release. NextLayer-rust is the live desktop slicer.
+The [roadmap](ROADMAP.md) owns the work order; the [reliability register](RELIABILITY.md)
+records the software scope and its limits. **R1–R10 passed their software
+checks.** This is not a release qualification.
 
-HFW takes a 3D model and a printer profile and writes printable G-code, then re-reads that file and
-checks it. It is the engine the Rust application (`~/dev/NextLayer-rust`) links directly. It handles
-**one extruder and one material**: STL/3MF in, plates of several objects, Klipper and Marlin out.
+## What the parts tell us
 
-## The three numbers
+| Evidence | Result | What it does not prove |
+|---|---|---|
+| Simple wall, cube and bridge | Nominal vase rim and straight bridge strands. The cube missed the X tolerance. | General dimensional accuracy, fit or reliable bridging on other profiles. |
+| Blind restart towers | Neither slicer showed visibly missed starts. HFW had small surface pits; backlighting did not show through-holes. | Cause of the pits or restart performance at other speeds. |
+| Blind solid top and curved seam | Comparable smoothness; HFW's seam felt slightly smoother on that pair. | Broad superiority or behaviour with default crack closing. |
+| Shortened HFW hull | Improved exterior and bow. Less even cabin floor and minor strings. | No paired reference. No isolated cause. The later row-order refinement was not printed. |
 
-| what | number | what it means | how it is measured |
-|---|---|---|---|
-| Settings coverage | **303 of 363** (83 %) | of every setting the reference dialect defines and a one-extruder machine can use, 303 change the output | `python3 tools/gen-settings-ledger.py --check` |
-| Single-extruder coverage | **293 of 296** (99 %) | the same, ignoring the 56 rows that need a second extruder | same |
-| Automated gate | **88 sections; 770 tests passing, 13 ignored** | every feature is exercised by running the real program and reading the real file | `fish scripts/test-hfw.fish`; test count from `cargo test --release --workspace --all-targets` (2026-12-14; full gate not rerun in this session because fish is blocked by the shell allowlist) |
-| Deposit vs the model | **−0.08 % to +0.56 %** on five fixtures | the plastic in the file against the volume the mesh encloses — the only standard no slicer can move | `scripts/oracle.py cube.stl sphere.stl torus.stl cone.stl stress_gear.stl --density 1.0 --truth` |
+See the [print record](real-prints.md) for the builds, controls, photos and
+subsequent corrections. The matched trials used controlled profiles with
+wipe and crack closing disabled. They do not qualify a general-purpose preset.
 
-The 60 unapplied settings are bucketed by cost in `SETTINGS-GAPS.md`: 56 need a toolchanger, 1 is
-the wipe tower's acceleration (also toolchange), and **3 are real work** — lightning infill, snug
-support, and shell-level travel planning inside an island. The 11 rows the ledger does not score are
-colour mixing, purge and wipe volumes, which mean nothing to one extruder.
+## What the software tells us
+
+- **Restarts:** older jobs could start depositing while still retracted.
+  The corrected writer restores at the destination and the rebuilt verifier
+  rejects those archived failures. **Do not print archived jobs.**
+- **Walls:** the clean-cylinder closing regression was corrected in software.
+  The original general verifier missed it; a local width and flow check caught
+  it. [Defect register and reproductions](BUGS.md).
+- **Top rows and bridges:** improved ordering on saved motion is not a
+  physical result. Offline inspection found internal bridge ends without
+  nominal contact when deposited and long strokes with short gaps underneath.
+  These are reasons to test, not proof of sag or a reason to increase flow
+  everywhere. [Bridge findings](RELIABILITY.md#r1--bridge-extrusion).
+- **Support:** [motion replay](BUGS.md#r7--support-continuity) checks connected
+  columns and trees on synthetic shelves. Inspect warnings about omitted paths
+  and missing contacts before using an export.
+- **3MF files:** [archive limits](BUGS.md#r8--3mf-archive-limits) apply to
+  importing models and opening or saving projects. A compressed file can
+  be small but exceed the limit when unpacked. [Directory checks](BUGS.md#r8--3mf-directory-indexing)
+  reject repeated part names and unsupported ZIP layouts before unpacking.
+  [Model copies and paint](BUGS.md#r8--model-copies-and-paint) have separate
+  checks. These do not bound total memory use or slicing cost.
+- **First offline workflow:** the [PLA cube export](FIRST-WORKFLOW.md)
+  verified and repeated byte for byte. Its [CLI totals and heights](BUGS.md#r9--cli-job-reports)
+  agree with the plan and extrusion levels. [CLI height overrides](BUGS.md#r10--exported-layer-heights)
+  now reach both text and binary metadata.
+- **NextLayer-rust adapter:** the [headless comparison](FIRST-WORKFLOW.md#headless-comparison)
+  verified the bundled fixtures and real models. The adapter, reopened
+  project and CLI replay agreed for the same plate. The [clean offline
+  rebuild](INTEGRATION-BASELINE.md) reproduced the bundled results without
+  the extra models. This tests local sources, not the normal desktop pin.
+- **Model regressions:** a placement change could erase a [gap strand](BUGS.md#corner-contact-could-erase-a-whole-gap-fill-strand)
+  (DECISION-56). A stepped support exposed [solid and bridge overlap](BUGS.md#solid-and-internal-bridge-overlap)
+  (DECISION-57). A laptop stand and foldable holder exposed a separate
+  [redundant skin turn](BUGS.md#skin-turns-along-an-internal-bridge)
+  (DECISION-58). All three have software regressions in the gate.
+- **Still unproven:** repeatable fit, support strength and removal, normal
+  production speeds, imported profile intent, desktop preset restoration,
+  the rendered preview and the complete app-to-print workflow. A software pass cannot establish any of these alone.
+
+## Reading the measurements
+
+The panel and engineering notes below are historical snapshots, not a
+fresh run of the current tree. The [generated ledger](SETTINGS-LEDGER.md)
+classifies setting coverage. It cannot prove that a control changes the
+intended moves. The [comparison log](ORACLE.md) measures deposited volume;
+matching totals can hide misplaced plastic. See [how to check this file](#how-to-check-this-file).
 
 ## The parity panel, re-measured 2026-12-14
 
@@ -50,10 +97,12 @@ OrcaSlicer.
 | thin_wall | 89.0 | 0.0 | 90.0 | −1.1 % (one reference) |
 | 3DBenchy | 10540.3 | 9913.7 | 10547.2 | +6.3 % (between) |
 
-    cd ~/dev/HFW && python3 scripts/oracle.py fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl \
+From the repository root, set `BENCHY_STL` to the same local model used for the panel, then run:
+
+    python3 scripts/oracle.py fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl \
         fixtures/cone.stl fixtures/bridge30.stl fixtures/overhang.stl fixtures/overhang_span.stl \
         fixtures/overhang_tall.stl fixtures/stress_gear.stl fixtures/taper_wall.stl \
-        fixtures/thin_wall.stl ~/downloads/3DBenchy.stl --markdown
+        fixtures/thin_wall.stl "$BENCHY_STL" --markdown
 
 **What the panel says, in one line each.** Walls are within 1 % of OrcaSlicer on eight of the
 eleven models with a wall class; the exceptions are `stress_gear` (−3.0 %), the Benchy (+7.4 %) and
@@ -73,87 +122,30 @@ The rows more than 2 % from OrcaSlicer are torus +3.7 %, cone +5.8 %, the Benchy
 taper_wall's own measured-width divergence. On the two models whose references agree within 2 %, the
 engine is within 1.5 % of OrcaSlicer.
 
-A 2 % total gap on a 20 mm cube is about 0.07 mm of material spread over each face — a fifth of one
-layer. It is not visible as a hole; it is visible as a surface that comes out very slightly thin.
+Total volume cannot distinguish an evenly filled surface from one with missing
+starts and excess material at the ends of paths.
 
-## What is finished
+## Historical engineering results
 
-- **Slicing**: STL and 3MF, exact integer nanometre geometry, plates of several objects with
-  per-object transforms and settings, a project 3MF that reopens and slices to byte-identical
-  G-code. Closed-surface and open-contour repair, scale, shrink, cut and split.
-- **Walls**: a bead generator that divides each layer's measured section into beads of their own
-  width, a gap pass over what the beads leave, thin walls printed at their measured width, corner
-  recovery, elephant-foot and XY size compensation, per-feature widths, an offset-ladder mode kept
-  for comparison.
-- **Infill**: twelve patterns (everything libslic3r has except lightning), the per-island solid
-  threshold, skin, the sparse anchor, ironing, gap fill.
-- **Bridges**: spans over air and internal bridges over sparse fill, each with one mask owner and
-  printed one nozzle diameter tall, as both references print them.
-- **Supports**: normal grid and tree bodies, interface layers, build-plate-only mode, enforcers and
-  blockers, support painting and seam painting.
-- **Surface**: scarf ramps, staggered inner seams, seam gap, fuzzy skin, brims including hole brims,
-  raft, draft shield.
-- **Emission**: Klipper and Marlin dialects, arcs, pressure advance, per-feature cooling and
-  acceleration, a planned time estimate with the machine's own cornering model (within 4 % of the
-  two prints whose real duration is recorded), PNG/QOI thumbnails, binary G-code, pauses, colour
-  changes, substitutions, and an independent verifier that re-reads the file.
-- **Presets**: the PrusaSlicer/OrcaSlicer dialect, a whole vendor bundle with inheritance resolved,
-  machine start-G-code placeholders substituted at intake or emission, and an intake report naming
-  every key and its state.
-- **The application boundary**: the C ABI (handle in, verified G-code out), the plate document,
-  per-object settings, the preview document and the move plan, a job on a polled thread that writes
-  byte-identical G-code, undo snapshots, plates within a document, project files.
-- **Text**: TrueType outlines read and measured against FreeType, extruded into a closed prism and
-  sliced; kerning, shaping and text-on-surface are not done (`docs/TEXT.md`).
-
-## What is not finished
-
-| item | cost | where it stands |
-|---|---|---|
-| **The re-sliced Benchy print** | one print, no code | the 2026-12-14 print found the deck gaps and the wandering +Y seam; the deck fix is in source (DECISION-41) and the re-sliced 4 172.2 mm file (`~/print-test/benchy-width2.gcode`) was printing at 2026-12-14 18:46 UTC and is not yet judged. `PRINT-TESTS.md` has the HFW columns filled from `real-prints.md`; the Orca columns are blank |
-| **The seam column on the +Y hull side** | fixed 2026-12-14 | the aligned seam now lands where the object's vertical line crosses each loop's +Y side and inserts a point when needed (`DECISION-42`); hull layers 0–60 are x = 175.000 with median step 0.125 mm. Pending the print |
-| **The refs-disagreement rows** — torus +3.7 %, cone +5.8 %, Benchy +6.3 %, plus taper_wall +8.3 % | a decision, not a fix | the two references differ by 3-6 % in total and up to 20 % by class on these models; closing them means choosing one reference's policy over the other's |
-| **The thin/gap class** | closed as measurement | the references lap their gap strands onto the walls, this engine meets them exactly, and a lap was measured: it takes a free-standing 0.3 mm wall to +38 %. It is a policy difference, recorded, not a defect |
-| Lightning infill | a week | reported as a pattern, not printed: it is a spanning tree from the top surface, not a fill of the area |
-| Snug and organic support | days | normal and tree exist |
-| Travel routing outside the part | days | the router handles one layer's loops; a whole-layer ordering is the missing piece |
-| Tiled distance field | 2–3 days | a 200 mm plate at 0.05 mm is refused by `MAX_FIELD_CELLS` rather than run; no output changes |
-| Per-object key breadth | a week | 52 keys reach an object; regions and height ranges work, the panel's full list does not |
-| A gated differential corpus | days | the oracle runs at fixture level; it is not driven through libslic3r's API |
-| Multi-material, toolchanger, MMU, wipe tower | blocked | no hardware; 56 settings wait with it |
-| STEP/IGES import, AMF reading | blocked / small | STEP needs an OCCT-class dependency; AMF is an XML reader |
-| SLA/MSLA | ruled out | a different process |
-
-## What is next, in order
-
-1. **Judge the print of `~/print-test/benchy-width2.gcode`** (in progress at 2026-12-14
-   18:46 UTC): deck gaps, seam line and hairs together. The skin-row fix is `DECISION-41`,
-   the seam fix `DECISION-42`, and the build uses the cleaned `pla215-dry.cfg` (48.9 min,
-   2 152 retractions, 1 083 crossings, verifies PASS).
-2. **The three ledger rows that are real work**, cheapest first: shell-level planning inside an
-   island (`avoid_crossing_perimeters`), snug support, lightning infill.
-3. **Breadth**, not mechanism: more per-object keys (52 reach an object), the tiled field (no output
-   change), AMF. The engine is at performance parity and behind on breadth, not on geometry.
-
-## What moved recently
-
-Newest first; each has its measurement and repro in `docs/BUGS.md`.
-
-- **DECISION-42 (2026-12-14): the aligned seam is a vertical line, not a nearest vertex.**
-  `align_to_anchor` now intersects each closed loop with the object's vertical line through
-  `object_seam_anchors` and inserts a point there on the +Y side when no vertex lies on it; a loop
-  wholly to one side keeps the nearest-vertex fallback. On the Benchy hull, layers 0–60 now start
-  at x = 175.000 (median step 0.125 mm, the hull's own slope) instead of x sliding 174.6–175.6
-  and jumping as the section narrowed.
+- **Phase 3, geometry and wall consistency.** Default crack closing no
+  longer distorts the seam coupon's walls. See `BUGS.md` and DECISION-46
+  for the regression tests and motion check.
+- **Phase 2, coupons scored and shortened hull reviewed.** See
+  `real-prints.md`. The matched coupons had closing disabled on both
+  sides. The later top-row refinements are software results only.
+- **Restart order corrected.** The rebuilt verifier rejects the archived jobs.
+  Both fresh profiles pass the restart check, with identical output across thread
+  counts for each profile. Commands: `real-prints.md`.
+- **DECISION-42 withdrawn.** Pinning the seam was not an isolated test. The old
+  seam metric also confused island order with seam movement.
 - **DECISION-41 (2026-12-14): the width model, and solid skin rows share its groove.** The walls
   share the rounded-bead overlap between neighbouring loops; solid skin rows were still laid
   touching (cube top layer 0.398 mm pitch at 0.400 mm width against OrcaSlicer's 0.362 at 0.405),
-  which showed as deck gaps on the 2026-12-14 Benchy print. Solid rows now use the same spacing and
+  a possible contributor to deck gaps. Solid rows now use the same spacing and
   bead section, the shell lap defaults to the groove, and the vertical-shell band keeps its
   full-rectangle flow. Cube deposit 8013.5 -> 8044.3 mm³ (+0.17 -> +0.55 % of the model);
-  12-model panel cube 3310.9 (+1.1 % vs Orca), sphere 4929.0 (+1.0 %); corpus PASS; 770 tests pass.
-  The rebuild for the next print is `~/print-test/benchy-width2.gcode` (4 172.2 mm, 48.9 min,
-  2 152 retractions, verify PASS) sliced with `pla215-dry.cfg`.
+  12-model panel cube 3310.9 (+1.1 % vs Orca), sphere 4929.0 (+1.0 %); corpus PASS.
+  The combined print was worse; the skin change alone has not been judged.
 - **DECISION-40 (2026-12-14): the straight-pair width share landed** (merged in `width-control`);
   the one-mm wall check now passes at 0.45708 mm centres.
 - **DECISION-39 (2026-12-10): the volumetric-rate slope is held on the move, and ramped.** The cap
@@ -194,7 +186,7 @@ Newest first; each has its measurement and repro in `docs/BUGS.md`.
   tall, as both references print it.
 - **B-6: a gap strand asked for a bead 2.9 line widths wide**; it is capped at `w_max` now.
 
-## Decisions that are now closed
+## Width decisions and their evidence
 
 **Should a gap strand lap onto the walls?** Measured twice and closed: a 1.06 mm bar whose middle
 strip is 0.26 mm wide is printed by OrcaSlicer at 0.303 mm and by PrusaSlicer at 0.346 mm — a lap of
@@ -208,23 +200,9 @@ load-bearing — the rectangle puts the deposit 1.7-3.7 % *over* the model. `BUG
 ## How to check this file
 
 ```fish
-fish scripts/test-hfw.fish                     # the gate; ends ALL HFW ENGINE CHECKS PASSED.
+fish scripts/test-hfw.fish                     # standalone; ends ALL HFW ENGINE CHECKS PASSED.
+fish scripts/benchmark-slicers.fish            # optional, needs PrusaSlicer and OrcaSlicer
 cargo test --release --workspace               # tests only
 cargo clippy --release --workspace -- -D warnings
 python3 tools/gen-settings-ledger.py --check   # ledger and surface are current
 ```
-
-## Reading order
-
-- `README.md` — what it is and how to run it.
-- `STATUS.md` — this page.
-- `EXPLAINED.md` — the pipeline and the parity numbers in plain words.
-- `ROADMAP.md` — the work order, with the reasoning.
-- `ENGINE-PARITY.md` — the capability checklist, each item with how it is measured.
-- `DECISIONS.md` — every choice the code cannot explain by itself, and how to reverse it.
-- `BUGS.md` — one defect per entry: symptom, cause, fix, reproduction.
-- `BEHAVIOR-NOTES.md` — what each stage does, independent of the source.
-- `PROVENANCE.md` — what was read from where, and the licence audit.
-- `NEXTLAYER-BRIDGE.md` — how the application hands a job to this engine.
-- `SETTINGS-LEDGER.md` — the generated per-setting inventory.
-- `ORACLE.md` — the measured comparison against OrcaSlicer and PrusaSlicer.

@@ -52,19 +52,63 @@ fn percentage(key: &str, value: &str) -> Result<f64, ConfigError> {
     Ok(if plain > 1.0 { plain / 100.0 } else { plain })
 }
 
-/// Reads a pressure-advance switch written where the number belongs.
-///
-/// `enabled`/`true`/`on`/`1` keep the number the profile states elsewhere, and
-/// `disabled`/`false`/`off`/`0` turn the feature off. Anything else is the parse
-/// error it would have been without this rule.
-fn pressure_advance_switch(key: &str, value: &str, current: f64) -> Result<f64, ConfigError> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "enabled" | "enable" | "true" | "on" | "1" => Ok(current),
-        "disabled" | "disable" | "false" | "off" | "0" => Ok(0.0),
-        _ => Err(ConfigError::NotANumber {
-            key: key.to_owned(),
-            value: value.trim().to_owned(),
-        }),
+/// Keep each key separate until all parent and child settings have been read.
+#[derive(Default)]
+pub(crate) struct PressureAdvance {
+    permission: AdvanceInput,
+    advance: AdvanceInput,
+    value: AdvanceInput,
+}
+
+#[derive(Default)]
+enum AdvanceInput {
+    #[default]
+    Unset,
+    On,
+    Off,
+    Amount(f64),
+}
+
+impl PressureAdvance {
+    fn set(&mut self, key: &str, value: &str) -> Result<(), ConfigError> {
+        use AdvanceInput::{Amount, Off, On};
+        let text = first_extruder(value);
+        let field = if key == "enable_pressure_advance" {
+            &mut self.permission
+        } else if key == "pressure_advance" {
+            &mut self.advance
+        } else {
+            &mut self.value
+        };
+        if key != "enable_pressure_advance" {
+            if let Ok(amount) = number(key, text) {
+                *field = Amount(amount);
+                return Ok(());
+            }
+        }
+        *field = match text.to_ascii_lowercase().as_str() {
+            "enabled" | "enable" | "true" | "on" | "yes" | "1" => On,
+            "disabled" | "disable" | "false" | "off" | "no" | "0" => Off,
+            _ => {
+                *field = Off;
+                return Err(ConfigError::NotABoolean {
+                    key: key.to_owned(),
+                    value: text.to_owned(),
+                });
+            }
+        };
+        Ok(())
+    }
+
+    /// A bare number is an amount. With a separate value, 0/1 are switches.
+    pub(crate) fn resolve(self) -> f64 {
+        use AdvanceInput::{Amount, Off};
+        match (self.permission, self.advance, self.value) {
+            (Off, _, _) | (_, Off, _) | (_, _, Off) => 0.0,
+            (_, Amount(0.0), Amount(_)) => 0.0,
+            (_, _, Amount(value)) | (_, Amount(value), _) => value,
+            _ => 0.0,
+        }
     }
 }
 
@@ -356,26 +400,6 @@ pub(crate) fn width_mm(key: &str, value: &str, nozzle: f64) -> Result<f64, Confi
 }
 
 impl PrinterConfig {
-    /// Reads the pressure advance, which arrives either as the number itself or as
-    /// a switch with the number under the other spelling.
-    ///
-    /// The reference slicers and this app's own presets both split it in two: Orca's
-    /// filament profile carries `enable_pressure_advance` and `pressure_advance`,
-    /// and a next-layer preset carries `pressure_advance` (on/off) and
-    /// `pressure_advance_value`. Whichever spelling holds the word, the word means
-    /// "use the number beside me", and the off words mean zero. A numeric anywhere
-    /// in the pair wins, because two numbers is a profile restating the same value
-    /// while a number and a switch is one statement and one permission.
-    fn set_pressure_advance(&mut self, key: &str, value: &str) -> Result<(), ConfigError> {
-        match number(key, value) {
-            Ok(advance) => self.pressure_advance = advance,
-            Err(_) => {
-                self.pressure_advance = pressure_advance_switch(key, value, self.pressure_advance)?
-            }
-        }
-        Ok(())
-    }
-
     /// Re-resolves every extrusion width against the final nozzle diameter.
     pub(crate) fn resolve_widths(
         &mut self,
@@ -463,6 +487,7 @@ impl PrinterConfig {
     /// Parses and validates a profile from text.
     pub fn parse(text: &str) -> Result<PrinterConfig, ConfigError> {
         let mut c = PrinterConfig::default();
+        let mut advance = PressureAdvance::default();
         let mut blocks: HashMap<String, String> = HashMap::new();
         let mut widths: Vec<(String, String)> = Vec::new();
         let mut lines = text.lines().enumerate();
@@ -496,7 +521,7 @@ impl PrinterConfig {
                 blocks.insert(key.to_owned(), body.join("\n"));
                 continue;
             }
-            c.assign(ln + 1, key, value)?;
+            c.assign(ln + 1, key, value, &mut advance)?;
             if key.ends_with("_width")
                 || matches!(
                     key,
@@ -515,6 +540,7 @@ impl PrinterConfig {
         if let Some(key) = blocks.keys().next() {
             return Err(ConfigError::UnknownBlock { key: key.clone() });
         }
+        c.pressure_advance = advance.resolve();
         c.resolve_widths(&widths)?;
         c.adopt_bed_shape();
         c.validate()?;
@@ -594,12 +620,13 @@ impl PrinterConfig {
         line: usize,
         key: &str,
         value: &str,
+        advance: &mut PressureAdvance,
     ) -> Result<(), ConfigError> {
         if let Some(native) = crate::alias_table::native_for(key) {
             if native != key {
                 let converted = crate::dialect::convert_value(native, value);
                 return self
-                    .assign(line, native, &converted)
+                    .assign(line, native, &converted, advance)
                     .map_err(|error| error.instead_of(key));
             }
         }
@@ -1250,8 +1277,8 @@ impl PrinterConfig {
             "bridge_span_ref" => self.bridge_span_ref = number(key, value)?,
             "emit_print_stats" => self.emit_print_stats = boolean(key, value)?,
             "exclude_object" => self.exclude_object = boolean(key, value)?,
-            "pressure_advance" | "pressure_advance_value" => {
-                self.set_pressure_advance(key, value)?
+            "enable_pressure_advance" | "pressure_advance" | "pressure_advance_value" => {
+                advance.set(key, value)?
             }
             other => {
                 return Err(ConfigError::UnknownKey {
@@ -1438,14 +1465,17 @@ impl PrinterConfig {
                 value: format!("{}", self.min_bead_width),
             });
         }
-        if self.layer_height > 0.8 * self.nozzle_diameter
-            || self.first_layer_height > 0.8 * self.nozzle_diameter
-        {
-            return Err(ConfigError::OutOfRange {
-                key: "layer_height",
-                rule: "no more than 80% of the nozzle diameter",
-                value: format!("{}", self.layer_height),
-            });
+        for (key, height) in [
+            ("layer_height", self.layer_height),
+            ("first_layer_height", self.first_layer_height),
+        ] {
+            if !height.is_finite() || height > 0.8 * self.nozzle_diameter {
+                return Err(ConfigError::OutOfRange {
+                    key,
+                    rule: "no more than 80% of the nozzle diameter",
+                    value: height.to_string(),
+                });
+            }
         }
         if self.min_layer_height <= 0.0 || self.min_layer_height > self.max_layer() {
             return Err(ConfigError::OutOfRange {
@@ -2085,6 +2115,7 @@ impl PrinterConfig {
         let signed = [
             ("initial_layer_fan_speed", self.initial_layer_fan_speed),
             ("ironing_fan_speed", self.ironing_fan_speed),
+            ("internal_bridge_fan_speed", self.internal_bridge_fan_speed),
             (
                 "support_interface_fan_speed",
                 self.support_interface_fan_speed,
@@ -2094,7 +2125,7 @@ impl PrinterConfig {
             if !(-1.0..=100.0).contains(&value) {
                 return Err(ConfigError::OutOfRange {
                     key,
-                    rule: "-1 to follow the layer value, or 0 to 100 percent",
+                    rule: "-1 to inherit the default duty, or 0 to 100 percent",
                     value: format!("{value}"),
                 });
             }

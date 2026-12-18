@@ -14,7 +14,7 @@ pub use obj::{from_obj_text, load_obj};
 pub use threemf::{
     archive_parts, from_3mf_reader, from_3mf_text, load_3mf, load_3mf_objects,
     metadata_from_reader, model_part_xml, objects_from_3mf_text, three_mf_metadata, write_archive,
-    ModelObject,
+    ModelObject, MAX_3MF_INSTANCES,
 };
 
 use std::collections::{BTreeMap, BTreeSet};

@@ -1,7 +1,8 @@
 # Preset intake
 
-How a PrusaSlicer or OrcaSlicer preset gets into this engine, what happens to
-every key, and why nothing is ever refused.
+How a PrusaSlicer or OrcaSlicer preset reaches the engine. Intake is not proof
+of emitted behaviour. In particular, see [pressure advance on import](RELIABILITY.md#r5--pressure-advance-on-import)
+before relying on a resolved profile.
 
 ## The problem this solves
 
@@ -78,6 +79,19 @@ whose meaning is not the one this engine's field takes, and each needs its own r
 | `cool_plate_temp` / `textured_plate_temp` / `hot_plate_temp` / `supertack_plate_temp` / `eng_plate_temp` | one pair per build plate; the pair `curr_bed_type` names is the one printed with | that pair, and only that pair |
 | `support_type = tree(auto)`, `support_style = default`, `fuzzy_skin = disabled_fuzzy`, `ensure_vertical_shell_thickness = ensure_all`, `top_surface_pattern = monotonicline`, `support_interface_pattern = auto` | Orca's words for the same choices | the same choice; `auto` is this engine's empty pattern, which follows the body |
 
+### Pressure advance
+
+A numeric `pressure_advance` works alone. With `enable_pressure_advance`,
+the switch decides whether HFW uses the number. In the split form,
+`pressure_advance` is the switch and `pressure_advance_value` is the
+amount. Either order works. A child can change the amount without
+overriding an inherited disable, or re-enable the inherited amount.
+
+An applied switch and an applied amount do not necessarily mean a
+command was written. Off means **omit HFW's automatic command**, not
+reset the firmware. Check custom start code separately.
+[Reproduction and file checks](BUGS.md#r5--pressure-advance-on-import).
+
 ## Inheritance
 
 `inherits = Parent` is resolved from the same directory (`Parent.ini` or
@@ -120,10 +134,13 @@ being applied — the count is the promise that they were not silently dropped.
 
 ## Regenerating the tables
 
-Both files are generated; neither is edited by hand.
+Regenerate the ledger before the gap report. The latter groups the canonical
+rows in `crates/config/assets/settings-surface.json`, not the displayed names
+in Markdown. Alternative spellings must neither hide nor duplicate a row.
+Edit the generators rather than their outputs.
 
 ```sh
-python3 tools/gen-settings-ledger.py     # docs/SETTINGS-LEDGER.md
+python3 tools/gen-settings-ledger.py     # ledger, parity backlog and settings surface
 python3 tools/gen-dialect-table.py       # crates/config/src/dialect_table.rs
 python3 tools/gen-alias-table.py         # crates/config/src/alias_table.rs
 python3 tools/gen-settings-gaps.py       # docs/SETTINGS-GAPS.md

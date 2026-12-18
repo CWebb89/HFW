@@ -1,7 +1,8 @@
 # Supports
 
-What the two reference slicers do, what this engine will do, and the one thing
-neither of them does that this one can.
+Design notes and proposed extensions, not physical qualification. See
+[support continuity](BUGS.md#r7--support-continuity) for measured cases
+and limitations.
 
 ## What the references actually do
 
@@ -49,18 +50,23 @@ Supports consume the same rasterised masks the bridge pass uses
    so only steeper overhangs seed. Cells whose below-layer is empty always seed.
 2. **Prune.** Connected components smaller than `support_min_area` are dropped
    (Orca's "ignore small overhangs").
-3. **Project.** Walk layers top-down, accumulating seeds into a running footprint.
-   At each layer subtract the part footprint grown by `support_xy_gap`; where the
-   accumulation is consumed by the part, the column terminates (support resting on
-   the model) unless `support_on_build_plate_only`, in which case it is dropped.
-4. **Offset in Z.** Seeds join the running footprint `support_z_gap` layers below
-   the overhang they support, which is what leaves the contact clearance.
+3. **Offset in Z.** Place each seed at the highest scheduled layer top at least
+   `support_z_gap` millimetres below the underside. Combine seeds that land
+   together. Painted enforcers use the bottom of the painted facet.
+4. **Project and check the base.** Walk down, subtracting the widened part and
+   blockers. Walk back up, keeping columns that continue from below or start
+   on the part where allowed. A blocker or the clearance around a wall is
+   not a base. Open the configured bottom gap only at a model landing.
 5. **Interface.** The top `support_interface_layers` of each column print at
    `support_interface_density`; the rest at `support_density`, alternating
    45°/135° per layer.
 6. **Emit.** Filled with the same line generator as infill
    (`infill::fill_from_mask`), as `Kind::Support` and `Kind::SupportInterface`,
-   ordered before the walls on each layer.
+   independent of whether the layer contains walls.
+7. **Check paths.** In full-stack planning, keep support paths with nominal
+   contact below, allowing the configured lower gap for columns. Check against
+   already retained support, not just its mask. See [the decision](DECISIONS.md#decision-52--support-needs-a-permitted-base)
+   for what this can and cannot establish.
 
 ## Staging
 
@@ -80,8 +86,10 @@ at `support_branch_distance` across each supported patch, each becoming a tip of
 1. **Descend.** Every live branch is placed on the layer below at its own XY position,
    coning out by `support_branch_diameter_angle` and capped at
    `support_max_branch_diameter`. A branch that would enter the part is deflected
-   in 45° steps up to two layers of travel; if nothing is free it is dropped, which
-   is what removes a branch instead of growing it through the model.
+   in 45° steps up to two layers of travel. If nothing is free the descent stops.
+   A return pass keeps only discs overlapping a rooted disc below or centred
+   on model material below when model landings are allowed. A failed descent
+   cannot leave the top of a branch floating over a blocker.
 2. **Attract.** Each branch steps toward its nearest neighbour, limited to
    `height * tan(branch_angle)` per layer. Nearer than `support_branch_distance` it
    steps fully; further away it drifts at a quarter step, so separated trunks still
@@ -89,7 +97,8 @@ at `support_branch_distance` across each supported patch, each becoming a tip of
 3. **Fuse.** Branches whose cross-sections touch are replaced by one node with area
    conserved (`r = sqrt(r1² + r2²)`, capped). Fusion is decided by contact, not by
    centre distance: the merged disc is carried by the two discs under it, so its
-   centre may shift further than one layer's lean without printing over air.
+   centre can shift further than one layer's lean. Reject a fusion that
+   would put the merged disc inside a blocked region.
 4. **Emit.** Each branch prints as one closed bead tracing its outline, plus sparse
    interior fill. Branches whose top layer is within `support_interface_layers` of a
    contact print dense instead.

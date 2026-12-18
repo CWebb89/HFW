@@ -17,14 +17,19 @@ document records what two independent, widely used slicers deposit for the same
 models at the same settings, measured from the emitted G-code by one shared
 parser.
 
-Refresh with:
+Run the optional panel with `fish scripts/benchmark-slicers.fish` after the release build.
+It includes the fixtures, the Benchy when present, plate and support scenarios, and the
+live corpus check. The standalone engine gate does not launch either slicer. References
+to the oracle in the gate below describe earlier runs.
+
+For individual comparisons:
 
     scripts/oracle.py fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl \
         fixtures/cone.stl fixtures/taper_wall.stl fixtures/thin_wall.stl
     scripts/oracle.py fixtures/cube.stl fixtures/sphere.stl --density 1.0 --markdown
 
 The script exits non-zero when the deposited total is further than the tolerance
-from the mean of the two references. Per-feature classes are printed but not
+from the named reference. Per-feature classes are printed but not
 gated: their split depends on infill-versus-perimeter overlap policy, which
 differs between slicers by design (see the note at the end).
 

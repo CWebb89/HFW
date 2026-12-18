@@ -297,6 +297,69 @@ mod tests {
         );
     }
 
+    fn sliced_cylinder(facets: usize, fraction: f64) -> Vec<V2> {
+        let snap = |v: f64| (v / LATTICE).round() * LATTICE;
+        let vertex = |i: usize| {
+            let angle = std::f64::consts::TAU * i as f64 / facets as f64;
+            let coord = |d: f64| snap((175.0 + 16.0 * d) as f32 as f64);
+            V2::new(coord(angle.cos()), coord(angle.sin()))
+        };
+        let mut ring = Vec::new();
+        for i in 0..facets {
+            let a = vertex(i);
+            let split = a.lerp(vertex(i + 1), fraction);
+            ring.extend([V2::new(snap(split.x), snap(split.y)), vertex(i + 1)]);
+        }
+        ring
+    }
+
+    #[test]
+    fn closing_a_triangulated_cylinder_keeps_the_outline_and_even_walls() {
+        let params = crate::WallParams::default();
+        for layer in 0..60 {
+            let ring = sliced_cylinder(128, (layer as f64 + 0.5) / 60.0);
+            let corners: Vec<_> = ring.iter().skip(1).step_by(2).copied().collect();
+            let region = Region::new(vec![ring]);
+            let closed = close_gaps(&region, 0.049);
+            assert_eq!(closed.rings.len(), 1);
+            let outline = &closed.rings[0];
+            assert_eq!(outline.len(), corners.len(), "layer {layer}");
+            for corner in corners {
+                assert!(
+                    outline.iter().any(|p| p.dist(corner) < 0.001),
+                    "layer {layer}: missing {corner:?}"
+                );
+            }
+            let output = crate::generate(&closed, &params, crate::WallMode::Hfw);
+            assert_eq!(output.lines.len(), params.walls, "layer {layer}");
+            for line in output.lines {
+                assert!(line.closed);
+                for width in line.width {
+                    assert!(
+                        (width - params.w).abs() < 0.0005,
+                        "layer {layer}: width {width}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn closing_repairs_a_crack_beside_a_triangulated_bore() {
+        let mut rings = twin_plates(0.05).rings;
+        rings.push(square(150.0, 150.0, 50.0));
+        rings.push(sliced_cylinder(128, 0.475));
+        let closed = close_gaps(&Region::new(rings), 0.049);
+        assert!(closed.contains(V2::new(10.025, 5.0)));
+        assert_eq!(closed.rings.len(), 3);
+        assert!(!closed.contains(V2::new(175.0, 175.0)));
+        let hole = closed.rings.iter().find(|r| is_hole(r)).expect("bore");
+        assert_eq!(hole.len(), 128);
+        for p in hole {
+            assert!((p.dist(V2::new(175.0, 175.0)) - 16.0).abs() < 0.001);
+        }
+    }
+
     #[test]
     fn a_layer_without_a_crack_comes_back_unchanged() {
         let region = Region::new(vec![square(0.0, 0.0, 20.0), square(5.0, 5.0, 5.0)]);

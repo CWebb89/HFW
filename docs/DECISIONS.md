@@ -1784,3 +1784,335 @@ outer loops of the layer alternate which one is written first, and the reference
 The inserted mid-edge vertex bought nothing measurable and is gone; see the 2026-12-14
 entry in `docs/BUGS.md` for the instrument.
 
+## DECISION-43 — choose sparse direction after path order is fixed
+
+A short travel can put the nozzle in air at the start of infill. Choosing
+supported entries while sorting would also change which path prints next.
+Instead, after the writer chooses an entry and snaps its coordinates, reverse
+only an open, single-segment sparse stroke if the other end reaches material
+sooner along the stroke. Leave bed strokes, ties and strokes without contact
+alone. Count nominal bead contact with the adjoining layer below and strokes
+already printed on this layer, never a later bridge. For fitted arcs use the
+polyline that was fitted, not a chord across the arc.
+
+Keep the original exit for the next entry decision and for ordering the next
+layer. Route, retract and restore from the actual head position. This can add
+travel and move an unsupported start to the finish; it does not establish
+better deposition. Exercise geometry and writer behaviour with
+`cargo test --release -p hfw-gcode sparse_start`.
+
+**Reverse.** Remove the sparse direction step, footprint tracking and saved
+ordering exit. Use the head position for entry selection and layer ordering
+again. No change to path generation or feature ranks is needed.
+
+## DECISION-44 — order separate rectilinear top rows as runs
+
+Nearest-end ordering can leave a patch for nearby internal fill and return
+much later. Giving all top fill its own rank would still allow jumps between
+patches. Instead, in the ordinary rank planner with a rectilinear top profile,
+offer the ends of a local run to the existing nearest-entry search. Leave
+island and crossing avoidance ordering alone.
+
+Only consider straight, constant-width top strokes of the same object and
+flow. Require parallel overlap, about a bead of separation and an unambiguous
+neighbour on each side of a turn. Track both alternating directions; stop at
+splits, merges or when neither direction permits a short travel clear of
+perimeters and below the retraction threshold. Keep each stroke separate:
+no trimming, new extrusion or changes to spacing. Count the turns in layer
+travel. This can change travel and retractions entering and leaving a run.
+It does not establish a better printed finish.
+
+Exercise with `cargo test --release -p hfw-gcode --lib writer::top_rows::tests`.
+
+**Reverse.** Offer individual paths to the rank planner again instead of
+grouping top rows. No changes to the fill generator or extrusion model.
+
+## DECISION-45 — check interrupted patches after the nearest-entry search
+
+The initial grouping can finish at the wrong end of a patch. A fork at one
+end of a row need not prevent a short turn at the other. After ordinary
+rectilinear ordering, trace unambiguous turns by endpoint, keeping straight
+strokes with intermediate vertices intact. Try a contiguous pass in either
+direction at an existing visit to the patch. An intervening block of internal
+solid fill may fit on a nearby long return travel instead.
+
+Limit the search to a local window in the same rank and object. Keep its
+entry and exit paths fixed. Choose the greatest travel saving, counting both
+the vacated and insertion sites. Reject any new leg crossing a perimeter,
+increased snapped travel or additional moves above the applicable retraction
+threshold. Skip this refinement with wipe, obstacle lifts or crossing-only
+retraction. This is a planning estimate, not a substitute for checking the
+written moves. No path is cut, joined or given a different extrusion rate.
+
+Exercise with `cargo test --release -p hfw-gcode --lib writer::top_rows::tests::compact`.
+
+**Reverse.** Remove the post-order compaction and its travel adjustment in
+`writer::emit`, retaining the initial grouping from DECISION-44.
+
+## DECISION-46 — remove facet splits before miter closing
+
+The seam coupon exposed a repair defect, not a reason to change wall widths
+or turn repair off. A flat face can slice to two nearly collinear edges.
+Before growing the region, omit a forward-going intermediate point only
+within two lattice units of the chord. This covers coordinate rounding
+of the split and its endpoints. Never omit neighbours, including across
+the ring boundary, so the error bound applies to the chord actually used.
+Keep triangles, round closing and ordinary wall offsets unchanged.
+
+Test the local outline and the generated walls, not just area. Include a
+bore on a layer that also needs an actual crack welded.
+Run `cargo test --release -p hfw-kernel --lib facet_cleanup` and
+`cargo test --release -p hfw-walls --lib repair::tests`. See `BUGS.md`
+for the written-motion check.
+
+**Reverse.** Pass the original rings to the closing lattice again. No
+profile, file format or wall-planning changes are needed.
+
+## DECISION-47 — slow the approach instead of overriding the next move
+
+A narrow bead may need less flow than the one before it. Speeding it up
+to reduce the difference can undo its material, feature or cooling limit.
+Treat the requested speeds after cooling as ceilings. Resolve rising rates
+forward. For a falling rate, work backwards from the next move's rate and
+duration and lower the preceding feed if necessary. This can affect more
+than one preceding move, including one on the preceding layer.
+
+Use the rounded movement and extrusion for the final limit, not a width
+comment or a path average. For the ramp, use the shorter of the snapped
+and printed durations so both stay within the requested slope.
+Keep fractional feeds during smoothing so a
+whole feed unit does not swamp the change allowed on a short move.
+Only a configured fall limit needs the extra move history. When it changes
+a feed, replay the same ordered job with the lower feeds so the file,
+move speeds and time planner agree. This costs another writer pass, not
+another slice. Check with `cargo test --release -p hfw-gcode --test motion_limits`.
+
+**Reverse.** Replace the backward pass with a bounded lookahead if it
+can meet the same final-file checks across paths and layers. Do not
+restore speed increases or relax the verifier to hide rounding errors.
+
+## DECISION-48 — resolve the part fan on every path
+
+A feature label can cover paths with different overhangs. Keep the layer
+duty independent of the last fan command. When cooling is off, keep the
+fan off. Otherwise use an explicit ironing, support interface or internal
+bridge duty first, including zero. Next use the dynamic overhang setting
+if applicable; the bridge switch controls that step for both bridge classes.
+Fall back to the bridge duty on bridges and the layer duty elsewhere.
+
+Emit changes only, restore the layer duty at layer end and record the
+commanded value in the preview. Check with
+`cargo test --release -p hfw-gcode --test cooling`.
+
+**Reverse.** If local overhang measurements replace whole-path selection,
+apply the same rules to each segment and retain final-command replay.
+Do not use a feature label as a proxy for a cooling change.
+
+## DECISION-49 — resolve pressure advance after inheritance
+
+Keep the switch and amount separate during intake. The dialect table
+maps them to the same output field, but they are not interchangeable.
+Use the last setting for each original key, then let any explicit off
+suppress HFW's command. An invalid switch is unconverted, not a number;
+do not emit an automatic command on that basis.
+
+A bare numeric `pressure_advance` is a coefficient. When a numeric
+`pressure_advance_value` is present, it supplies the amount and the
+other key can be a switch, including zero or one. Check with
+`cargo test --release -p hfw-config pressure_advance`.
+
+**Reverse.** If the engine needs to distinguish leaving the firmware alone
+from sending an explicit reset, represent that choice separately. Do not
+turn an omitted command into a reset for existing profiles.
+
+## DECISION-50 — local wall support and arc tolerance
+
+Keep walls whole for ordering, entry and seam choice. With dynamic controls
+on, retain the preceding model outline per object even when omitted from the
+diagnostic SVG. Sample the centre of each quarter of the bead across its
+width at intervals of at most 0.1 mm along each edge, including the closing
+edge. Length-weight the result for the path summary. Budget cooling time
+by distance at each setting, then locate transitions again in emission
+order, interpolating width and scarf flow. Do not fit arcs across a change.
+The curl avoidance footprint follows the unsupported intervals.
+
+This is a geometric estimate, not a measurement of deposited support.
+Features smaller than a sampling interval can be missed. Fill and support
+retain path-level controls, as do supplied paths without an underlying
+outline. Vase walls are outside this change.
+
+A circle through the vertices is not enough: check the closest point of
+each chord against the allowed radial error as well as the endpoints,
+and require forward progress around the centre. Otherwise even a rectangle
+can turn into an arc. [Reproductions and controls](BUGS.md#r6--local-wall-commands).
+
+**Reverse.** Replace sampling with boundary intersections if smaller
+features justify it. Preserve the continuous wall, motion ceilings and
+local fan restoration. A different arc fitter must still bound deviation
+between vertices.
+
+## DECISION-51 — routed travel and lift
+
+Routing proposes waypoints around nearby closed loops. It cannot certify
+that the file clears every printed wall. Decide crossing-only retraction
+from the rounded legs against printed segments, using the real exit after
+sparse direction selection. If wiping moves the origin, route again and
+count the legs actually sent. Keep the ordering heuristic separate:
+[the tower check](BUGS.md#r6--island-travel) found fewer trips across
+open space but more moves crossing walls.
+
+Lift before XY motion. For ramped travel keep the existing height rule
+and half-speed approach, but descend on the final leg and bound its
+vertical speed using the rounded coordinates. Ordinary hops descend
+vertically at the destination. Track head height separately from layer
+height for the preview and time planner.
+
+**Reverse.** A different router may supply the crossing decision if it
+checks the emitted route against all printed segments, including open
+paths. Retain the clear-detour control and the restart and lift replay.
+
+## DECISION-52 — support needs a permitted base
+
+A support mask is not a print path. [The shelf checks](BUGS.md#r7--support-continuity)
+found isolated sparse rows even after every occupied layer had a rooted
+mask. Keep the geometry check, then check each filled support path from
+the bed upwards. Require nominal bead overlap with retained support on
+the previous layer or, when allowed, model material. Reserve clearance
+for XY rounding. Do not treat the presence of a wall elsewhere on the
+layer as evidence of contact. Report discarded paths separately from
+unplaceable contacts.
+
+Use the highest scheduled top that leaves the requested gap below the
+surface. A gap between available heights rounds towards more clearance,
+not less. Plan against the whole object before interpreting modifier
+boundaries as separate wall regions. Refuse conflicting support settings
+rather than run independent stacks through each other.
+
+**Reverse.** Replace pruning with replanning if it preserves the landing
+and clearance tests and demonstrates better coverage. Contact somewhere
+along a path does not prove a supported start, strength or removability.
+
+## DECISION-53 — bound 3MF expansion before reading the parts
+
+A small compressed file need not be a small project. Count the ZIP entries
+and charge every declared part against one expanded-byte budget, with a
+smaller allowance for metadata. Use the same policy for model-only imports,
+settings, whole plates and saves. A geometry import should not accept an
+over-limit project that fails when reopened as a plate. In particular,
+reading overrides must not silently fall back to defaults on an error.
+
+A size declaration is not proof of length. Stop each selected stream at
+its declared size plus one byte so excess data is detectable, and require
+the exact length and a successful end-of-stream check. Open files directly
+rather than copying the whole container before applying the policy.
+
+**Reverse.** The [limits and checks](BUGS.md#r8--3mf-archive-limits) are
+an initial desktop policy, not a file-format restriction. Revisit them
+with a legitimate project that needs more room and a measured memory
+budget. Keep the checks for wrong lengths and failed exports.
+
+## DECISION-54 — check model copies and paint against what gets built
+
+An object definition occupies space once in a file, but every use of it
+can add a copy to the plate. Before placing vertices, walk the build in
+file order and charge every occurrence, including empty components, to
+the same instance limit. Charge geometry per use and names per build
+item to a separate byte allowance. The existing nesting limit bounds the
+recursion stack, not the number of sibling copies. Validate indices in
+their defining object, before placement can make a bad index appear valid.
+
+Keep paint encoded until the object and its volumes have been separated.
+The base mesh's triangle count is the limit for each channel. An absent
+channel costs nothing; a present one must describe that mesh exactly.
+
+**Reverse.** Revisit [the copy limits](BUGS.md#r8--model-copies-and-paint)
+if geometry becomes shared across instances or measured projects justify
+a different budget. Keep the owner checks for paint and vertices.
+
+## DECISION-55 — limit the ZIP directory before indexing a 3MF
+
+The ZIP reader allocates its list before returning it and presents one
+entry per decoded name. Its final count cannot limit that work. A count
+alone also misses long names, extra fields and file comments. Check the
+record count and byte span first, then walk exactly that many records
+in a bounded copy. Reject repeated names both before and after decoding.
+
+Checking a footer and handing back the original stream is insufficient:
+the reader can search for another directory after an error. During
+indexing, show only the checked directory and its end record at their
+original offsets. Zero padding lets the reader look backwards without
+seeing any model data. Drop that view before reading parts. Limit the
+writer's names before compression and check its finished directory too.
+
+**Reverse.** Prefer a ZIP reader with equivalent built-in limits and
+strict directory selection if available. Extend the
+[supported layout](BUGS.md#r8--3mf-directory-indexing) only with a
+real project and tests for early refusal and ambiguous archives.
+
+## DECISION-56 — retry lost gap strands before simplifying them
+
+A straight gap can simplify to just its endpoints. If a previous strand
+covers a corner, removing that endpoint leaves no segment, even when the
+middle is clear. But another gap lane or a solid row might already fill
+that middle. Recovering it without checking both can print it twice.
+
+Keep accepted strands. If duplicate removal leaves no printable piece
+of a qualifying run, defer that run until all regular gap lanes are
+known. Test the original walk against those lanes and the same layer's
+planned solid and top rows, using half the narrower width as before.
+Split at covered samples, then simplify each clear interval with its own
+widths and apply the length and lane rules. Sparse and ironing paths
+are not solid rows. A blanket solid mask would also cut existing wall
+lanes at skin crossings. The retry does not address partial losses or
+move the model to avoid a corner contact.
+
+**Reverse.** Replace the sampled split with continuous clipping if the
+walk misses relevant contacts. Preserve the frame, interior overlap and
+reversed duplicate checks in
+`cargo test --release -p hfw-walls --lib gap_strand_tests`.
+
+## DECISION-57 — share solid paths with internal bridges
+
+A single path can wrap around a step. Its start and end can even be the
+same point. Neither that point nor the middle of each edge tells us which
+parts of the path will be printed by a bridge.
+
+Choose the bridge rows first. Mark the cells they cross, then expand by
+half the row pitch, rounded up to cells, through the solid-over-sparse
+mask only. A whole pitch can erase the solid between short rows where
+a bridge row was skipped. No selected rows means no cuts.
+
+Walk the solid and top paths through the same nearest-sample grid as the
+bridge generator. Keep the unclaimed runs, joining across a loop seam
+before rejecting pieces shorter than half a bead. That cutoff keeps a
+short crossing in a missed row without turning every cell sliver into a
+separate extrusion. This is a planning rule, not a physical bead model.
+
+**Reverse.** Replace the grid split with continuous coverage if boundary
+contacts prove unreliable. Preserve the stepped shell, reversed loops,
+unserved island and missing-row cases in
+`cargo test --release -p hfw-infill bridge::tests`.
+
+## DECISION-58 — keep skin turns off the middle of internal bridges
+
+DECISION-57 clips the rows before DECISION-37 joins them. On a narrow
+strip the remaining diagonal rows can be too short to trim at either
+end. Joining those ends can then add a full bead along the inside of a
+bridge. The bridge still needs its original span and the skin still
+needs its diagonal rows.
+
+Leave the rows separate only for an untrimmed solid or top turn at
+least a bead long, parallel to a single internal bridge on the same
+object. Require the middle half of the turn's width to lie inside the
+bridge and keep a turn radius clear of each bridge end. This conservative
+test leaves crossings, anchors and edge contact alone. Proximity alone
+is not enough: moving the same model can shift the bridge rows and leave
+a strip that the turn fills.
+
+**Reverse.** Remove the bridge check from `connect_open_fills` if the
+extra travels cost more than the redundant deposit, or replace it with
+a local coverage test if it opens gaps. Reproduce the clipped rows and
+contact controls with
+`cargo test --release -p hfw-toolpath untrimmed_skin_turns`. This is a
+planning check, not a print trial.
+

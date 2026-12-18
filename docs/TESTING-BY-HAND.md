@@ -1,5 +1,9 @@
 # Testing HFW by hand
 
+These are software exercises, not printer jobs. Expected output reflects
+the builds used when the examples were written. Check [current limitations](RELIABILITY.md)
+and the [test protocol](PRINT-TESTS.md). Do not resume saved print batches.
+
 Written for someone who does not write Rust. Every command is copy-paste. Every block shows
 **what you should see** and **what it means** before you type it.
 
@@ -252,8 +256,8 @@ sets are correct; only compare numbers produced the same way.
 
 - It does not prove your printer will like the G-code. Only a print does that, and you said you want
   to test prints last.
-- It does not prove the part is strong or dimensionally right. That is the two-reference oracle block
-  in the gate (it compares volume against two independent references) and, ultimately, calipers.
+- It does not prove the part is strong or dimensionally right. The optional
+  `fish scripts/benchmark-slicers.fish` compares deposited volume, not strength or dimensions.
 - It does not exercise the voice idea, the phone, or anything in next-layer.
 
 ---
@@ -767,7 +771,12 @@ print(d['job']['layers'], d['gcode']['filament_mm'], d['verify']['ok'])"
 jq '.layers[0], .settings.printer' /tmp/job.json
 ```
 
-Expect `100 1096.87... true` for the cube. Three things to check by hand:
+Expect 100 layers, positive filament use and a passing check. Repeat
+without `--out-dir`: the totals should not change. Check
+`settings.first_layer_height` and `settings.layer_height` against the
+profile and `layers[].height` against actual layer thickness. See
+[the job report check](BUGS.md#r9--cli-job-reports) for the two bead
+width limits. Three other things to check by hand:
 
 1. `d['job']['layers']` equals `len(d['layers'])` equals the `G-code: N layers`
    line on stderr. If those three disagree, a layer is missing from one view.
@@ -897,10 +906,15 @@ for p in anch0 anch
 end
 ```
 
-Expected **1192.1 mm and 201 retractions** with the anchor, against **1096.9 mm and
-246 retractions** without: 95 mm of bead is laid along the inner wall to join the
-lines into one run, and 45 travels disappear with it. Open one layer's sparse fill
-and the lines alternate direction instead of each starting at the same side.
+The joined case should add material along the inner wall and need fewer sparse
+travel moves. Retraction counts alone can be identical when moves are below the
+infill threshold. Compare the emitted moves directly, as in `fish scripts/test-hfw.fish`:
+
+```fish
+for p in anch0 anch
+    awk '/^;TYPE:/ {sparse = ($0 == ";TYPE:Sparse infill")} sparse && /^G0 X/ {n++} END {print FILENAME,n+0}' /tmp/$p.gcode
+end
+```
 
 The walk must stay inside the wall band, never on the part outline:
 

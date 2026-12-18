@@ -162,10 +162,16 @@ pub struct Output {
 /// into each other exactly as printed beads do, and a plate pays for the loops it
 /// emits rather than for the empty area between its parts.
 pub fn generate(region: &Region, p: &Params, mode: Mode) -> Output {
+    generate_with_fill(region, p, mode, &[])
+}
+
+/// Generate walls with the solid rows planned for this layer. The polygon
+/// gap pass can then leave already filled stretches to those rows.
+pub fn generate_with_fill(region: &Region, p: &Params, mode: Mode, fill: &[Line]) -> Output {
     match mode {
-        Mode::Hfw => poly::generate_with_gaps(region, p),
+        Mode::Hfw => poly::generate_with_gaps(region, p, fill),
         Mode::Classic => poly::generate(region, p),
-        Mode::Field => beads::generate(region, p),
+        Mode::Field => beads::generate(region, p, fill),
     }
 }
 
@@ -791,7 +797,13 @@ mod tests {
         for strip_w in [0.5, 0.9, 1.2] {
             let mut out = Vec::new();
             let mut stats = Stats::default();
-            poly::gap_fill(&[rect(0.0, 0.0, 30.0, strip_w)], &p, &mut out, &mut stats);
+            poly::gap_fill(
+                &[rect(0.0, 0.0, 30.0, strip_w)],
+                &p,
+                &[],
+                &mut out,
+                &mut stats,
+            );
             laid += out.len();
             for line in &out {
                 let widest = line.width.iter().cloned().fold(0.0f64, f64::max);
@@ -813,7 +825,7 @@ mod tests {
         let p = Params::new(0.4, 3);
         let mut stub = Vec::new();
         let mut stats = Stats::default();
-        poly::gap_fill(&[rect(0.0, 0.0, 1.0, 0.5)], &p, &mut stub, &mut stats);
+        poly::gap_fill(&[rect(0.0, 0.0, 1.0, 0.5)], &p, &[], &mut stub, &mut stats);
         assert!(
             stub.is_empty(),
             "a 1 x 0.5 mm patch is a dab on the layer, got {} strand(s)",
@@ -821,7 +833,13 @@ mod tests {
         );
 
         let mut strip = Vec::new();
-        poly::gap_fill(&[rect(0.0, 0.0, 30.0, 0.5)], &p, &mut strip, &mut stats);
+        poly::gap_fill(
+            &[rect(0.0, 0.0, 30.0, 0.5)],
+            &p,
+            &[],
+            &mut strip,
+            &mut stats,
+        );
         assert_eq!(strip.len(), 1, "a 30 mm strip is a strand worth laying");
         assert_eq!(strip[0].kind, Kind::Middle);
         let run = strip[0].length();

@@ -16,6 +16,7 @@ use hfw_walls::field::{scan_inside, Grid};
 
 use hfw_walls::{Kind, Line, WallParams};
 
+mod bridge;
 mod curves;
 
 /// Infill pattern selection.
@@ -577,13 +578,17 @@ impl SkinGrid {
 
     /// Tests one point against a packed mask.
     pub fn is_set(&self, bits: &[u64], p: V2) -> bool {
+        self.cell(p)
+            .is_some_and(|id| (bits[id / 64] >> (id % 64)) & 1 == 1)
+    }
+
+    fn cell(&self, p: V2) -> Option<usize> {
         let ix = ((p.x - self.grid.origin.x) / self.grid.h).round();
         let iy = ((p.y - self.grid.origin.y) / self.grid.h).round();
         if ix < 0.0 || iy < 0.0 || ix >= self.grid.nx as f64 || iy >= self.grid.ny as f64 {
-            return false;
+            return None;
         }
-        let id = iy as usize * self.grid.nx + ix as usize;
-        (bits[id / 64] >> (id % 64)) & 1 == 1
+        Some(self.grid.id(ix as usize, iy as usize))
     }
 }
 
@@ -1802,6 +1807,20 @@ pub fn infill_layer(
     ip: &InfillParams,
     combine: Option<&Combine>,
 ) -> Vec<Line> {
+    infill_layer_with_below(region, cache, k, z, (p, ip), (p, ip), combine)
+}
+
+/// Like [`infill_layer`], but classify support using the preceding layer's own
+/// wall band and fill settings. On the first layer the second pair is ignored.
+pub fn infill_layer_with_below(
+    region: &Region,
+    cache: &MaskCache,
+    k: usize,
+    z: f64,
+    (p, ip): (&WallParams, &InfillParams),
+    (wall_below, fill_below): (&WallParams, &InfillParams),
+    combine: Option<&Combine>,
+) -> Vec<Line> {
     if region.rings.is_empty() || !ip.validate() {
         return Vec::new();
     }
@@ -2182,7 +2201,7 @@ pub fn infill_layer(
     // A solid line resting on sparse fill has nothing continuous under it: at 15 % the beads
     // below are 2.7 mm apart, so the reference prints that layer as a bridge. The class is what
     // carries the bridge speed and fan; the plastic is a separate change.
-    let over_sparse = cache.sparse_below_bits(k, ip, p);
+    let over_sparse = cache.sparse_below_bits(k, fill_below, wall_below);
     if !all_solid && !forced_solid && over_sparse.iter().any(|w| *w != 0) {
         // One mask, one owner. A span over *air* is the air-mask pass's job - it runs
         // earlier in this function and emits the `Kind::Bridge` family - so this pass
@@ -2212,10 +2231,6 @@ pub fn infill_layer(
         // is what both references produce, and leaves bridge30's five where they were.
         let spans = interior_depth(&bridged, &grid.grid) >= 1.5 * ip.bridge.width;
         if spans && bridged.iter().any(|w| *w != 0) {
-            lines.retain(|line| {
-                !matches!(line.kind, Kind::Solid | Kind::TopSolid)
-                    || !line_lands_in(&bridged, &grid.grid, line)
-            });
             let cx_bridge_inner = Ctx {
                 mask: &bridged,
                 width: ip.bridge.width,
@@ -2239,6 +2254,7 @@ pub fn infill_layer(
                 }
             }
             if let Some((_, mut bridge)) = best {
+                bridge::replace_solids(&mut lines, &grid, &bridged, &bridge, spacing);
                 // Internal bridge only: the `Kind::Bridge` half of this family was the duplicate
                 // removed above. The writer still thickens the air path's bead (one nozzle
                 // diameter tall) and leaves this one at the layer height - a bridge on
@@ -2396,17 +2412,6 @@ fn anchored_both_sides(mask: &[u64], below: &[u64], g: &Grid) -> Vec<u64> {
         }
     }
     out
-}
-
-/// True when a line's midpoint falls on a set cell.
-fn line_lands_in(mask: &[u64], grid: &Grid, line: &Line) -> bool {
-    if line.pts.is_empty() {
-        return false;
-    }
-    let mid = midpoint(line);
-    let ix = ((mid.x - grid.origin.x) / grid.h).floor() as i64;
-    let iy = ((mid.y - grid.origin.y) / grid.h).floor() as i64;
-    cell_set(mask, grid, ix, iy)
 }
 
 /// Cells that belong to an island too small to print sparse.
@@ -4278,7 +4283,7 @@ mod tests {
         let gap_air = cache.air_below_bits(5);
         assert!(
             !above.iter().any(|l| {
-                l.kind == Kind::InternalBridge && line_lands_in(&gap_air, &cache.grid().grid, l)
+                l.kind == Kind::InternalBridge && cache.grid().is_set(&gap_air, midpoint(l))
             }),
             "the layer above a bridge was tagged an internal bridge over the spanned gap"
         );

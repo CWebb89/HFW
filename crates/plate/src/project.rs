@@ -71,6 +71,17 @@ impl Plate {
         // recorded in the project part. Baking the placement into the triangles prints
         // the same and loses the one thing a panel edits: a reopened object would come
         // back already rotated, with a transform of zero.
+        let items = self
+            .objects
+            .iter()
+            .map(|object| 1 + object.volumes().len())
+            .sum::<usize>();
+        if items > hfw_mesh::MAX_3MF_INSTANCES {
+            return Err(PlateError::Slice(format!(
+                "project has {items} build items; limit is {}",
+                hfw_mesh::MAX_3MF_INSTANCES
+            )));
+        }
         let mut placed: Vec<(String, Mesh)> = self
             .objects
             .iter()
@@ -107,8 +118,14 @@ impl Plate {
     /// Every object is marked positioned: its coordinates came from the file, so
     /// arranging must not move it.
     pub fn from_project(bytes: &[u8], settings: Settings) -> Result<Self, PlateError> {
-        let parts = archive_parts(std::io::Cursor::new(bytes))
-            .map_err(|error| PlateError::Slice(error.to_string()))?;
+        Self::read_project(std::io::Cursor::new(bytes), settings)
+    }
+
+    fn read_project(
+        reader: impl std::io::Read + std::io::Seek,
+        settings: Settings,
+    ) -> Result<Self, PlateError> {
+        let parts = archive_parts(reader).map_err(|error| PlateError::Slice(error.to_string()))?;
         let model = parts
             .iter()
             .find(|(name, _)| name == "3D/3dmodel.model")
@@ -248,9 +265,10 @@ impl Plate {
                     plate.set_object_setting(id, key, value)?;
                 }
                 let object = plate.object_mut(id).ok_or(PlateError::NoSuchObject(id))?;
+                let triangles = object.mesh().triangle_count();
                 object.set_paint(Paint {
-                    support: saved.support.clone(),
-                    seam: saved.seam.clone(),
+                    support: decode_runs("support", saved.support_runs.as_deref(), triangles)?,
+                    seam: decode_runs("seam", saved.seam_runs.as_deref(), triangles)?,
                 })?;
                 object.set_layer_heights(saved.layer_heights.clone())?;
             }
@@ -279,9 +297,9 @@ impl Plate {
 
     /// Reads a project file from `path`, with `settings` as the plate's layer.
     pub fn open_project(path: &std::path::Path, settings: Settings) -> Result<Self, PlateError> {
-        let bytes = std::fs::read(path)
+        let file = std::fs::File::open(path)
             .map_err(|error| PlateError::Slice(format!("{}: {error}", path.display())))?;
-        Plate::from_project(&bytes, settings)
+        Self::read_project(file, settings)
     }
 
     /// Includes object `id` in the job, or leaves it out.
@@ -314,8 +332,8 @@ struct SavedObject {
     enabled: bool,
     placement: Option<MeshTransform>,
     settings: Vec<(String, String)>,
-    support: Vec<u8>,
-    seam: Vec<u8>,
+    support_runs: Option<String>,
+    seam_runs: Option<String>,
     layer_heights: Vec<(f64, f64)>,
 }
 
@@ -643,17 +661,22 @@ fn parse_project(xml: &str) -> Result<SavedProject, PlateError> {
                 .ok_or_else(|| PlateError::Slice("a setting has no value".to_owned()))?;
             settings.push((unescape(&key), unescape(&value)));
         }
-        let mut support = Vec::new();
-        let mut seam = Vec::new();
+        let mut support_runs = None;
+        let mut seam_runs = None;
         for paint in elements(&block, "paint") {
             let channel = attribute_in(&paint, "paint", "channel")
                 .ok_or_else(|| PlateError::Slice("a paint block has no channel".to_owned()))?;
             let runs = attribute_in(&paint, "paint", "runs")
                 .ok_or_else(|| PlateError::Slice("a paint block has no runs".to_owned()))?;
-            match channel.trim() {
-                "support" => support = decode_runs(&runs)?,
-                "seam" => seam = decode_runs(&runs)?,
+            let slot = match channel.trim() {
+                "support" => &mut support_runs,
+                "seam" => &mut seam_runs,
                 _ => continue,
+            };
+            if slot.replace(runs).is_some() {
+                return Err(PlateError::Slice(format!(
+                    "duplicate {channel} paint on object {index}"
+                )));
             }
         }
         let mut layer_heights = Vec::new();
@@ -740,8 +763,8 @@ fn parse_project(xml: &str) -> Result<SavedProject, PlateError> {
             enabled: enabled.trim() != "0",
             placement,
             settings,
-            support,
-            seam,
+            support_runs,
+            seam_runs,
             layer_heights,
         });
     }
@@ -915,14 +938,25 @@ fn encode_runs(states: &[u8]) -> String {
     out
 }
 
-fn decode_runs(text: &str) -> Result<Vec<u8>, PlateError> {
-    let bad = || PlateError::Slice(format!("the project's paint runs are malformed: {text}"));
+fn decode_runs(channel: &str, runs: Option<&str>, triangles: usize) -> Result<Vec<u8>, PlateError> {
+    let Some(text) = runs else {
+        return Ok(Vec::new());
+    };
+    let bad = || PlateError::Slice(format!("the project's {channel} paint runs are malformed"));
     let mut states = Vec::new();
     for run in text.split(',') {
         let (state, count) = run.split_once(':').ok_or_else(bad)?;
         let state: u8 = state.trim().parse().map_err(|_| bad())?;
         let count: usize = count.trim().parse().map_err(|_| bad())?;
-        states.extend(std::iter::repeat_n(state, count));
+        if count == 0 {
+            return Err(bad());
+        }
+        if count > triangles - states.len() {
+            return Err(PlateError::Slice(format!(
+                "{channel} paint runs exceed the object's {triangles} triangles"
+            )));
+        }
+        states.resize(states.len() + count, state);
     }
     Ok(states)
 }
@@ -1077,6 +1111,37 @@ mod tests {
             .arrange((250.0, 250.0), 5.0)
             .expect("the plate is laid out");
         plate
+    }
+
+    fn painted_cube(channel: &str, runs: &str) -> Result<Plate, PlateError> {
+        let model = model_part_xml(&[("cube".to_owned(), &cube())]);
+        let project = format!(
+            r#"<hfwProject version="{PROJECT_VERSION}"><object index="0"><paint channel="{channel}" runs="{runs}"/></object></hfwProject>"#
+        );
+        let bytes = hfw_mesh::write_archive(&[
+            ("3D/3dmodel.model", model.into_bytes()),
+            (PROJECT_PART, project.into_bytes()),
+        ])
+        .unwrap();
+        Plate::from_project(&bytes, Settings::default())
+    }
+
+    #[test]
+    fn paint_runs_stop_at_the_owning_mesh_before_expansion() {
+        for channel in ["support", "seam"] {
+            painted_cube(channel, "1:10,2:2").expect("one state per triangle");
+            for runs in ["1:10,2:3", &format!("1:1,2:{}", usize::MAX)] {
+                let error = painted_cube(channel, runs).expect_err("too many states");
+                let reason = error.to_string();
+                assert!(
+                    reason.contains(channel) && reason.contains("exceed"),
+                    "{reason}"
+                );
+            }
+            for runs in ["1:0", "1:11", "1:not-a-count"] {
+                assert!(painted_cube(channel, runs).is_err());
+            }
+        }
     }
 
     #[test]

@@ -19,6 +19,7 @@
 mod error;
 mod move_plan;
 mod route;
+mod sparse_start;
 mod time;
 mod writer;
 
@@ -32,7 +33,27 @@ pub use time::{Move, Planner, Tune};
 pub use verify::{verify, VerifyReport};
 pub use writer::{
     feature_of, generate, generate_with_extras, generate_with_markers, generate_with_paint,
-    path_speed, skirt_paths, Extras, Feature, Gcode, GcodeStats, ModelExtent, Path,
+    generate_with_raft_height, path_speed, skirt_paths, Extras, Feature, Gcode, GcodeStats,
+    ModelExtent, Path,
 };
 
 pub use hfw_toolpath::{bead_area, bead_width};
+
+/// The volumetric flow a path may not exceed, in mm³/s; zero means no limit.
+///
+/// Two numbers can set it: the machine's own ceiling and the filament's. The
+/// lower wins, because a filament that cannot take the flow is a property of the
+/// plastic and not of the printer.
+fn volumetric_limit(cfg: &hfw_config::PrinterConfig) -> f64 {
+    match (
+        cfg.max_volumetric_speed > 0.0,
+        cfg.filament_max_volumetric_speed > 0.0,
+    ) {
+        (true, true) => cfg
+            .max_volumetric_speed
+            .min(cfg.filament_max_volumetric_speed),
+        (true, false) => cfg.max_volumetric_speed,
+        (false, true) => cfg.filament_max_volumetric_speed,
+        (false, false) => 0.0,
+    }
+}

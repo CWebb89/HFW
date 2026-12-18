@@ -22,6 +22,7 @@ use std::path::Path;
 
 use crate::dialect_table::{APPLIED, ENGINE_NAMES, NATIVE, ORCA_ONLY, PARTIAL, RENAMES};
 use crate::error::ConfigError;
+use crate::parse::PressureAdvance;
 use crate::PrinterConfig;
 
 /// How one key of a preset was handled.
@@ -353,6 +354,7 @@ impl PrinterConfig {
     pub fn from_preset(preset: &Preset) -> (PrinterConfig, IntakeReport) {
         let mut config = PrinterConfig::default();
         let mut report = IntakeReport::default();
+        let mut advance = PressureAdvance::default();
         for (key, value) in preset.entries() {
             if key.starts_with('$') {
                 continue;
@@ -360,34 +362,12 @@ impl PrinterConfig {
             let (name, intake) = resolve(key);
             match intake {
                 Intake::Applied | Intake::Partial => {
-                    // A permission is not a value. Both dialects write
-                    // `enable_pressure_advance` beside `pressure_advance`, and the rename table maps
-                    // both onto this engine's one number, so an on word used to reach the number
-                    // reader and set the advance *to 1.0* whenever the permission came last in the
-                    // file (alphabetical order puts it first, which is the only reason this stayed
-                    // hidden). On means "use the number beside me", off means zero: this engine's 0
-                    // already spells "off", so an on word changes nothing.
-                    if key == "enable_pressure_advance" {
-                        let word = value
-                            .split([',', ' '])
-                            .next()
-                            .unwrap_or("")
-                            .trim()
-                            .to_ascii_lowercase();
-                        match word.as_str() {
-                            "1" | "true" | "on" | "yes" | "enabled" | "enable" => {
-                                report.record(key, intake);
-                                continue;
-                            }
-                            "0" | "false" | "off" | "no" | "disabled" | "disable" => {
-                                config.pressure_advance = 0.0;
-                                report.record(key, intake);
-                                continue;
-                            }
-                            _ => {}
-                        }
-                    }
-                    let scaled = convert_value(&name, value);
+                    let name = if name == "pressure_advance" {
+                        key
+                    } else {
+                        &name
+                    };
+                    let scaled = convert_value(name, value);
                     if name == "start_gcode" || name == "end_gcode" {
                         if name == "start_gcode" {
                             config.start_gcode = scaled;
@@ -397,7 +377,7 @@ impl PrinterConfig {
                         report.record(key, intake);
                         continue;
                     }
-                    match config.assign(0, &name, &scaled) {
+                    match config.assign(0, name, &scaled, &mut advance) {
                         Ok(()) if intake == Intake::Applied => {
                             report.record(key, Intake::Applied);
                         }
@@ -412,6 +392,7 @@ impl PrinterConfig {
         if !preset.name().is_empty() {
             config.name = preset.name().to_owned();
         }
+        config.pressure_advance = advance.resolve();
         config.adopt_bed_shape();
         config.adopt_plate_temperatures(preset.entries());
         config.adopt_speed_ceiling();
@@ -1367,7 +1348,9 @@ accel_to_decel_enable = 1
                 "{engine}: row is not applied or partial"
             );
             let mut config = PrinterConfig::default();
-            if let Err(ConfigError::UnknownKey { .. }) = config.assign(0, &name, "1") {
+            if let Err(ConfigError::UnknownKey { .. }) =
+                config.assign(0, &name, "1", &mut PressureAdvance::default())
+            {
                 panic!("row ({engine}, {native}) resolves to '{name}', which this parser does not accept");
             }
         }
@@ -1507,6 +1490,87 @@ accel_to_decel_enable = 1
             config.bed_temp
         );
         assert!((config.first_layer_bed_temp - 60.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn pressure_advance_permission_is_independent_of_key_order() {
+        for (switch, amount, expected) in [
+            (
+                "enable_pressure_advance = 0",
+                "pressure_advance = 0.05",
+                0.0,
+            ),
+            (
+                "enable_pressure_advance = 1",
+                "pressure_advance = 0.05",
+                0.05,
+            ),
+            (
+                "pressure_advance = disabled",
+                "pressure_advance_value = 0.05",
+                0.0,
+            ),
+            (
+                "pressure_advance = enabled",
+                "pressure_advance_value = 0.05",
+                0.05,
+            ),
+            ("pressure_advance = 0", "pressure_advance_value = 0.05", 0.0),
+            (
+                "pressure_advance = 1",
+                "pressure_advance_value = 0.05",
+                0.05,
+            ),
+        ] {
+            for text in [format!("{switch}\n{amount}"), format!("{amount}\n{switch}")] {
+                let preset = Preset::parse(&text).unwrap();
+                let (config, report) = PrinterConfig::from_preset(&preset);
+                assert_eq!(report.count(Intake::Applied), 2, "{text}: {report:?}");
+                assert!(report.warnings().is_empty(), "{report:?}");
+                assert_eq!(config.pressure_advance, expected, "{text}");
+                assert_eq!(
+                    PrinterConfig::parse(&text).unwrap().pressure_advance,
+                    expected,
+                    "{text}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn pressure_advance_inherits_permission_and_amount_separately() {
+        let base =
+            Preset::parse(r#"{"enable_pressure_advance":[0,1],"pressure_advance":[0.03,0.09]}"#)
+                .unwrap();
+        let child = Preset::parse("pressure_advance = 0.05")
+            .unwrap()
+            .with_base(&base);
+        let enabled = Preset::parse("enable_pressure_advance = yes")
+            .unwrap()
+            .with_base(&child);
+        let disabled = Preset::parse("enable_pressure_advance = off")
+            .unwrap()
+            .with_base(&enabled);
+        for (preset, expected) in [(base, 0.0), (child, 0.0), (enabled, 0.05), (disabled, 0.0)] {
+            let (config, report) = PrinterConfig::from_preset(&preset);
+            assert_eq!(report.count(Intake::Applied), 2, "{report:?}");
+            assert_eq!(config.pressure_advance, expected, "{preset:?}");
+        }
+    }
+
+    #[test]
+    fn pressure_advance_permission_is_never_a_coefficient() {
+        for (text, expected, intake) in [
+            ("enable_pressure_advance = 1", 0.0, Intake::Applied),
+            ("enable_pressure_advance = 0.3", 0.0, Intake::Unconverted),
+            ("pressure_advance = 1", 1.0, Intake::Applied),
+            ("pressure_advance = 0.04", 0.04, Intake::Applied),
+            ("pressure_advance_value = 0.04", 0.04, Intake::Applied),
+        ] {
+            let (config, report) = PrinterConfig::from_preset(&Preset::parse(text).unwrap());
+            assert_eq!(report.count(intake), 1, "{text}: {report:?}");
+            assert_eq!(config.pressure_advance, expected, "{text}");
+        }
     }
 
     /// A per-extruder list is one setting, and this engine's extruder is its first entry.

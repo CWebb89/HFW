@@ -1,115 +1,88 @@
 # HFW
 
-A headless FFF slicing engine in Rust: a model in, printable G-code out, plus an
-independent verifier that re-reads the file and checks it before anyone prints it.
+HFW is the independent Rust slicing engine behind **NextLayer-rust**, a desktop
+slicer for filament printers. The aim is to make parts people can use, reproduce
+and share, starting with single-material printing.
 
-It is the merge of two earlier prototypes (a variable-width wall generator and an
-integer slicing pipeline). **NextLayer-rust** (`~/dev/NextLayer-rust`) links it as a
-Rust library — a plate in, verified G-code out — and the frozen Qt application still
-reaches it through `hfw-cli`. It handles one extruder and one material: STL and 3MF,
-single and multi-object plates, Klipper and Marlin.
+NextLayer-rust provides the workspace, settings and preview. It calls HFW's Rust
+libraries directly. HFW turns STL or 3MF models into layers, plans where plastic
+goes, writes Klipper or Marlin G-code and independently checks the emitted file.
+The command-line tool exercises the engine without the app.
 
-## Read this first
+**Experimental — for development and inspection.** A verification pass is not
+proof of print quality or compatibility with a machine. Do not print archived
+jobs. Older files passed checks despite starting paths with filament retracted.
 
-| document | answers |
-|---|---|
-| `docs/START-HERE.md` | the whole picture: the projects, how they fit, what to run, how to work with the agent |
-| `docs/STATUS.md` | where the engine stands, with a command behind every number |
-| `docs/EXPLAINED.md` | the pipeline and the parity numbers in plain words |
-| `docs/ROADMAP.md` | the order of work and why it is that order |
-| `docs/ENGINE-PARITY.md` | the capability checklist, each item with how it is measured |
-| `docs/BUGS.md` | one defect per entry: symptom, cause, fix, reproduction |
-| `docs/SETTINGS-LEDGER.md` | every setting, applied or not, generated from the reference dialect |
-| `docs/ORACLE.md` | measured agreement with OrcaSlicer and PrusaSlicer |
-| `docs/README.md` | what every other document is for |
+## Start here
+
+- **Interested in the slicer?** [How it works](docs/START-HERE.md) · [What has actually printed](docs/STATUS.md)
+- **Working on the engine?** [Development plan](docs/ROADMAP.md) · [Reliability checks and limits](docs/RELIABILITY.md) · [Contributor rules](AGENTS.md)
+- **Reproducing the first workflow?** [Offline cube and app acceptance checks](docs/FIRST-WORKFLOW.md)
+- **Looking for details?** [Documentation index](docs/README.md)
 
 ## Build and check
+
+From the repository root, with Rust, Fish and Python 3.11 or newer installed:
 
 ```fish
 cargo build --release --workspace
 fish scripts/test-hfw.fish
 ```
 
-The gate runs formatting, Clippy with `-D warnings`, **753 tests (13 skipped)**, the release build,
-and **85 end-to-end sections** that run the real binary and read the real output: layer counts,
-determinism, material ratios against the model's own volume, every infill pattern, the verifier,
-profile rejection, the corpus, and the reference comparison when both other slicers are installed. It
-ends with `ALL HFW ENGINE CHECKS PASSED.`
+The software gate runs formatting, Clippy, tests, a release build and checks of
+the real output. It compares HFW's deposited volumes with the checked-in
+[baseline](corpus/baseline.json). It never launches another slicer or a printer.
+Read the skips as well as the final `ALL HFW ENGINE CHECKS PASSED.` line.
+
+**Optional benchmark:** after the release build, run
+`fish scripts/benchmark-slicers.fish` with PrusaSlicer and OrcaSlicer installed.
+It runs the [oracle panel](docs/ORACLE.md) and the live corpus comparisons.
+Its result is separate from engine verification.
 
 ## Use
 
 ```fish
 # one layer, as an SVG where stroke width is the real bead width
-hfw fixtures/cube.stl --z 10 --svg /tmp/layer.svg
+./target/release/hfw-cli fixtures/cube.stl --z 10 --svg /tmp/layer.svg
 
 # a full stack with a per-layer report
-hfw fixtures/sphere.stl --layer-height 0.2 --out-dir /tmp/sphere
+./target/release/hfw-cli fixtures/sphere.stl --layer-height 0.2 --out-dir /tmp/sphere
 
-# printable G-code for a Voron, verified before you trust it
-hfw fixtures/cube.stl --profile profiles/voron_klipper.cfg --gcode /tmp/cube.gcode
+# generate a Voron file for inspection
+./target/release/hfw-cli fixtures/cube.stl --profile profiles/voron_klipper.cfg --gcode /tmp/cube.gcode
 
 # a plate: several STLs, or a 3MF whose build items carry their own placement
-hfw a.stl b.stl project.3mf --profile profiles/voron_klipper.cfg --gcode plate.gcode
+./target/release/hfw-cli a.stl b.stl project.3mf --profile profiles/voron_klipper.cfg --gcode plate.gcode
 
 # a whole profile collection: pick one machine, process and filament
-hfw --bundle /opt/orca-slicer/resources/profiles --list-bundle
-hfw part.stl --bundle /opt/orca-slicer/resources/profiles \
+./target/release/hfw-cli --bundle /opt/orca-slicer/resources/profiles --list-bundle
+./target/release/hfw-cli part.stl --bundle /opt/orca-slicer/resources/profiles \
     --machine "Voron 2.4 350 0.4 nozzle" --process "0.20mm Standard @Voron" \
     --filament "Generic PLA" --gcode part.gcode
 
 # check a file from any slicer
-hfw --check-gcode /tmp/cube.gcode --profile profiles/voron_klipper.cfg
+./target/release/hfw-cli --check-gcode /tmp/cube.gcode --profile profiles/voron_klipper.cfg
 
 # the same job as JSON, for a caller rather than a person
-hfw fixtures/cube.stl --profile profiles/voron_klipper.cfg --json --gcode /tmp/cube.gcode
+./target/release/hfw-cli fixtures/cube.stl --profile profiles/voron_klipper.cfg --json --gcode /tmp/cube.gcode
 ```
 
-`--json` writes one document to stdout (schema, mesh counts, the settings actually
-applied, per-layer counts and volumes, the file's totals, the verifier's verdict)
-and sends prose to stderr, so a caller never scrapes text. `hfw --help` lists the
-rest.
+`--json` writes one document to stdout and sends prose to stderr.
+[Job totals](docs/BUGS.md#r9--cli-job-reports) do not require `--out-dir`.
+[Height overrides](docs/BUGS.md#r10--exported-layer-heights) now reach the
+export metadata. Repeat the same height flags with `--check-gcode` so the
+verifier checks the intended first extrusion.
+`./target/release/hfw-cli --help` lists the rest.
 
-## What works today
+## Scope
 
-- **Slicing** on exact integer nanometres; open or branching contours are reported,
-  never invented; STL and 3MF, plates of objects, a project file that reopens to
-  byte-identical G-code; cut and split.
-- **Walls** as beads divided from each layer's measured section, so a feature narrower
-  than its walls is filled by its own beads rather than by a strand beside them; a gap
-  pass for what the beads leave, thin walls at their measured width, corner recovery,
-  elephant-foot and size compensation. A classic offset ladder is kept as
-  `--mode classic`.
-- **Infill**: twelve patterns (everything libslic3r has except lightning), a per-island
-  solid threshold, ironing, and a sparse anchor that joins fill lines along the wall
-  without being applied to solid skin.
-- **Bridges**: spans over air and internal bridges over sparse fill, each with one mask
-  owner and printed one nozzle diameter tall, as both references print them.
-- **Supports**: normal and tree bodies, interface layers, build-plate-only mode,
-  enforcers and blockers, support and seam painting.
-- **Surface**: scarf seams, staggered inner seams, seam gap, fuzzy skin, brims
-  including hole brims, raft, draft shield.
-- **Emission**: Klipper and Marlin dialects, arcs, pressure advance, per-feature
-  cooling and acceleration, a time estimate planned move by move with the machine's
-  own cornering model, PNG/QOI thumbnails, binary G-code, pauses, colour changes,
-  substitutions, and a verifier that re-reads the file.
-- **Presets**: the PrusaSlicer/OrcaSlicer dialect, whole vendor bundles with
-  inheritance resolved, and machine start-G-code placeholders substituted at intake
-  or emission.
-- **The application boundary**: the C ABI, the plate document, per-object settings,
-  the preview document and the move plan, a polled job thread that writes
-  byte-identical G-code, undo snapshots, text as a prism.
-- **Settings**: 303 of 363 the reference defines for one extruder (99 % of those a
-  one-extruder machine can use).
-
-## What it does not do
-
-Multi-material, toolchangers and MMU (no hardware; 56 settings wait with it).
-STEP/IGES import and AMF reading. Lightning infill, snug and organic supports, travel
-routing outside the part. Nesting on outlines rather than bounding boxes, and SLA.
-Each is on `docs/PARITY-BACKLOG.md` with a cost beside it.
+The first target is dependable single-material FFF printing. Work includes
+variable-width walls, solid surfaces and infill, bridges, supports, seams,
+multi-object plates and preset import. These are not equally mature. See
+[known limitations](docs/RELIABILITY.md) before evaluating a profile.
+Multi-material printing, toolchangers and resin printing are outside this target.
 
 ## Licence
 
-MIT OR Apache-2.0, at your option — `LICENSE-MIT`, `LICENSE-APACHE`. No
-third-party source was copied; `MIGRATION.md` records what came from the two
-prototypes and how provenance was checked.
+[MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE), at your option.
+See [project origins](MIGRATION.md) and [provenance](docs/PROVENANCE.md).

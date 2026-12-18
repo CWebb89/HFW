@@ -64,10 +64,10 @@ The focused checks pass: `cargo test --release -p hfw-walls --lib` for
 `thick_wall_spacing`, and the full test suite (770 passed, 13 ignored,
 2026-12-14).
 
-**Solid skin rows (2026-12-14).** The printed Benchy's deck top layer showed gaps
-because solid skin rows were still laid touching: on the cube top layer this engine
-measured 0.398 mm pitch at 0.400 mm width, while OrcaSlicer measured 0.362 mm pitch at
-0.405 mm width (its `top` fill uses the same groove overlap as the walls).
+**Solid skin rows (2026-12-14).** Deck gaps motivated a spacing experiment.
+The printed jobs also contained late restarts; this is not an isolated physical
+validation. The earlier cube comparison found touching rows here and overlapping
+rows in OrcaSlicer.
 `InfillParams::solid_spacing` now gives solid rows the same overlap as walls, and
 `section_area` treats `Solid` / `TopSolid` rows like wall beads; the vertical-shell
 band keeps its full-rectangle flow because it is a single bead across the band. The

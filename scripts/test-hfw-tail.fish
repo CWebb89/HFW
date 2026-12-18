@@ -1,7 +1,7 @@
 #!/usr/bin/env fish
-# Full verification sequence for the HFW engine.
+# Release and output checks only; not a substitute for the full engine gate.
 #
-# Usage: ./scripts/test-hfw.fish
+# Usage: ./scripts/test-hfw-tail.fish
 # Exits non-zero on the first failure and keeps the log in the terminal.
 
 set -g root (realpath (string join / (dirname (status filename)) ..))
@@ -846,6 +846,7 @@ assert d["gcode"]["filament_mm"] > 0 and d["settings"]["wall_width"] > 0
 ' | python3 - "$tmp/job.json")
 test "$status" -eq 0; or fail "the JSON report is wrong: $verdict"
 printf 'Verified: the JSON document parses, agrees with the plan layer for layer, and its verifier block is clean.\n'
+python3 scripts/check-job-report.py "$bin"; or fail 'CLI job totals or settings disagree with the cube'
 section 'Ironing flattens the visible top surface'
 cp "$tmp/base.cfg" "$tmp/iron.cfg"
 printf 'ironing = true\n' >>"$tmp/iron.cfg"
@@ -1750,6 +1751,7 @@ cp "$tmp/base.cfg" "$tmp/anch1.cfg"
 printf 'infill_anchor = 2.4\ninfill_anchor_max = 1\n' >>"$tmp/anch1.cfg"
 set -l anchor_mm
 set -l anchor_ret
+set -l anchor_travels
 for case in off on cap
     set -l profile "$tmp/anch.cfg"
     switch $case
@@ -1758,6 +1760,7 @@ for case in off on cap
         case cap
             set profile "$tmp/anch1.cfg"
     end
+    printf 'infill_retract_min_travel = 1\n' >>"$profile"
     $bin fixtures/cube.stl --profile $profile --layer-height 0.2 \
         --out-dir "$tmp/anch-$case" --gcode "$tmp/anch-$case.gcode" >"$tmp/anch-$case.log" 2>&1
      or fail "the anchor case $case failed to slice"
@@ -1765,15 +1768,18 @@ for case in off on cap
      or fail "the $case anchor file failed verification"
     set anchor_mm $anchor_mm (string match -r '([0-9.]+) mm filament' (cat "$tmp/anch-$case.log"))[2]
     set anchor_ret $anchor_ret (string match -r '([0-9]+) retractions' (cat "$tmp/anch-$case.log"))[2]
+    set -a anchor_travels (awk '/^;TYPE:/ {sparse = ($0 == ";TYPE:Sparse infill")} sparse && /^G0 X/ {n++} END {print n+0}' "$tmp/anch-$case.gcode")
 end
 awk -v off="$anchor_mm[1]" -v on="$anchor_mm[2]" 'BEGIN { exit !(on > off) }'
  or fail "the joined run lays no more than the separate lines: $anchor_mm[1] -> $anchor_mm[2] mm"
 test "$anchor_ret[2]" -lt "$anchor_ret[1]"
  or fail "joining the lines left the retractions at $anchor_ret[2] against $anchor_ret[1]"
-test "$anchor_mm[2]" = "$anchor_mm[1]"
- and fail 'a join was made but no material was added, so nothing was walked'
-printf 'Verified: joining the lines walks the inner wall for %s mm of bead and drops retractions from %s to %s; a 1 mm cap walks too little to join (%s mm).\n' \
-    (math "$anchor_mm[2] - $anchor_mm[1]") $anchor_ret[1] $anchor_ret[2] $anchor_mm[3]
+test "$anchor_travels[2]" -gt 0; and test "$anchor_travels[2]" -lt "$anchor_travels[1]"
+ or fail "anchoring did not reduce sparse travel moves: $anchor_travels"
+test "$anchor_travels[3]" -eq "$anchor_travels[1]"
+ or fail "a 1 mm cap should prevent the join: $anchor_travels"
+printf 'Verified: anchoring reduces sparse travel moves from %s to %s and retractions from %s to %s at the 1 mm threshold. A 1 mm cap restores %s travels.\n' \
+    $anchor_travels[1] $anchor_travels[2] $anchor_ret[1] $anchor_ret[2] $anchor_travels[3]
 
 section 'A polygon bed places, refuses and verifies'
 cp "$tmp/base.cfg" "$tmp/bed.cfg"
@@ -1853,8 +1859,8 @@ grep -q 'verify RESULT PASS' "$tmp/meshbed.log"
  or fail 'the round-bed file failed verification'
 printf 'Verified: a mesh bed becomes the outline, the part centres on it and the file verifies.\n'
 
-if $bin fixtures/cube.stl --profile "$tmp/meshbed.cfg" --layer-height 1 --scale 12 \
-    --out-dir "$tmp/meshbed-big" --gcode "$tmp/meshbed-big.gcode" >"$tmp/meshbed-big.log" 2>&1
+if $bin fixtures/cube.stl --profile "$tmp/meshbed.cfg" --layer-height 0.3 --scale 12 \
+    --no-infill --gcode "$tmp/meshbed-big.gcode" >"$tmp/meshbed-big.log" 2>&1
     fail 'a part whose corners leave the round bed was sliced anyway'
 end
 grep -q 'does not sit inside the bed outline: a 300 x 300 mm area with 96 vertices' "$tmp/meshbed-big.log"
@@ -2101,16 +2107,7 @@ else
     end
 end
 
-section 'Two-reference oracle'
+section 'HFW corpus against recorded totals'
+python3 scripts/corpus.py --check-hfw; or fail 'HFW corpus regression check failed'
 
-if command -q prusa-slicer; and command -q orca-slicer
-    set -l report (python3 scripts/oracle.py fixtures/cube.stl fixtures/taper_wall.stl fixtures/thin_wall.stl)
-    or fail 'the two-reference oracle could not run'
-    printf '%s\n' $report | grep -E '===|PASS|FAIL'
-    printf '%s\n' $report | grep -q 'FAIL:'
-    and fail 'a fixture falls outside the oracle tolerance'
-else
-    printf 'skipped: OrcaSlicer or PrusaSlicer is not installed.\n'
-end
-
-printf '\nALL HFW ENGINE CHECKS PASSED.\n'
+printf '\nHFW TAIL CHECKS PASSED.\n'

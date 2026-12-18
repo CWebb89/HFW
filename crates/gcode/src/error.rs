@@ -11,6 +11,20 @@ pub enum GcodeError {
     Config(ConfigError),
     /// There is nothing to print.
     NoLayers,
+    /// A bridge would not command positive, finite deposition and feed.
+    InvalidBridge {
+        /// Feature label from the planned stroke.
+        feature: &'static str,
+        /// End-to-end stroke length in millimetres.
+        span: f64,
+        /// What prevented safe emission.
+        reason: &'static str,
+    },
+    /// No positive printable feed fits the requested limits.
+    InvalidFeed {
+        /// Feature label from the planned stroke.
+        feature: &'static str,
+    },
     /// The part plus its skirt does not fit the bed.
     DoesNotFit {
         /// Required width including skirt, in millimetres.
@@ -58,6 +72,12 @@ impl fmt::Display for GcodeError {
         match self {
             GcodeError::Config(e) => write!(f, "{e}"),
             GcodeError::NoLayers => write!(f, "no layers to print"),
+            GcodeError::InvalidBridge { feature, span, reason } => {
+                write!(f, "{feature} stroke of {span:.3} mm: {reason}")
+            }
+            GcodeError::InvalidFeed { feature } => {
+                write!(f, "{feature}: no positive feed after applying motion limits")
+            }
             GcodeError::DoesNotFit {
                 width,
                 depth,

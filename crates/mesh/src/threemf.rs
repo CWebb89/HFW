@@ -17,6 +17,9 @@ use std::path::Path;
 
 use crate::{Mesh, MeshError, Point3};
 
+mod archive;
+mod directory;
+
 /// One parsed `<object>`, before its build transform is applied.
 #[derive(Default)]
 struct Object {
@@ -179,6 +182,66 @@ struct Model {
     unit: f64,
 }
 
+impl Model {
+    fn instance(&self, object: u32, depth: usize) -> Result<&Object, MeshError> {
+        if depth > 32 {
+            return Err(MeshError::InvalidThreeMf(
+                "components nest more than 32 deep".to_owned(),
+            ));
+        }
+        self.objects.get(&object).ok_or_else(|| {
+            MeshError::InvalidThreeMf(format!("a build item references missing object {object}"))
+        })
+    }
+}
+
+/// Maximum combined build items and component occurrences in one model.
+pub const MAX_3MF_INSTANCES: usize = 65_536;
+
+const MAX_MODEL_MIB: usize = 256;
+
+struct Expansion {
+    instances: usize,
+    bytes: usize,
+}
+
+impl Expansion {
+    fn check(model: &Model) -> Result<(), MeshError> {
+        let mut remaining = Self {
+            instances: MAX_3MF_INSTANCES,
+            bytes: MAX_MODEL_MIB * 1024 * 1024,
+        };
+        for item in &model.items {
+            remaining.include(model, item.object, 0)?;
+        }
+        Ok(())
+    }
+
+    fn include(&mut self, model: &Model, id: u32, depth: usize) -> Result<(), MeshError> {
+        self.instances = self.instances.checked_sub(1).ok_or_else(instance_limit)?;
+        let source = model.instance(id, depth)?;
+        let name = if depth == 0 { source.name.len() } else { 0 };
+        let bytes = std::mem::size_of_val(source.vertices.as_slice())
+            + std::mem::size_of_val(source.triangles.as_slice())
+            + name;
+        self.bytes = self.bytes.checked_sub(bytes).ok_or_else(|| {
+            MeshError::InvalidThreeMf(format!(
+                "expanded model exceeds {MAX_MODEL_MIB} MiB at object {id}"
+            ))
+        })?;
+        for (child, _) in &source.components {
+            self.include(model, *child, depth + 1)?;
+        }
+        Ok(())
+    }
+}
+
+fn instance_limit() -> MeshError {
+    MeshError::InvalidThreeMf(format!(
+        "expanded model exceeds {MAX_3MF_INSTANCES} instances"
+    ))
+}
+
 /// Splits the model XML into start tags and the text between them.
 ///
 /// Only what a 3MF model part needs is handled: declarations and comments are
@@ -237,6 +300,13 @@ fn parse_model(xml: &str) -> Result<Model, MeshError> {
             }
             "/object" => {
                 if let Some((id, object)) = current.take() {
+                    for (triangle, indices) in object.triangles.iter().enumerate() {
+                        for &index in indices {
+                            if index as usize >= object.vertices.len() {
+                                return Err(MeshError::InvalidVertexIndex { triangle, index });
+                            }
+                        }
+                    }
                     objects.insert(id, object);
                 }
             }
@@ -263,6 +333,9 @@ fn parse_model(xml: &str) -> Result<Model, MeshError> {
                     None => Affine::default(),
                 };
                 if let Some((_, object)) = current.as_mut() {
+                    if object.components.len() >= MAX_3MF_INSTANCES {
+                        return Err(instance_limit());
+                    }
                     object.components.push((id, transform));
                 }
             }
@@ -272,6 +345,9 @@ fn parse_model(xml: &str) -> Result<Model, MeshError> {
                     Some(text) => Affine::parse(text)?,
                     None => Affine::default(),
                 };
+                if items.len() >= MAX_3MF_INSTANCES {
+                    return Err(instance_limit());
+                }
                 items.push(Item { object, transform });
             }
             _ => {}
@@ -283,6 +359,9 @@ fn parse_model(xml: &str) -> Result<Model, MeshError> {
         ));
     }
     if items.is_empty() {
+        if objects.len() > MAX_3MF_INSTANCES {
+            return Err(instance_limit());
+        }
         let mut ids: Vec<u32> = objects.keys().copied().collect();
         ids.sort_unstable();
         items = ids
@@ -293,11 +372,13 @@ fn parse_model(xml: &str) -> Result<Model, MeshError> {
             })
             .collect();
     }
-    Ok(Model {
+    let model = Model {
         objects,
         items,
         unit,
-    })
+    };
+    Expansion::check(&model)?;
+    Ok(model)
 }
 
 fn collect(
@@ -308,14 +389,7 @@ fn collect(
     vertices: &mut Vec<Point3>,
     triangles: &mut Vec<[u32; 3]>,
 ) -> Result<(), MeshError> {
-    if depth > 32 {
-        return Err(MeshError::InvalidThreeMf(
-            "components nest more than 32 deep".to_owned(),
-        ));
-    }
-    let source = model.objects.get(&object).ok_or_else(|| {
-        MeshError::InvalidThreeMf(format!("a build item references missing object {object}"))
-    })?;
+    let source = model.instance(object, depth)?;
     let base = u32::try_from(vertices.len()).map_err(|_| MeshError::TooManyVertices)?;
     for point in &source.vertices {
         let placed = transform.apply(*point);
@@ -408,33 +482,20 @@ fn model_text(path: &Path) -> Result<String, MeshError> {
 }
 
 fn model_text_from_reader<R: Read + std::io::Seek>(reader: R) -> Result<String, MeshError> {
-    let mut archive = zip::ZipArchive::new(reader)
-        .map_err(|error| MeshError::InvalidThreeMf(format!("not a ZIP container: {error}")))?;
-    let mut name = None;
-    for index in 0..archive.len() {
-        let entry = archive
-            .by_index(index)
-            .map_err(|error| MeshError::InvalidThreeMf(format!("unreadable archive: {error}")))?;
-        let entry_name = entry.name().to_owned();
-        if entry_name == "3D/3dmodel.model" {
-            name = Some(entry_name);
-            break;
-        }
-        if name.is_none() && entry_name.ends_with(".model") {
-            name = Some(entry_name);
-        }
-    }
-    let name = name.ok_or_else(|| {
-        MeshError::InvalidThreeMf("no .model part: this is a ZIP but not a 3MF".to_owned())
-    })?;
-    let mut entry = archive
-        .by_name(&name)
-        .map_err(|error| MeshError::InvalidThreeMf(format!("cannot open {name}: {error}")))?;
-    let mut xml = String::new();
-    entry
-        .read_to_string(&mut xml)
-        .map_err(|error| MeshError::InvalidThreeMf(format!("cannot read {name}: {error}")))?;
-    Ok(xml)
+    let mut archive = archive::open(reader)?;
+    let index = archive
+        .index_for_name("3D/3dmodel.model")
+        .or_else(|| {
+            archive
+                .file_names()
+                .position(|name| name.ends_with(".model"))
+        })
+        .ok_or_else(|| {
+            MeshError::InvalidThreeMf("no .model part: this is a ZIP but not a 3MF".to_owned())
+        })?;
+    let (name, bytes) = archive::part(&mut archive, index)?;
+    String::from_utf8(bytes)
+        .map_err(|error| MeshError::InvalidThreeMf(format!("cannot read {name}: {error}")))
 }
 
 /// Reads a 3MF from any reader, for callers holding bytes already.
@@ -491,6 +552,11 @@ pub fn three_mf_metadata<P: AsRef<Path>>(path: P) -> Result<Vec<(String, Vec<u8>
 /// is decided. Parts are written uncompressed-deflate in the order given, which
 /// keeps the output byte-identical for the same input.
 pub fn write_archive(parts: &[(&str, Vec<u8>)]) -> Result<Vec<u8>, MeshError> {
+    let mut budget = archive::Budget::new();
+    directory::check_names(parts)?;
+    for (name, bytes) in parts {
+        budget.include(name, bytes.len() as u64)?;
+    }
     let mut buffer = std::io::Cursor::new(Vec::new());
     {
         let mut zip = zip::ZipWriter::new(&mut buffer);
@@ -505,6 +571,7 @@ pub fn write_archive(parts: &[(&str, Vec<u8>)]) -> Result<Vec<u8>, MeshError> {
         zip.finish()
             .map_err(|error| MeshError::Io(format!("cannot close the archive: {error}")))?;
     }
+    directory::check_written(buffer.get_ref())?;
     Ok(buffer.into_inner())
 }
 
@@ -551,30 +618,18 @@ pub fn model_part_xml(objects: &[(String, &Mesh)]) -> String {
 
 /// Every part in a container, by name, in the order the archive stores them.
 ///
+/// All 3MF readers and the writer require a single-disk, non-ZIP64 directory
+/// of at most 4 MiB with up to 4096 uniquely named entries. Limits are
+/// 256 MiB expanded in total and 32 MiB of that under `Metadata/`.
+/// Each part read must expand to exactly its declared length.
+///
 /// A container that is not a ZIP is refused here rather than treated as empty:
 /// unlike [`metadata_from_reader`], this is how a project is opened, and a file
 /// that is not a project should say so.
 pub fn archive_parts<R: Read + std::io::Seek>(
     reader: R,
 ) -> Result<Vec<(String, Vec<u8>)>, MeshError> {
-    let mut archive = zip::ZipArchive::new(reader)
-        .map_err(|error| MeshError::InvalidThreeMf(format!("not a ZIP container: {error}")))?;
-    let mut parts = Vec::with_capacity(archive.len());
-    for index in 0..archive.len() {
-        let mut entry = archive
-            .by_index(index)
-            .map_err(|error| MeshError::InvalidThreeMf(format!("unreadable archive: {error}")))?;
-        if entry.is_dir() {
-            continue;
-        }
-        let name = entry.name().to_owned();
-        let mut bytes = Vec::new();
-        entry
-            .read_to_end(&mut bytes)
-            .map_err(|error| MeshError::InvalidThreeMf(format!("cannot read {name}: {error}")))?;
-        parts.push((name, bytes));
-    }
-    Ok(parts)
+    archive::parts(reader, false)
 }
 
 fn escape_attribute(text: &str) -> String {
@@ -594,31 +649,16 @@ fn escape_attribute(text: &str) -> String {
 
 /// Reads the `Metadata/` parts from any seekable reader.
 ///
-/// A reader that is not a ZIP archive yields an empty list rather than an error:
-/// asking an STL for its project settings should say "none", not "corrupt".
+/// Unrelated input such as an STL has no metadata. A damaged ZIP or a
+/// project exceeding the [archive limits](archive_parts) is an error.
 pub fn metadata_from_reader<R: Read + std::io::Seek>(
     reader: R,
 ) -> Result<Vec<(String, Vec<u8>)>, MeshError> {
-    let Ok(mut archive) = zip::ZipArchive::new(reader) else {
-        return Ok(Vec::new());
-    };
-    let mut found = Vec::new();
-    for index in 0..archive.len() {
-        let mut entry = archive
-            .by_index(index)
-            .map_err(|error| MeshError::InvalidThreeMf(format!("unreadable archive: {error}")))?;
-        let name = entry.name().to_owned();
-        if !name.starts_with("Metadata/") || name.ends_with('/') {
-            continue;
-        }
-        let mut bytes = Vec::new();
-        entry
-            .read_to_end(&mut bytes)
-            .map_err(|error| MeshError::InvalidThreeMf(format!("cannot read {name}: {error}")))?;
-        found.push((name, bytes));
-    }
-    Ok(found)
+    archive::parts(reader, true)
 }
+
+#[cfg(test)]
+mod archive_tests;
 
 #[cfg(test)]
 mod tests {
@@ -752,6 +792,69 @@ mod tests {
         let xs: Vec<f64> = mesh.vertices().iter().map(|p| p.to_mm()[0]).collect();
         assert!(xs.iter().any(|x| (*x - 50.0).abs() < 1e-9));
         assert!(xs.iter().any(|x| x.abs() < 1e-9));
+    }
+
+    fn repeated_components(depth: u32) -> String {
+        let mut resources = String::from(r#"<object id="10"></object>"#);
+        for child in 10..10 + depth {
+            resources.push_str(&format!(
+                r#"<object id="{}"><components><component objectid="{child}"/><component objectid="{child}"/></components></object>"#,
+                child + 1,
+            ));
+        }
+        TETRA
+            .replace("</resources>", &format!("{resources}</resources>"))
+            .replace(
+                "</build>",
+                &format!(r#"<item objectid="{}"/></build>"#, 10 + depth),
+            )
+    }
+
+    #[test]
+    fn the_instance_limit_includes_empty_components_and_all_build_items() {
+        let exact = repeated_components(15);
+        assert_eq!(from_3mf_text(&exact).unwrap().triangle_count(), 4);
+        let over = exact.replace("</build>", r#"<item objectid="2"/></build>"#);
+        for error in [
+            from_3mf_text(&over).unwrap_err(),
+            objects_from_3mf_text(&over).unwrap_err(),
+        ] {
+            assert!(error.to_string().contains("65536 instances"), "{error}");
+        }
+    }
+
+    #[test]
+    fn copies_share_the_model_byte_budget_before_geometry_is_placed() {
+        let mut model = parse_model(TETRA).unwrap();
+        let item = &model.items[0];
+        let mut remaining = Expansion {
+            instances: 3,
+            bytes: 2 * (4 * 24 + 4 * 12),
+        };
+        remaining.include(&model, item.object, 0).unwrap();
+        remaining.include(&model, item.object, 0).unwrap();
+        assert_eq!(remaining.bytes, 0);
+        assert!(remaining.include(&model, item.object, 0).is_err());
+
+        model.objects.get_mut(&2).unwrap().name = "a".repeat(65537);
+        model.items = (0..4096)
+            .map(|_| Item {
+                object: 2,
+                transform: Affine::default(),
+            })
+            .collect();
+        let reason = Expansion::check(&model).unwrap_err().to_string();
+        assert!(reason.contains("256 MiB"), "{reason}");
+    }
+
+    #[test]
+    fn a_triangle_cannot_borrow_vertices_from_another_build_item() {
+        let xml = TETRA
+            .replacen(r#"v1="0""#, r#"v1="4""#, 1)
+            .replace("</resources>", r#"<object id="3"><mesh><vertices><vertex x="5" y="0" z="0"/></vertices></mesh></object></resources>"#)
+            .replace("</build>", r#"<item objectid="3"/></build>"#);
+        assert!(from_3mf_text(&xml).is_err());
+        assert!(objects_from_3mf_text(&xml).is_err());
     }
 
     #[test]

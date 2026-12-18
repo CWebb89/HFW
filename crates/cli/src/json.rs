@@ -190,7 +190,7 @@ fn infill_node(params: &InfillParams) -> Node {
     ])
 }
 
-fn settings_node(settings: &Settings, cfg: Option<&PrinterConfig>) -> Node {
+fn settings_node(context: &Context, settings: &Settings, cfg: Option<&PrinterConfig>) -> Node {
     let wall = &settings.wall;
     let mut fields = vec![
         ("walls", int(wall.walls)),
@@ -198,7 +198,7 @@ fn settings_node(settings: &Settings, cfg: Option<&PrinterConfig>) -> Node {
         ("outer_wall_width", num(wall.w_outer)),
         ("min_bead_width", num(wall.w_min)),
         ("max_bead_width", num(wall.w_max)),
-        ("layer_height", num(wall.h)),
+        ("layer_height", num(context.layer_height)),
         ("min_feature_size", num(wall.min_feature)),
         ("thin_walls", Node::Bool(wall.thin_walls)),
         ("mode", text(mode_key(settings.mode))),
@@ -232,6 +232,9 @@ fn settings_node(settings: &Settings, cfg: Option<&PrinterConfig>) -> Node {
         ("spiral_vase", Node::Bool(settings.spiral_vase)),
         ("threads", int(settings.threads)),
     ];
+    if let Some(first) = context.first_layer_height {
+        fields.push(("first_layer_height", num(first)));
+    }
     if let Some(cfg) = cfg {
         fields.push((
             "printer",
@@ -241,6 +244,7 @@ fn settings_node(settings: &Settings, cfg: Option<&PrinterConfig>) -> Node {
                 ("bed_shape", text(cfg.bed_shape_text())),
                 ("max_z", num(cfg.max_z)),
                 ("nozzle_diameter", num(cfg.nozzle_diameter)),
+                ("min_bead_width", num(cfg.min_bead_width)),
                 ("filament_diameter", num(cfg.filament_diameter)),
                 ("filament_density", num(cfg.filament_density)),
                 ("nozzle_temp", num(cfg.nozzle_temp)),
@@ -330,6 +334,10 @@ pub struct Context<'a> {
     pub triangles: usize,
     /// Mesh volume in cubic millimetres.
     pub mesh_volume: f64,
+    /// Nominal layer height after overrides, or the wall thickness assumption for a plane.
+    pub layer_height: f64,
+    /// Resolved first-layer height; a single plane has no print schedule.
+    pub first_layer_height: Option<f64>,
     /// Reasons the file is unsafe or wrong, from the verifier.
     pub verify: Option<&'a VerifyReport>,
     /// Totals of the written file, when one was written.
@@ -453,7 +461,7 @@ pub fn document(
                 ("volume", num(context.mesh_volume)),
             ]),
         ),
-        ("settings", settings_node(settings, cfg)),
+        ("settings", settings_node(context, settings, cfg)),
         ("job", Node::Obj(job_fields)),
         ("gcode", gcode),
         ("verify", verify),
@@ -494,7 +502,7 @@ pub fn slice_document(
                 ("triangles", int(context.triangles)),
             ]),
         ),
-        ("settings", settings_node(settings, None)),
+        ("settings", settings_node(context, settings, None)),
         (
             "slice",
             Node::Obj(vec![

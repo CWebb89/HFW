@@ -1,5 +1,5 @@
 #!/usr/bin/env fish
-# Full verification sequence for the HFW engine.
+# Standalone engine verification. Live comparisons: fish scripts/benchmark-slicers.fish
 #
 # Usage: ./scripts/test-hfw.fish
 # Exits non-zero on the first failure and keeps the log in the terminal.
@@ -417,6 +417,34 @@ grep -q ';TYPE:Support$' "$tmp/supspan.gcode"
  or fail 'span suppression is missing, so supports should still be written'
 printf 'Verified: bridging and supports are independent until the span budget lands.\n'
 
+section 'Part fan follows each deposition, including standalone overrides'
+sed -e 's/^fan_start_layer = .*/fan_start_layer = 0/' -e 's/^fan_speed = .*/fan_speed = 20/' \
+    -e 's/^bridge_fan_speed = .*/bridge_fan_speed = 80/' profiles/voron_klipper.cfg >"$tmp/fan.cfg"
+printf '\nsupport_interface_fan_speed = 40\ninternal_bridge_fan_speed = 60\n' >>"$tmp/fan.cfg"
+for t in 1 8
+    env HFW_THREADS=$t $bin fixtures/overhang_span.stl --profile "$tmp/fan.cfg" --support 1 \
+        --out-dir "$tmp/fan-$t" --gcode "$tmp/fan-$t.gcode" >"$tmp/fan-$t.log"
+     or fail "fan coupon failed to slice on $t thread(s)"
+    grep -q 'verify RESULT PASS' "$tmp/fan-$t.log"; or fail "fan coupon failed verification on $t thread(s)"
+end
+cmp -s "$tmp/fan-1.gcode" "$tmp/fan-8.gcode"; or fail 'thread count changed the fan coupon'
+awk '
+    BEGIN { duty["Support interface"]=102; duty["Internal bridge"]=153; duty["Bridge"]=204 }
+    /^M107$/ { fan=0 }
+    /^M106 S/ { fan=substr($2,2)+0 }
+    /^;TYPE:/ { kind=substr($0,7) }
+    /^G1 X/ && $4 ~ /^E/ && substr($4,2)+0 > 0 {
+        want=(kind in duty ? duty[kind] : 51)
+        if (fan != want) { print NR, kind, "fan", fan, "expected", want; bad=1; exit }
+        seen[kind]++
+    }
+    END {
+        for (kind in duty) if (!seen[kind]) bad=1
+        if (bad || !seen["Outer wall"]) exit 1
+    }' "$tmp/fan-1.gcode"
+ or fail 'a part fan override or restoration was missing'
+printf 'Verified: both bridge classes, support interface and ordinary moves; identical on one and eight threads.\n'
+
 section 'Tree supports converge into trunks and stay off the part'
 $bin fixtures/overhang.stl --profile profiles/voron_klipper.cfg --support 1 \
     --support-style tree --out-dir "$tmp/tree" --gcode "$tmp/tree.gcode" >"$tmp/tree.log"
@@ -632,6 +660,9 @@ set baseline (string match -r 'interior ([0-9.]+)' (cat "$tmp/motion.log"))[2]
 test "$interior" != "$baseline"; or fail "the skin width did not reach the slice: $interior"
 printf 'Verified: outer loop and skin widths both moved the deposited volume.\n'
 
+section '3MF import limits and damaged settings'
+python3 scripts/check-3mf.py "$bin"; or fail '3MF import boundary failed'
+
 section 'A 3MF project slices with its own settings'
 $bin fixtures/cube-project.3mf --out-dir "$tmp/project" --gcode "$tmp/project.gcode" >"$tmp/project.log"
  or fail 'a 3MF project with settings inside it did not slice'
@@ -712,6 +743,33 @@ set fastest (grep -E '^G1 .* F[0-9]+' "$tmp/flow.gcode" | sed -E 's/.* F([0-9]+)
 test $fastest -lt 8400
  or fail "a 2 mm3/s filament cap left feeds at $fastest mm/min"
 printf 'Verified: the envelope is written only when asked for, the filament caps slow the print, and the firmware switches reach the header.\n'
+
+section 'Pressure advance follows the imported switch, not key order'
+for flavor in klipper marlin
+    printf '%s\n' "flavor = $flavor" 'pressure_advance = 0.05' >"$tmp/pa-number.ini"
+    printf '%s\n' 'inherits = pa-number' 'enable_pressure_advance = 0' >"$tmp/pa-off-last.ini"
+    printf '%s\n' "flavor = $flavor" 'enable_pressure_advance = 0' >"$tmp/pa-base.ini"
+    printf '%s\n' 'inherits = pa-base' 'pressure_advance = 0.05' >"$tmp/pa-off-first.ini"
+    printf '%s\n' 'inherits = pa-off-first' 'enable_pressure_advance = 1' >"$tmp/pa-on.ini"
+    for case_name in number off-last off-first on
+        set -l job "$tmp/pa-$flavor-$case_name"
+        for t in 1 8
+            env HFW_THREADS=$t $bin fixtures/cube.stl --preset "$tmp/pa-$case_name.ini" --preset-strict \
+                --out-dir "$job-$t" --gcode "$job-$t.gcode" >"$job-$t.log" 2>&1
+             or fail "pressure advance import failed: $flavor $case_name on $t thread(s)"
+            grep -q 'verify RESULT PASS' "$job-$t.log"; or fail "verification failed: $flavor $case_name"
+        end
+        cmp -s "$job-1.gcode" "$job-8.gcode"; or fail "thread counts differ: $flavor $case_name"
+        set -l expected 'SET_PRESSURE_ADVANCE ADVANCE=0.05'
+        test "$flavor" = marlin; and set expected 'M900 K0.05'
+        string match -q 'off-*' "$case_name"; and set expected ''
+        awk -v expected="$expected" '
+            $1 == "M900" || $1 == "SET_PRESSURE_ADVANCE" { seen++; if ($0 != expected) exit 1 }
+            END { if (seen != (expected != "")) exit 1 }
+        ' "$job-1.gcode"; or fail "wrong pressure advance command: $flavor $case_name"
+    end
+end
+printf 'Verified: both disable orders suppress the command; a bare or re-enabled value emits once on both firmware types.\n'
 
 section 'Combined infill, curve skins and overhang loops'
 printf '%s\n' 'infill_every_layers = 1' >"$tmp/combine-off.ini"
@@ -903,6 +961,7 @@ assert d["gcode"]["filament_mm"] > 0 and d["settings"]["wall_width"] > 0
 ' | python3 - "$tmp/job.json")
 test "$status" -eq 0; or fail "the JSON report is wrong: $verdict"
 printf 'Verified: the JSON document parses, agrees with the plan layer for layer, and its verifier block is clean.\n'
+python3 scripts/check-job-report.py "$bin"; or fail 'CLI job totals, heights or export metadata disagree with the cube'
 section 'Ironing flattens the visible top surface'
 cp "$tmp/base.cfg" "$tmp/iron.cfg"
 printf 'ironing = true\n' >>"$tmp/iron.cfg"
@@ -1866,6 +1925,7 @@ cp "$tmp/base.cfg" "$tmp/anch1.cfg"
 printf 'infill_anchor = 2.4\ninfill_anchor_max = 1\n' >>"$tmp/anch1.cfg"
 set -l anchor_mm
 set -l anchor_ret
+set -l anchor_travels
 for case in off on cap
     set -l profile "$tmp/anch.cfg"
     switch $case
@@ -1874,6 +1934,7 @@ for case in off on cap
         case cap
             set profile "$tmp/anch1.cfg"
     end
+    printf 'infill_retract_min_travel = 1\n' >>"$profile"
     $bin fixtures/cube.stl --profile $profile --layer-height 0.2 \
         --out-dir "$tmp/anch-$case" --gcode "$tmp/anch-$case.gcode" >"$tmp/anch-$case.log" 2>&1
      or fail "the anchor case $case failed to slice"
@@ -1881,15 +1942,18 @@ for case in off on cap
      or fail "the $case anchor file failed verification"
     set anchor_mm $anchor_mm (string match -r '([0-9.]+) mm filament' (cat "$tmp/anch-$case.log"))[2]
     set anchor_ret $anchor_ret (string match -r '([0-9]+) retractions' (cat "$tmp/anch-$case.log"))[2]
+    set -a anchor_travels (awk '/^;TYPE:/ {sparse = ($0 == ";TYPE:Sparse infill")} sparse && /^G0 X/ {n++} END {print n+0}' "$tmp/anch-$case.gcode")
 end
 awk -v off="$anchor_mm[1]" -v on="$anchor_mm[2]" 'BEGIN { exit !(on > off) }'
  or fail "the joined run lays no more than the separate lines: $anchor_mm[1] -> $anchor_mm[2] mm"
 test "$anchor_ret[2]" -lt "$anchor_ret[1]"
  or fail "joining the lines left the retractions at $anchor_ret[2] against $anchor_ret[1]"
-test "$anchor_mm[2]" = "$anchor_mm[1]"
- and fail 'a join was made but no material was added, so nothing was walked'
-printf 'Verified: joining the lines walks the inner wall for %s mm of bead and drops retractions from %s to %s; a 1 mm cap walks too little to join (%s mm).\n' \
-    (math "$anchor_mm[2] - $anchor_mm[1]") $anchor_ret[1] $anchor_ret[2] $anchor_mm[3]
+test "$anchor_travels[2]" -gt 0; and test "$anchor_travels[2]" -lt "$anchor_travels[1]"
+ or fail "anchoring did not reduce sparse travel moves: $anchor_travels"
+test "$anchor_travels[3]" -eq "$anchor_travels[1]"
+ or fail "a 1 mm cap should prevent the join: $anchor_travels"
+printf 'Verified: anchoring reduces sparse travel moves from %s to %s and retractions from %s to %s at the 1 mm threshold. A 1 mm cap restores %s travels.\n' \
+    $anchor_travels[1] $anchor_travels[2] $anchor_ret[1] $anchor_ret[2] $anchor_travels[3]
 
 section 'A polygon bed places, refuses and verifies'
 cp "$tmp/base.cfg" "$tmp/bed.cfg"
@@ -1969,8 +2033,8 @@ grep -q 'verify RESULT PASS' "$tmp/meshbed.log"
  or fail 'the round-bed file failed verification'
 printf 'Verified: a mesh bed becomes the outline, the part centres on it and the file verifies.\n'
 
-if $bin fixtures/cube.stl --profile "$tmp/meshbed.cfg" --layer-height 1 --scale 12 \
-    --out-dir "$tmp/meshbed-big" --gcode "$tmp/meshbed-big.gcode" >"$tmp/meshbed-big.log" 2>&1
+if $bin fixtures/cube.stl --profile "$tmp/meshbed.cfg" --layer-height 0.3 --scale 12 \
+    --no-infill --gcode "$tmp/meshbed-big.gcode" >"$tmp/meshbed-big.log" 2>&1
     fail 'a part whose corners leave the round bed was sliced anyway'
 end
 grep -q 'does not sit inside the bed outline: a 300 x 300 mm area with 96 vertices' "$tmp/meshbed-big.log"
@@ -2227,64 +2291,6 @@ else
     end
 end
 
-section 'Two-reference oracle'
-
-if command -q prusa-slicer; and command -q orca-slicer
-    # Every shape the engine has a reference number for, not just the three that were
-    # convenient: the panel at -1.3 % to +2.8 % was measured on shapes with no bridging,
-    # no overhang and no holes, and the whole point of the oracle is to find what the
-    # unit tests cannot. Orca refuses thin_wall.stl (it calls an empty first layer) and
-    # taper_wall.stl's references disagree by 8.9 %, so those two still gate at 25 %.
-    set -l fixtures fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl \
-        fixtures/cone.stl fixtures/bridge30.stl fixtures/overhang.stl \
-        fixtures/overhang_span.stl fixtures/overhang_tall.stl \
-        fixtures/stress_gear.stl fixtures/taper_wall.stl fixtures/thin_wall.stl
-    set -l report (python3 scripts/oracle.py $fixtures)
-    or fail 'the two-reference oracle could not run'
-    printf '%s\n' $report | grep -E '===|PASS|FAIL'
-    if printf '%s\n' $report | grep -q 'FAIL:'
-        fail 'a fixture falls outside the oracle tolerance'
-    end
-    # A fixture that lost a reference is not a pass, it is less evidence: say so once,
-    # so the number of two-way shapes in the gate is visible in its output.
-    set -l one_ref (printf '%s\n' $report | grep -c 'one reference')
-    printf '  %d of 11 fixtures are one-way (a reference refused the shape)\n' $one_ref
-    # The integration number: a real part with overhangs, holes, a cabin and a deck. Every
-    # other row is a primitive chosen to isolate one rule, and a panel of primitives can be
-    # tidy while a real part is not. Optional, because the model is the owner's and not in
-    # this repository; the gate says so rather than skipping silently.
-    set -l benchy ~/downloads/3DBenchy.stl
-    if test -f $benchy
-        set benchy_report (python3 scripts/oracle.py $benchy)
-        printf '%s\n' $benchy_report | grep -E '===|PASS|FAIL'
-        if printf '%s\n' $benchy_report | grep -q 'FAIL:'
-            fail 'the Benchy falls outside the oracle tolerance'
-        end
-    else
-        printf '  skipped the Benchy: %s is not on this machine.\n' $benchy
-    end
-    # Two scenarios a per-fixture total cannot reach: several objects on one bed, and the
-    # same shape with supports on. The plate also tests additivity - an engine whose objects
-    # change when they share a bed is the bug fixed in DECISION-25 - and a support volume
-    # only means anything when both references agree about it, which the spread reports.
-    # `set -l` is scoped to its block in fish, so the result has to outlive the switch.
-    for scene in plate support
-        switch $scene
-            case plate
-                set scene_args fixtures/cube.stl fixtures/sphere.stl fixtures/torus.stl --plate
-            case support
-                set scene_args fixtures/overhang_tall.stl --support
-        end
-        set scene_report (python3 scripts/oracle.py $scene_args)
-        printf '%s\n' $scene_report | grep -E '===|PASS|FAIL'
-        if printf '%s\n' $scene_report | grep -q 'FAIL:'
-            fail "the $scene comparison falls outside its tolerance"
-        end
-    end
-else
-    printf 'skipped: OrcaSlicer or PrusaSlicer is not installed.\n'
-end
-
 section 'The plan covers the layer it slices'
 
 # The plan-to-picture question, as a measurement: no point of a cross-section may sit more than a
@@ -2316,20 +2322,7 @@ else
     printf '  skipped the deck: %s is not on this machine.\n' $benchy
 end
 
-# The corpus: the same measurement as the oracle, on a fixed job list, compared against
-# corpus/baseline.json. The oracle above answers "do they agree now"; this answers "have
-# our numbers moved", which is the question a change needs to be judged by. It reads the
-# baseline with no gate of its own when the file is absent, because a clone has not
-# recorded one yet and that is not a failure.
-if test -f corpus/baseline.json
-    set -l corpus_report (python3 scripts/corpus.py --check 2>&1)
-    printf '%s\n' $corpus_report | grep -E 'corpus (PASS|FAIL)'
-    if printf '%s\n' $corpus_report | grep -q 'corpus FAIL'
-        printf '%s\n' $corpus_report | grep 'corpus FAIL'
-        fail 'a corpus job moved away from its recorded numbers'
-    end
-else
-    printf 'skipped the corpus: corpus/baseline.json is not recorded here.\n'
-end
+section 'HFW corpus against recorded totals'
+python3 scripts/corpus.py --check-hfw; or fail 'HFW corpus regression check failed'
 
 printf '\nALL HFW ENGINE CHECKS PASSED.\n'

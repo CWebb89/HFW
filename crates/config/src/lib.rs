@@ -645,16 +645,16 @@ pub struct PrinterConfig {
     /// Zero disables acceleration control, exactly as `bridge_acceleration` does. Negative leaves
     /// it on `bridge_acceleration`.
     pub internal_bridge_acceleration: f64,
-    /// Fan duty over bridges that nothing above covers, as a percentage.
+    /// Fan duty for bridges buried inside a part, as a percentage.
     ///
-    /// Negative leaves the bridge on the bridge fan. A part's visible bridges are
+    /// Negative uses the ordinary bridge rules. A part's visible bridges are
     /// what it is judged on, so they get full cooling; a bridge buried inside the
     /// part only has to hold the next layer, and too much fan curls its edges.
     pub internal_bridge_fan_speed: f64,
     /// Allow the overhang fan quarters to shape the fan over bridges.
     ///
-    /// Off, every bridge gets the bridge fan speed instead of the overhang
-    /// ladder, which is what a machine with a strong part fan usually wants.
+    /// Off, both bridge classes skip the overhang ladder. An explicit internal
+    /// bridge duty takes precedence either way.
     pub enable_overhang_bridge_fan: bool,
     /// Percentage of wipes that retract first. Zero wipes before retracting.
     ///

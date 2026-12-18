@@ -3,7 +3,8 @@
 
 ```
 scripts/corpus.py --record     # slice the corpus, write corpus/baseline.json
-scripts/corpus.py --check      # slice it again, fail if a number moved
+scripts/corpus.py --check-hfw  # standalone gate: compare only HFW's own totals
+scripts/corpus.py --check      # benchmark: also compare live reference gaps and bands
 scripts/corpus.py --show       # print the baseline without slicing anything
 ```
 
@@ -29,6 +30,7 @@ references are instruments here, not dependencies.
 
 import argparse
 import json
+import math
 import os
 import sys
 import tempfile
@@ -49,7 +51,7 @@ def jobs(path):
 
 
 def measure(job, args, work, log):
-    """Slice one job on all three slicers and read the numbers back.
+    """Slice one job on the requested slicers and read the numbers back.
 
     The settings of the job are handed to every slicer as command-line settings, so a
     job states what all three were asked for rather than what any one of them defaults to.
@@ -73,12 +75,11 @@ def measure(job, args, work, log):
     hfw = oracle.slice_hfw(job_args, models, work, log)
     if hfw:
         produced["hfw"] = hfw
-    orca = oracle.slice_orca(job_args, models, work, log)
-    if orca:
-        produced["orca"] = orca
-    prusa = oracle.slice_prusa(job_args, models, work, log)
-    if prusa:
-        produced["prusa"] = prusa
+    if not args.check_hfw:
+        for name, driver in (("orca", oracle.slice_orca), ("prusa", oracle.slice_prusa)):
+            path = driver(job_args, models, work, log)
+            if path:
+                produced[name] = path
     out = {}
     for name, path in produced.items():
         # The shared parser, so the corpus and the oracle cannot disagree about what a
@@ -130,10 +131,16 @@ def run(path, args):
         if missing:
             print(f"{job['name']}: missing model {', '.join(missing)}", file=sys.stderr)
             return None
-        work = tempfile.mkdtemp(prefix=f"hfw-corpus-{job['name']}-")
-        measured = measure(job, args, work, log)
+        with tempfile.TemporaryDirectory(prefix=f"hfw-corpus-{job['name']}-") as work:
+            measured = measure(job, args, work, log)
         if "hfw" not in measured:
             print(f"{job['name']}: this engine produced no G-code", file=sys.stderr)
+            return None
+        if args.check_hfw:
+            rows.append({"job": job["name"], "slicers": measured})
+            continue
+        if len(measured) == 1:
+            print(f"{job['name']}: neither reference produced G-code", file=sys.stderr)
             return None
         rows.append(summarise(job, measured, args))
         print(f"  {job['name']:<18} hfw {rows[-1]['slicers']['hfw']['total']:>10.1f} mm3  "
@@ -162,10 +169,11 @@ def show(rows, tolerance):
     return over
 
 
-def check(rows, baseline, drift):
-    """Compare against the recorded numbers, both against the references and against the past."""
+def check(rows, baseline, drift, *, hfw_only):
+    """Always check HFW drift; only the live benchmark measures reference drift."""
     by_job = {row["job"]: row for row in baseline}
-    failures = []
+    missing_jobs = by_job.keys() - {row["job"] for row in rows}
+    failures = [f"{name}: missing from the job list" for name in sorted(missing_jobs)]
     print()
     for row in rows:
         was = by_job.get(row["job"])
@@ -174,8 +182,10 @@ def check(rows, baseline, drift):
             continue
         now_total = row["slicers"]["hfw"]["total"]
         was_total = was["slicers"]["hfw"]["total"]
-        moved = (now_total - was_total) / was_total * 100.0 if was_total else 0.0
-        gap_moved = row["gap_percent"] - was["gap_percent"]
+        if not all(math.isfinite(v) and v > 0 for v in (now_total, was_total)):
+            failures.append(f"{row['job']}: invalid HFW total {now_total} or baseline {was_total}")
+            continue
+        moved = (now_total - was_total) / was_total * 100.0
         state = "ok"
         if abs(moved) > drift * 100.0:
             state = "MOVED"
@@ -183,24 +193,34 @@ def check(rows, baseline, drift):
                 f"{row['job']}: this engine's own total moved {moved:+.2f} % "
                 f"({was_total:.1f} -> {now_total:.1f} mm3), tolerance {drift * 100.0:.1f} %"
             )
-        elif abs(gap_moved) > drift * 100.0:
+        summary = f"  {row['job']:<18} hfw {now_total:>10.1f} (was {was_total:>10.1f}, {moved:+6.2f} %)"
+        if hfw_only:
+            print(f"{summary}  {state}")
+            continue
+        missing = was["slicers"].keys() - row["slicers"].keys()
+        if missing:
+            failures.append(f"{row['job']}: missing reference output: {', '.join(sorted(missing))}")
+            state = "MISSING"
+        gap_moved = row["gap_percent"] - was["gap_percent"]
+        if abs(gap_moved) > drift * 100.0:
             state = "DRIFT"
             failures.append(
                 f"{row['job']}: the gap to the references moved {gap_moved:+.2f} points "
                 f"({was['gap_percent']:+.2f} -> {row['gap_percent']:+.2f} %), "
                 f"tolerance {drift * 100.0:.1f}"
             )
-        print(f"  {row['job']:<18} hfw {now_total:>10.1f} (was {was_total:>10.1f}, {moved:+6.2f} %)  "
-              f"gap {row['gap_percent']:+6.2f} % (was {was['gap_percent']:+6.2f})  {state}")
+        print(f"{summary}  gap {row['gap_percent']:+6.2f} % (was {was['gap_percent']:+6.2f})  {state}")
     return failures
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--record", action="store_true", help="slice and write the baseline")
-    parser.add_argument("--check", action="store_true", help="slice and compare to the baseline")
-    parser.add_argument("--show", action="store_true", help="print the baseline, slice nothing")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--record", action="store_true", help="slice and write the baseline")
+    mode.add_argument("--check-hfw", action="store_true", help="check HFW totals without running other slicers")
+    mode.add_argument("--check", action="store_true", help="compare all slicers to the baseline")
+    mode.add_argument("--show", action="store_true", help="print the baseline, slice nothing")
     parser.add_argument("--jobs", default=os.path.join(HERE, "corpus", "jobs.toml"))
     parser.add_argument("--baseline", default=BASELINE)
     parser.add_argument("--hfw", default=os.path.join(HERE, "target", "release", "hfw-cli"))
@@ -219,14 +239,13 @@ def main():
             rows = json.load(handle)["jobs"]
         show(rows, args.tolerance)
         return 0
-    if not (args.record or args.check):
-        parser.error("one of --record, --check or --show")
 
     print(f"corpus: {args.jobs}")
     rows = run(args.jobs, args)
-    if rows is None:
+    if not rows:
+        print("corpus FAIL: could not measure the full job list", file=sys.stderr)
         return 2
-    over = show(rows, args.tolerance)
+    over = [] if args.check_hfw else show(rows, args.tolerance)
 
     if args.record:
         payload = {
@@ -246,15 +265,16 @@ def main():
 
     with open(args.baseline) as handle:
         baseline = json.load(handle)["jobs"]
-    failures = check(rows, baseline, args.drift)
+    failures = check(rows, baseline, args.drift, hfw_only=args.check_hfw)
     failures += [f"{row['job']}: {row['gap_percent']:+.2f} % is beyond the "
-                 f"{args.tolerance * 100.0:.0f} % tolerance" for row in over]
+                 f"{row['band'] * 100.0:.0f} % tolerance" for row in over]
     print()
     if failures:
         for failure in failures:
             print(f"corpus FAIL: {failure}")
         return 1
-    print("corpus PASS: every job is where it was recorded")
+    print("corpus PASS: HFW totals within recorded drift tolerance" if args.check_hfw
+          else "corpus PASS: every job is where it was recorded")
     return 0
 
 

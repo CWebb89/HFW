@@ -36,7 +36,7 @@ struct Node {
 }
 
 /// Raster pattern the support body is filled with.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SupportPattern {
     /// One raster direction per layer, alternating 45 and 135 degrees.
     Rectilinear,
@@ -45,7 +45,7 @@ pub enum SupportPattern {
 }
 
 /// Support generation settings.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SupportParams {
     /// Which body shape to generate.
     pub style: Style,
@@ -105,7 +105,7 @@ pub struct SupportParams {
     pub density: f64,
     /// Line density of the interface layers.
     pub interface_density: f64,
-    /// Drop columns that would have to pass through the part.
+    /// Require every column or tree to reach the build plate.
     pub on_build_plate_only: bool,
     /// Smallest connected overhang patch worth supporting, in mm^2.
     pub min_area: f64,
@@ -260,45 +260,22 @@ impl PaintRegions {
     }
 }
 
-/// Painted facets rasterised onto the mask grid, one mask per layer.
-struct PaintMasks {
-    enforcers: Vec<Vec<u64>>,
-    forbidden: Vec<Vec<u64>>,
+/// Highest scheduled top leaving at least the requested clearance.
+fn contact_layer(tops: &[f64], underside: f64, gap: f64) -> Option<usize> {
+    tops.partition_point(|&top| top + gap <= underside + 1e-9)
+        .checked_sub(1)
 }
 
-impl PaintMasks {
-    fn build(paint: &PaintRegions, cache: &MaskCache, heights: &[f64]) -> PaintMasks {
-        let grid = *cache.grid();
-        let words = cache.words();
-        let mut bands = Vec::with_capacity(heights.len());
-        let mut z = 0.0f64;
-        for h in heights {
-            bands.push((z, z + h));
-            z += h;
-        }
-        let mut enforcers = vec![vec![0u64; words]; bands.len()];
-        let mut forbidden = vec![vec![0u64; words]; bands.len()];
-        for span in &paint.enforcers {
-            let mask = grid.packed(&span.footprint);
-            for (k, (_, top)) in bands.iter().enumerate() {
-                if *top <= span.bottom {
-                    or_into(&mut enforcers[k], &mask);
-                }
-            }
-        }
-        for span in &paint.blockers {
-            let mask = grid.packed(&span.footprint);
-            for (k, (_, top)) in bands.iter().enumerate() {
-                if *top <= span.top {
-                    or_into(&mut forbidden[k], &mask);
-                }
-            }
-        }
-        PaintMasks {
-            enforcers,
-            forbidden,
+fn blocker_masks(paint: &PaintRegions, cache: &MaskCache, tops: &[f64]) -> Vec<Vec<u64>> {
+    let mut forbidden = vec![vec![0u64; cache.words()]; tops.len()];
+    for span in &paint.blockers {
+        let mask = cache.grid().packed(&span.footprint);
+        let count = tops.partition_point(|&top| top <= span.top + 1e-9);
+        for layer in &mut forbidden[..count] {
+            or_into(layer, &mask);
         }
     }
+    forbidden
 }
 
 fn or_into(dst: &mut [u64], src: &[u64]) {
@@ -310,6 +287,7 @@ fn or_into(dst: &mut [u64], src: &[u64]) {
 pub struct Supports {
     grid: SkinGrid,
     body: Body,
+    incomplete: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -353,18 +331,42 @@ impl Supports {
             return Supports {
                 grid,
                 body: Body::Empty,
+                incomplete: !regions.is_empty(),
             };
         }
         let paint = paint.filter(|paint| !paint.is_empty());
-        let masks = paint.map(|paint| PaintMasks::build(paint, cache, heights));
-        let enforced = masks.as_ref().map(|m| m.enforcers.as_slice());
-        let forbidden = masks.as_ref().map(|m| m.forbidden.as_slice());
-        let seeds = seed_masks(regions, cache, p, heights, enforced);
-        let body = match p.style {
-            Style::Normal => columns(regions, cache, p, &seeds, heights, forbidden),
-            Style::Tree => Body::Tree(build_tree(cache, p, height, &seeds, forbidden)),
+        let mut z = 0.0;
+        let tops: Vec<_> = (0..regions.len())
+            .map(|k| {
+                z += height_at(heights, k);
+                z
+            })
+            .collect();
+        let (mut seeds, mut incomplete) = seed_masks(regions, cache, p, heights, &tops);
+        let forbidden = paint.map(|paint| {
+            for span in &paint.enforcers {
+                if let Some(k) = contact_layer(&tops, span.bottom, p.z_gap) {
+                    or_into(&mut seeds[k], &grid.packed(&span.footprint));
+                } else {
+                    incomplete = true;
+                }
+            }
+            blocker_masks(paint, cache, &tops)
+        });
+        let (body, lost) = match p.style {
+            Style::Normal => columns(cache, p, &seeds, heights, forbidden.as_deref()),
+            Style::Tree => build_tree(cache, p, height, &seeds, forbidden.as_deref()),
         };
-        Supports { grid, body }
+        Supports {
+            grid,
+            body,
+            incomplete: incomplete || lost,
+        }
+    }
+
+    /// Whether clearance, placement or rooting prevented requested support.
+    pub fn incomplete(&self) -> bool {
+        self.incomplete
     }
 
     /// Layer count, one entry per sliced layer.
@@ -373,6 +375,17 @@ impl Supports {
             Body::Empty => 0,
             Body::Columns { body, .. } => body.len(),
             Body::Tree(tree) => tree.layers.len(),
+        }
+    }
+
+    /// True if the planner allocated support on this layer before raster fill.
+    pub fn has_body(&self, k: usize) -> bool {
+        match &self.body {
+            Body::Empty => false,
+            Body::Columns { body, .. } => body
+                .get(k)
+                .is_some_and(|mask| mask.iter().any(|&word| word != 0)),
+            Body::Tree(tree) => tree.layers.get(k).is_some_and(|nodes| !nodes.is_empty()),
         }
     }
 
@@ -392,8 +405,8 @@ fn seed_masks(
     cache: &MaskCache,
     p: &SupportParams,
     heights: &[f64],
-    enforced: Option<&[Vec<u64>]>,
-) -> Vec<Vec<u64>> {
+    tops: &[f64],
+) -> (Vec<Vec<u64>>, bool) {
     let grid = *cache.grid();
     let words = cache.words();
     let n = regions.len();
@@ -432,42 +445,43 @@ fn seed_masks(
     if p.first_layer_expansion > 0.0 && n > 0 && !p.painted_only {
         seeds[0] = dilate(&seeds[0], &grid.grid, p.first_layer_expansion, words);
     }
-    if let Some(enforced) = enforced {
-        for (seed, painted) in seeds.iter_mut().zip(enforced) {
-            or_into(seed, painted);
-        }
-    }
     let mut lowered = vec![vec![0u64; words]; n];
-    for k in 0..n {
-        let shift = (p.z_gap / height_at(heights, k)).round() as usize + 1;
-        if k + shift < n {
-            lowered[k] = seeds[k + shift].clone();
+    let mut incomplete = false;
+    for (k, seed) in seeds.iter().enumerate().skip(1) {
+        if seed.iter().all(|&word| word == 0) {
+            continue;
+        }
+        if let Some(target) = contact_layer(&tops[..k], tops[k - 1], p.z_gap) {
+            or_into(&mut lowered[target], seed);
+        } else {
+            incomplete = true;
         }
     }
-    lowered
+    (lowered, incomplete)
 }
 
 /// Straight-down columns with dense interface layers.
 fn columns(
-    regions: &[Region],
     cache: &MaskCache,
     p: &SupportParams,
     seeds: &[Vec<u64>],
     heights: &[f64],
     forbidden: Option<&[Vec<u64>]>,
-) -> Body {
+) -> (Body, bool) {
     let grid = *cache.grid();
     let words = cache.words();
-    let n = regions.len();
+    let n = seeds.len();
     let zero = vec![0u64; words];
     let clearance = p.xy_gap + 0.5 * p.width;
     let mut body = vec![vec![0u64; words]; n];
+    let mut incomplete = false;
     let mut run = vec![0u64; words];
     for k in (0..n).rev() {
         run.iter_mut().zip(&seeds[k]).for_each(|(r, s)| *r |= *s);
         let own = cache.own_bits(k);
         let mut blocked = dilate(&own, &grid.grid, clearance, words);
         if let Some(painted) = forbidden.and_then(|layers| layers.get(k)) {
+            incomplete |= seeds[k].iter().zip(painted).any(|(s, b)| s & b != 0);
             or_into(&mut blocked, painted);
         }
         let layer: Vec<u64> = run.iter().zip(&blocked).map(|(r, b)| r & !b).collect();
@@ -475,16 +489,18 @@ fn columns(
         body[k] = layer;
     }
 
-    if p.bottom_contact_distance > 0.0 {
-        open_contact_gap(&mut body, heights, p.bottom_contact_distance);
-    }
-
-    if p.on_build_plate_only {
-        let mut rooted = body[0].clone();
-        for layer in body.iter_mut().skip(1) {
-            rooted.iter_mut().zip(&*layer).for_each(|(r, b)| *r &= *b);
-            layer.iter_mut().zip(&rooted).for_each(|(b, r)| *b &= *r);
+    for k in 1..n {
+        let (below, current) = body.split_at_mut(k);
+        let model = (!p.on_build_plate_only).then(|| cache.below_bits(k));
+        let base = model.as_deref().unwrap_or(&zero);
+        for ((word, support), part) in current[0].iter_mut().zip(&below[k - 1]).zip(base) {
+            let rooted = *word & (support | part);
+            incomplete |= rooted != *word;
+            *word = rooted;
         }
+    }
+    if p.bottom_contact_distance > 0.0 && !p.on_build_plate_only {
+        open_contact_gap(&mut body, heights, p.bottom_contact_distance);
     }
 
     let mut interface = vec![vec![0u64; words]; n];
@@ -495,11 +511,16 @@ fn columns(
     }
     for (k, slot) in interface.iter_mut().enumerate() {
         for t in top.iter().skip(k).take(p.interface_layers.max(1)) {
-            slot.iter_mut().zip(t).for_each(|(c, s)| *c |= *s);
+            or_into(slot, t);
         }
+        for (dense, mask) in slot.iter_mut().zip(&body[k]) {
+            *dense &= mask;
+        }
+        incomplete |= seeds[k].iter().any(|&w| w != 0)
+            && !seeds[k].iter().zip(&body[k]).any(|(s, b)| s & b != 0);
     }
 
-    Body::Columns { body, interface }
+    (Body::Columns { body, interface }, incomplete)
 }
 
 /// Closed loops around a mask, one bead wide.
@@ -646,7 +667,8 @@ fn build_tree(
     height: f64,
     seeds: &[Vec<u64>],
     forbidden: Option<&[Vec<u64>]>,
-) -> Tree {
+) -> (Body, bool) {
+    let mut incomplete = false;
     let grid = *cache.grid();
     let g = grid.grid;
     let words = cache.words();
@@ -680,21 +702,39 @@ fn build_tree(
                 next.push(placed);
             }
         }
-        let mut heads = Vec::new();
         let rate = (p.tree_top_rate / 30.0).clamp(0.2, 4.0);
         let spacing = (p.branch_distance.max(2.0 * p.tip_diameter) / rate).max(p.width);
-        for c in contact_nodes(&seeds[k], &grid, tip_r, spacing) {
-            if let Some(placed) = place(c, &blocked, &g, step) {
-                heads.push(placed);
+        if seeds[k].iter().any(|&word| word != 0) {
+            let heads = contact_nodes(&seeds[k], &grid, tip_r, spacing);
+            incomplete |= heads.is_empty();
+            for c in heads {
+                if let Some(placed) = place(c, &blocked, &g, step) {
+                    next.push(placed);
+                } else {
+                    incomplete = true;
+                }
             }
         }
-        next.append(&mut heads);
-        merge_nodes(&mut next, max_r);
+        merge_nodes(&mut next, max_r, &blocked, &g);
         attract(&mut next, &blocked, &g, p.branch_distance, step);
         layers[k] = next.clone();
         active = next;
     }
-    Tree { layers }
+    for k in 1..n {
+        let (below, current) = layers.split_at_mut(k);
+        let model = (!p.on_build_plate_only).then(|| cache.below_bits(k));
+        let count = current[0].len();
+        current[0].retain(|node| {
+            below[k - 1].iter().any(|base| {
+                let distance = (node.x - base.x).hypot(node.y - base.y);
+                distance < node.r + base.r
+            }) || model
+                .as_ref()
+                .is_some_and(|mask| grid.is_set(mask, hfw_kernel::V2::new(node.x, node.y)))
+        });
+        incomplete |= current[0].len() != count;
+    }
+    (Body::Tree(Tree { layers }), incomplete)
 }
 
 /// Moves a node to its place on the layer below, deflecting around the part.
@@ -759,7 +799,7 @@ fn attract(nodes: &mut [Node], blocked: &[u64], g: &Grid, distance: f64, step: f
 /// Fusion is decided by contact, not by distance: once two beads touch, the
 /// merged disc is carried by the two discs below it, so the centre may shift
 /// further than one layer's lean without printing over air.
-fn merge_nodes(nodes: &mut Vec<Node>, max_r: f64) {
+fn merge_nodes(nodes: &mut Vec<Node>, max_r: f64, blocked: &[u64], g: &Grid) {
     loop {
         let mut pair = None;
         let mut best_d = f64::INFINITY;
@@ -767,21 +807,24 @@ fn merge_nodes(nodes: &mut Vec<Node>, max_r: f64) {
             for j in i + 1..nodes.len() {
                 let d =
                     ((nodes[i].x - nodes[j].x).powi(2) + (nodes[i].y - nodes[j].y).powi(2)).sqrt();
-                if d < nodes[i].r + nodes[j].r && d < best_d {
+                if d >= nodes[i].r + nodes[j].r || d >= best_d {
+                    continue;
+                }
+                let (a, b) = (nodes[i], nodes[j]);
+                let (wa, wb) = (a.r * a.r, b.r * b.r);
+                let merged = Node {
+                    x: (a.x * wa + b.x * wb) / (wa + wb),
+                    y: (a.y * wa + b.y * wb) / (wa + wb),
+                    r: ((wa + wb).sqrt()).min(max_r),
+                    depth: a.depth.min(b.depth),
+                };
+                if free(blocked, g, merged.x, merged.y, merged.r) {
                     best_d = d;
-                    pair = Some((i, j));
+                    pair = Some((i, j, merged));
                 }
             }
         }
-        let Some((i, j)) = pair else { return };
-        let (a, b) = (nodes[i], nodes[j]);
-        let (wa, wb) = (a.r * a.r, b.r * b.r);
-        let merged = Node {
-            x: (a.x * wa + b.x * wb) / (wa + wb),
-            y: (a.y * wa + b.y * wb) / (wa + wb),
-            r: ((wa + wb).sqrt()).min(max_r),
-            depth: a.depth.min(b.depth),
-        };
+        let Some((i, j, merged)) = pair else { return };
         nodes.remove(j);
         nodes[i] = merged;
     }
@@ -1131,32 +1174,26 @@ fn open_contact_gap(body: &mut [Vec<u64>], heights: &[f64], gap: f64) {
     if layers < 2 {
         return;
     }
-    let words = body[0].len();
-    let empty = vec![0u64; words];
-    for k in 1..layers {
-        let below = if k == 0 { &empty } else { &body[k - 1] };
-        let starts: Vec<u64> = body[k].iter().zip(below).map(|(b, a)| b & !a).collect();
+    for k in (1..layers).rev() {
+        let below = &body[k - 1];
+        let mut starts: Vec<u64> = body[k].iter().zip(below).map(|(b, a)| b & !a).collect();
         if starts.iter().all(|w| *w == 0) {
             continue;
         }
         let mut cleared = 0.0;
         for d in 0..layers {
-            if cleared >= gap {
+            if cleared + 1e-9 >= gap {
                 break;
             }
             let step = height_at(heights, k + d).max(1e-6);
             let Some(layer) = body.get_mut(k + d) else {
                 break;
             };
-            let mut still_going = false;
-            for (word, start) in layer.iter_mut().zip(&starts) {
-                let removed = *word & start;
-                if removed != 0 {
-                    still_going = true;
-                    *word &= !removed;
-                }
+            for (word, start) in layer.iter_mut().zip(&mut starts) {
+                *start &= *word;
+                *word &= !*start;
             }
-            if !still_going {
+            if starts.iter().all(|w| *w == 0) {
                 break;
             }
             cleared += step;
@@ -1392,6 +1429,54 @@ mod tests {
             count(b),
             count(a)
         );
+    }
+
+    #[test]
+    fn a_bottom_gap_does_not_erase_the_whole_column_or_leak_interface() {
+        let mut regions = vec![square(0., 0., 12., 12.); 3];
+        regions.extend(vec![Region::default(); 7]);
+        regions.push(square(0., 0., 12., 12.));
+        let cache = MaskCache::new(&regions, 0.2, 12);
+        let p = SupportParams {
+            bottom_contact_distance: 0.4,
+            interface_layers: 8,
+            ..SupportParams::new(0.4)
+        };
+        let m = Supports::build(&regions, &cache, &p, &flat(&regions, 0.2));
+        let printed: Vec<_> = (0..regions.len())
+            .filter(|&k| !m.fill(k, &p).is_empty())
+            .collect();
+        assert_eq!(printed, [5, 6, 7, 8]);
+    }
+
+    #[test]
+    fn painted_contact_uses_the_facet_height_and_the_next_safe_top() {
+        let regions = post_and_table(7, 2, 4.0, 20.0);
+        let cache = MaskCache::new(&regions, 0.2, 12);
+        let paint = PaintRegions {
+            enforcers: vec![PaintSpan {
+                footprint: square(10., 5., 15., 10.),
+                bottom: 1.2,
+                top: 1.2,
+            }],
+            blockers: Vec::new(),
+        };
+        let heights = [0.2, 0.2, 0.2, 0.2, 0.2, 0.1, 0.1, 0.2, 0.2];
+        for style in [Style::Normal, Style::Tree] {
+            let mut p = SupportParams {
+                style,
+                painted_only: true,
+                ..SupportParams::new(0.4)
+            };
+            for (gap, expected) in [(0., 6), (0.2, 4), (0.21, 3)] {
+                p.z_gap = gap;
+                let m = Supports::build_with_paint(&regions, &cache, &p, &heights, Some(&paint));
+                assert_eq!(
+                    (0..regions.len()).rfind(|&k| !m.fill(k, &p).is_empty()),
+                    Some(expected)
+                );
+            }
+        }
     }
 
     #[test]

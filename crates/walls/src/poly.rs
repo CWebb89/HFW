@@ -22,7 +22,8 @@
 use std::collections::HashMap;
 
 use hfw_kernel::{
-    difference_rings, offset_rings, ring_signed_area, Bounds, Join, Region, SegIndex, V2,
+    difference_rings, offset_rings, ring_signed_area, seg_closest, Bounds, Join, Region, SegIndex,
+    V2,
 };
 
 use crate::params::Params;
@@ -44,12 +45,12 @@ pub(crate) fn generate(region: &Region, p: &Params) -> Output {
 }
 
 /// Generates the same ladder, then prints what it left uncovered.
-pub(crate) fn generate_with_gaps(region: &Region, p: &Params) -> Output {
+pub(crate) fn generate_with_gaps(region: &Region, p: &Params, fill: &[Line]) -> Output {
     let all = std::time::Instant::now();
     let (mut lines, uncovered, mut stats) = ladder(region, p, true);
     if p.gap_fill || lines.is_empty() {
         let t = std::time::Instant::now();
-        gap_fill(&uncovered, p, &mut lines, &mut stats);
+        gap_fill(&uncovered, p, fill, &mut lines, &mut stats);
         stats.ms_gap = t.elapsed().as_secs_f64() * 1e3;
     }
     stats.ms_total = all.elapsed().as_secs_f64() * 1e3;
@@ -440,7 +441,17 @@ const MIN_STRAND_OF_FLOOR: f64 = 0.5;
 /// Fills the uncovered remainder of a layer where it is narrower than a bead.
 /// A gap can be as narrow as half a bead even when the profile's minimum
 /// loop width is larger. The feature floor still applies.
-pub(crate) fn gap_fill(rest: &[Vec<V2>], p: &Params, out: &mut Vec<Line>, stats: &mut Stats) {
+///
+/// A straight run can simplify to just two endpoints. If corner contact
+/// removes the entire run, retry its original samples after all regular
+/// lanes and solid rows are known. This never displaces an accepted strand.
+pub(crate) fn gap_fill(
+    rest: &[Vec<V2>],
+    p: &Params,
+    fill: &[Line],
+    out: &mut Vec<Line>,
+    stats: &mut Stats,
+) {
     if rest.is_empty() {
         return;
     }
@@ -458,12 +469,8 @@ pub(crate) fn gap_fill(rest: &[Vec<V2>], p: &Params, out: &mut Vec<Line>, stats:
     let mut claims = Claims::new();
     let mut arc = 0.0;
     let smallest_area = 0.25 * p.w * p.w;
-    // Strands this pass has already laid, with the width each one covers. A strip that is thinner
-    // than two beads is walked from both of the band's sides, and each side measures the same gap
-    // and lays the same strand down the middle of it: on a bar exactly three beads wide that is the
-    // middle bead printed twice. A run that lies inside a strand already laid is that second pass,
-    // and it is dropped.
-    let mut placed: Vec<(Vec<V2>, f64)> = Vec::new();
+    let mut placed = Vec::new();
+    let mut lost = Vec::new();
     for ring in &region.rings {
         if hfw_kernel::ring_signed_area(ring).abs() < smallest_area {
             continue;
@@ -479,75 +486,111 @@ pub(crate) fn gap_fill(rest: &[Vec<V2>], p: &Params, out: &mut Vec<Line>, stats:
             &mut claims,
         );
         for run in runs_of(&samples) {
-            if run.len() < 2 {
+            if run_length(&run) < 0.5 * p.w {
                 continue;
             }
-            let pts: Vec<V2> = run.iter().map(|s| s.centre).collect();
-            let widths: Vec<f64> = run.iter().map(|s| s.width).collect();
-            if length_of(&pts) < 0.5 * p.w {
+            let simple = simplified_run(&run, p);
+            let shortest = minimum_strand(&simple, p);
+            if run_length(&simple) < shortest {
                 continue;
             }
-            let (sp, sw) = simplify(&pts, &widths, p.simplify, 0.05 * p.w, false);
-            if sp.len() < 2 {
-                continue;
-            }
-            let widest_of = sw.iter().fold(0.0f64, |a, b| a.max(*b));
-            let shortest = (MIN_STRAND_OF_FLOOR * p.w_min).max(MIN_STRAND * widest_of);
-            if length_of(&sp) < shortest {
-                continue;
-            }
-            for piece in without_strands(&sp, &sw, &placed) {
-                if length_of(&piece.0) < shortest {
-                    continue;
+            let before = out.len();
+            for piece in without_strands(&simple, &placed) {
+                if run_length(piece) >= shortest {
+                    emit_strand(piece, widest, &mut placed, out, stats);
                 }
-                // A middle wider than the widest bead takes more than one strand. The lanes are cut
-                // here, on the finished piece, and not per boundary sample: a lane count that
-                // changed from sample to sample would make the strand jump between lanes and the
-                // polyline would zig-zag across the gap instead of running down it. On the piece the
-                // count is one number, so each lane is a smooth offset of one polyline.
-                let mean = piece.1;
-                let lanes = if mean > widest {
-                    (mean / widest).ceil() as usize
-                } else {
-                    1
-                };
-                let lane_width = mean / lanes as f64;
-                let offsets = lane_offsets(&piece.0, lane_width, lanes);
-                // The width the walk measured at each point, not one number for the whole strand.
-                // A strand that runs down a *tapering* gap is narrow at one end and wide at the
-                // other, and a single width either over-fills the narrow end or leaves the wide one
-                // short: measured on the taper fixture, this engine laid 21.6, 10.0 and 10.2 mm
-                // strands at a constant 0.28-0.33 mm where PrusaSlicer steps 0.56 -> 0.47 -> 0.38 ->
-                // 0.28 -> 0.19 along the same gap (docs/BUGS.md, "thin walls"). The writer already
-                // takes a width per point, so nothing downstream changes.
-                let widths: Vec<f64> = if lanes <= 1 {
-                    piece.2.clone()
-                } else {
-                    piece.2.iter().map(|w| w / lanes as f64).collect()
-                };
-                // A bead cannot be wider than a printable bead. The walk measures the gap at every
-                // point, and a local pinch reads wider than `w_max` even where the piece's mean is
-                // inside it - the lanes are cut from the mean - and the writer takes the width per
-                // point, so an unclamped sample leaves the nozzle as one bead 2.9 line widths wide.
-                // Measured on the Benchy with the widths following the gap: this engine emitted
-                // 1.15 mm gap-fill beads where PrusaSlicer's widest is 0.68 and OrcaSlicer's 0.65.
-                let widths: Vec<f64> = widths.iter().map(|w| w.min(widest)).collect();
-                for pts in offsets {
-                    stats.gaps += 1;
-                    stats.points += pts.len();
-                    placed.push((pts.clone(), lane_width));
-                    out.push(Line {
-                        pts,
-                        width: widths.clone(),
-                        closed: false,
-                        kind: Kind::Middle,
-                        flow: 1.0,
-                        overhang: 0.0,
-                        object: 0,
-                    });
+            }
+            if out.len() == before {
+                lost.push(run);
+            }
+        }
+    }
+    if !lost.is_empty() {
+        include_solid_rows(fill, &mut placed);
+        for run in lost {
+            for piece in without_strands(&run, &placed) {
+                let simple = simplified_run(piece, p);
+                if run_length(&simple) >= minimum_strand(&simple, p) {
+                    emit_strand(&simple, widest, &mut placed, out, stats);
                 }
             }
         }
+    }
+}
+
+/// Only a retry must yield to planned skin. Applying this mask to all gap
+/// strands would also cut established wall lanes at every skin crossing.
+fn include_solid_rows(fill: &[Line], placed: &mut Vec<(V2, V2, f64)>) {
+    for line in fill {
+        let n = line.pts.len();
+        if !matches!(line.kind, Kind::Solid | Kind::TopSolid)
+            || line.flow <= 0.0
+            || line.width.len() != n
+            || n < 2
+        {
+            continue;
+        }
+        for i in usize::from(!line.closed)..n {
+            let j = if i == 0 { n - 1 } else { i - 1 };
+            let width = line.width[i].min(line.width[j]);
+            placed.push((line.pts[j], line.pts[i], width));
+        }
+    }
+}
+
+fn run_length(run: &[Sample]) -> f64 {
+    run.windows(2).map(|s| s[0].centre.dist(s[1].centre)).sum()
+}
+
+fn minimum_strand(run: &[Sample], p: &Params) -> f64 {
+    let widest = run.iter().map(|s| s.width).fold(0.0, f64::max);
+    (MIN_STRAND_OF_FLOOR * p.w_min).max(MIN_STRAND * widest)
+}
+
+fn simplified_run(run: &[Sample], p: &Params) -> Vec<Sample> {
+    let pts: Vec<_> = run.iter().map(|s| s.centre).collect();
+    let widths: Vec<_> = run.iter().map(|s| s.width).collect();
+    let (pts, widths) = simplify(&pts, &widths, p.simplify, 0.05 * p.w, false);
+    pts.into_iter()
+        .zip(widths)
+        .map(|(centre, width)| Sample {
+            centre,
+            width,
+            primary: true,
+        })
+        .collect()
+}
+
+fn emit_strand(
+    piece: &[Sample],
+    widest: f64,
+    placed: &mut Vec<(V2, V2, f64)>,
+    out: &mut Vec<Line>,
+    stats: &mut Stats,
+) {
+    let pts: Vec<_> = piece.iter().map(|s| s.centre).collect();
+    let widths: Vec<_> = piece.iter().map(|s| s.width).collect();
+    let median = median_of(&widths);
+    let lanes = (median / widest).ceil().max(1.0) as usize;
+    let lane_width = median / lanes as f64;
+    let offsets = lane_offsets(&pts, lane_width, lanes);
+    let widths: Vec<f64> = widths
+        .iter()
+        .map(|w| (w / lanes as f64).min(widest))
+        .collect();
+    for pts in offsets {
+        stats.gaps += 1;
+        stats.points += pts.len();
+        placed.extend(pts.windows(2).map(|s| (s[0], s[1], lane_width)));
+        out.push(Line {
+            pts,
+            width: widths.clone(),
+            closed: false,
+            kind: Kind::Middle,
+            flow: 1.0,
+            overhang: 0.0,
+            object: 0,
+        });
     }
 }
 
@@ -603,61 +646,31 @@ fn lane_offsets(pts: &[V2], lane_width: f64, lanes: usize) -> Vec<Vec<V2>> {
     out
 }
 
-/// Cuts a strand where it would lie inside a strand already laid by this pass.
-///
-/// Returns the pieces that cover ground nothing else has: the point list split at the runs whose
-/// distance to an already-placed strand is under half the narrower of the two beads, with the widths
-/// cut the same way. A piece keeps a single width — the median of its own — because a strand laid
-/// inside another is a whole strand or none of it, never half.
-fn without_strands(
-    pts: &[V2],
-    widths: &[f64],
-    placed: &[(Vec<V2>, f64)],
-) -> Vec<(Vec<V2>, f64, Vec<f64>)> {
-    if placed.is_empty() {
-        return vec![(pts.to_vec(), median_of(widths), widths.to_vec())];
+/// Split wherever a sample lies within half the narrower bead of a placed
+/// segment. Keep the width samples with each remaining interval.
+fn without_strands<'a>(run: &'a [Sample], placed: &[(V2, V2, f64)]) -> Vec<&'a [Sample]> {
+    let mut bounds = Bounds::empty();
+    for sample in run {
+        bounds.add(sample.centre);
     }
-    let mut runs: Vec<Vec<usize>> = vec![Vec::new()];
-    for i in 0..pts.len() {
-        let w = widths[i];
-        let clear = placed.iter().all(|(line, lw)| {
-            let half = 0.5 * w.min(*lw);
-            nearest_on(line, pts[i]) > half
-        });
-        if clear {
-            runs.last_mut().expect("a run is open").push(i);
-        } else if !runs.last().expect("a run is open").is_empty() {
-            runs.push(Vec::new());
-        }
-    }
-    let mut out = Vec::new();
-    for run in runs {
-        if run.len() < 2 {
-            continue;
-        }
-        let piece: Vec<V2> = run.iter().map(|&i| pts[i]).collect();
-        let ww: Vec<f64> = run.iter().map(|&i| widths[i]).collect();
-        let w = median_of(&ww);
-        out.push((piece, w, ww));
-    }
-    out
-}
-
-/// Distance from a point to the nearest segment of a polyline.
-fn nearest_on(line: &[V2], q: V2) -> f64 {
-    let mut best = f64::INFINITY;
-    for w in line.windows(2) {
-        let (a, b) = (w[0], w[1]);
-        let ab = b - a;
-        let len2 = ab.x * ab.x + ab.y * ab.y;
-        let t = if len2 > 0.0 {
-            (((q - a).x * ab.x + (q - a).y * ab.y) / len2).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        best = best.min(q.dist(a + V2::new(ab.x * t, ab.y * t)));
-    }
-    best
+    let nearby: Vec<_> = placed
+        .iter()
+        .copied()
+        .filter(|&(a, b, width)| {
+            let reach = bounds.grown(0.5 * width);
+            a.x.min(b.x) <= reach.max.x
+                && a.x.max(b.x) >= reach.min.x
+                && a.y.min(b.y) <= reach.max.y
+                && a.y.max(b.y) >= reach.min.y
+        })
+        .collect();
+    run.split(|sample| {
+        nearby.iter().any(|&(a, b, width)| {
+            seg_closest(sample.centre, a, b).0 <= 0.5 * sample.width.min(width)
+        })
+    })
+    .filter(|piece| piece.len() >= 2)
+    .collect()
 }
 
 fn median_of(values: &[f64]) -> f64 {
@@ -837,14 +850,6 @@ fn runs_of(samples: &[Sample]) -> Vec<Vec<Sample>> {
     runs
 }
 
-fn length_of(pts: &[V2]) -> f64 {
-    let mut s = 0.0;
-    for i in 1..pts.len() {
-        s += pts[i - 1].dist(pts[i]);
-    }
-    s
-}
-
 fn cell_of(p: V2, size: f64) -> (i64, i64) {
     ((p.x / size).floor() as i64, (p.y / size).floor() as i64)
 }
@@ -852,6 +857,101 @@ fn cell_of(p: V2, size: f64) -> (i64, i64) {
 #[cfg(test)]
 mod gap_strand_tests {
     use super::*;
+
+    fn frame_at(x: f64) -> Region {
+        let frame = |d: f64| {
+            vec![
+                V2::new(x + d, 26.0 - d),
+                V2::new(x + d, 10.0 + d),
+                V2::new(x + 20.0 - d, 10.0 + d),
+                V2::new(x + 20.0 - d, 26.0 - d),
+            ]
+        };
+        let mut hole = frame(2.0);
+        hole.reverse();
+        Region::new(vec![frame(0.0), hole])
+    }
+
+    #[test]
+    fn recovered_middle_leaves_planned_skin_alone() {
+        let x = 10.018573;
+        let region = frame_at(x);
+        let p = Params::new(0.4, 2);
+        for kind in [Kind::Solid, Kind::TopSolid, Kind::Infill] {
+            let fill = Line {
+                pts: vec![V2::new(x + 1.0, 11.08), V2::new(x + 19.0, 11.08)],
+                width: vec![0.4; 2],
+                closed: false,
+                kind,
+                flow: 1.0,
+                overhang: 0.0,
+                object: 0,
+            };
+            let output = crate::generate_with_fill(&region, &p, crate::WallMode::Hfw, &[fill]);
+            let has_middle = |y| {
+                let probe = V2::new(x + 10.0, y);
+                output.lines.iter().any(|line| {
+                    line.kind == Kind::Middle
+                        && line
+                            .pts
+                            .windows(2)
+                            .any(|s| seg_closest(probe, s[0], s[1]).0 < 0.1)
+                })
+            };
+            assert_eq!(has_middle(11.0), kind == Kind::Infill);
+            assert!(has_middle(25.0));
+        }
+    }
+
+    #[test]
+    fn corner_contact_keeps_one_middle_pass_on_each_frame_side() {
+        for x in [10.018566, 10.018573] {
+            let region = frame_at(x);
+            let output = generate_with_gaps(&region, &Params::new(0.4, 2), &[]);
+            for probe in [
+                V2::new(x + 10.0, 11.0),
+                V2::new(x + 10.0, 25.0),
+                V2::new(x + 1.0, 18.0),
+                V2::new(x + 19.0, 18.0),
+            ] {
+                let count = output
+                    .lines
+                    .iter()
+                    .filter(|line| line.kind == Kind::Middle)
+                    .filter(|line| {
+                        line.pts
+                            .windows(2)
+                            .any(|s| seg_closest(probe, s[0], s[1]).0 < 0.1)
+                    })
+                    .count();
+                assert_eq!(count, 1, "frame at X={x}, probe {probe:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn covered_ends_and_an_interior_overlap_leave_only_the_clear_intervals() {
+        let at = |i: usize| V2::new(i as f64 * 0.125, 0.0);
+        let run: Vec<_> = (0..=80)
+            .map(|i| Sample {
+                centre: at(i),
+                width: 0.4,
+                primary: true,
+            })
+            .collect();
+        let placed = [
+            (at(0), at(4), 0.4),
+            (at(36), at(44), 0.4),
+            (at(76), at(80), 0.4),
+        ];
+        let pieces = without_strands(&run, &placed);
+        assert_eq!(pieces.len(), 2);
+        assert_eq!(pieces[0][0].centre, at(6));
+        assert_eq!(pieces[0].last().unwrap().centre, at(34));
+        assert_eq!(pieces[1][0].centre, at(46));
+        assert_eq!(pieces[1].last().unwrap().centre, at(74));
+        assert!(without_strands(&run, &[(at(80), at(0), 0.4)]).is_empty());
+    }
 
     /// A strand down a *tapering* gap changes width along its length.
     ///
@@ -872,7 +972,7 @@ mod gap_strand_tests {
             V2::new(0.0, 1.0),
         ]]);
         let p = Params::new(0.4, 0);
-        let out = generate_with_gaps(&wedge, &p);
+        let out = generate_with_gaps(&wedge, &p, &[]);
         let strands: Vec<&Line> = out
             .lines
             .iter()

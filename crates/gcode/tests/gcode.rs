@@ -487,6 +487,104 @@ fn short_layers_are_slowed_for_cooling() {
 }
 
 #[test]
+fn restart_order_rejects_the_benchy_deck_sequence_even_when_balanced() {
+    let mut cfg = voron();
+    cfg.retract_len = 0.8;
+    let start = "M109 S215\nM83\n;LAYER_CHANGE\nG0 X177 Y188.312 Z0.2 F12000\n";
+    let travel = "G0 X175.038 Y186.650 F12000\n";
+    let print = "G1 X170.938 Y182.550 E0.16355 F4800\n";
+    for (pull, restore) in [
+        ("G1 E-0.80000 F2100\n", "G1 E0.80000 F2100\n"),
+        ("G10\n", "G11\n"),
+        (
+            "M82\nG92 E1\nG1 E0.2 F2100\nG92 E0\n",
+            "G1 E0.8 F2100\nG92 E0\n",
+        ),
+    ] {
+        let good = format!("{start}{pull}{travel}{restore}{print}");
+        let report = verify(&good, &cfg);
+        assert!(report.ok(), "{:?}", report.errors);
+        let bad = format!("{start}{pull}{travel}{print}{restore}");
+        let report = verify(&bad, &cfg);
+        assert!(
+            report.errors.iter().any(|s| s.contains("while retracted")),
+            "{bad}: {:?}",
+            report.errors
+        );
+    }
+}
+
+#[test]
+fn restart_order_tracks_partial_restores_across_layers_and_resets() {
+    let mut cfg = voron();
+    cfg.retract_len = 0.8;
+    let start = "M109 S215\nM83\nG0 X10 Y10 Z0.2 F12000\nG1 E0.8\nG1 E-0.8\n;LAYER_CHANGE\nG92 E0\nG1 E0.3\n";
+    let print = "G1 X20 Y10 E0.30 F1800\n";
+    let bad = verify(&format!("{start}{print}"), &cfg);
+    assert!(bad.errors.iter().any(|s| s.contains("while retracted")));
+    let good = verify(&format!("{start}G1 E0.5\n{print}G1 E-0.8\n"), &cfg);
+    assert!(good.ok(), "{:?}", good.errors);
+}
+
+#[test]
+fn wipe_marker_cannot_excuse_a_move_beyond_the_bead() {
+    let cfg = voron();
+    let start =
+        "M109 S215\nM83\n;LAYER_CHANGE\nG0 X10 Y10 Z0.2 F12000\nG1 X11 Y10 E0.03 F1800\n;WIPE\n";
+    let good = verify(&format!("{start}G1 X10 Y10 F12000\n"), &cfg);
+    assert!(good.ok(), "{:?}", good.errors);
+    for end in ["X9 Y10", "X10 Y11", "X12 Y10"] {
+        let bad = verify(&format!("{start}G1 {end} F12000\n"), &cfg);
+        assert!(bad.errors.iter().any(|s| s.contains("wipe leaves")));
+    }
+}
+
+#[test]
+fn restart_order_primes_at_destination_in_the_plan_and_file() {
+    let mut cfg = voron();
+    cfg.retract_min_travel = 0.6;
+    cfg.retract_len = 0.8;
+    let job = small_job(&cfg);
+    for (firmware, relative, layer_change) in [
+        (false, true, true),
+        (false, false, false),
+        (true, true, true),
+    ] {
+        cfg.firmware_retraction = firmware;
+        cfg.relative_e = relative;
+        cfg.retract_layer_change = layer_change;
+        let gcode = generate(&job.layers, &cfg, None).unwrap();
+        let mut pulled = false;
+        let mut restarts = 0;
+        let mut prime = None;
+        for m in &gcode.moves.moves {
+            match m.kind {
+                MoveKind::Retract => {
+                    assert!(!pulled && prime.is_none(), "duplicate or premature restart");
+                    pulled = true;
+                }
+                MoveKind::Unretract => {
+                    assert!(pulled, "restart without retraction");
+                    pulled = false;
+                    prime = Some(m.end);
+                    restarts += 1;
+                }
+                MoveKind::Extrude => {
+                    assert!(!pulled, "printing while retracted");
+                    if let Some(at) = prime.take() {
+                        assert_eq!(at, m.start);
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(restarts > 1 && pulled && prime.is_none());
+        let report = verify(&gcode.text, &cfg);
+        assert!(report.ok(), "{:?}", report.errors);
+    }
+}
+
+#[test]
 fn retractions_are_balanced_and_bounded() {
     let cfg = voron();
     let (gcode, _) = make("sphere.stl", &cfg);
@@ -1419,6 +1517,28 @@ fn wipe_drags_the_nozzle_back_before_the_travel() {
             wipes += 1;
         }
     }
+    let report = verify(&gcode.text, &cfg);
+    assert!(report.ok(), "{:?}", report.errors);
+    assert_eq!(report.travel_crossings, gcode.stats.travel_crossings);
+    let mut bead = None;
+    let mut shortened = false;
+    for m in &gcode.moves.moves {
+        match m.kind {
+            MoveKind::Extrude => bead = Some(m),
+            MoveKind::Wipe => {
+                let last = bead.take().expect("wipe needs a fresh bead");
+                assert_eq!(m.start, last.end);
+                let length = (last.start[0] - last.end[0]).hypot(last.start[1] - last.end[1]);
+                if length < cfg.wipe_distance {
+                    assert_eq!(m.end, last.start);
+                    shortened = true;
+                }
+            }
+            MoveKind::Travel => bead = None,
+            _ => {}
+        }
+    }
+    assert!(shortened, "no wipe exercised a short final segment");
     assert!(wipes > 0, "no wipe move follows a retraction");
     assert!(gcode.stats.travel_mm > 0.0);
 }
@@ -1429,6 +1549,8 @@ fn unretraction_uses_its_own_speed_and_extra_prime() {
     cfg.deretract_speed = 20.0;
     cfg.retract_restart_extra = 0.1;
     let (gcode, _) = make("sphere.stl", &cfg);
+    let report = verify(&gcode.text, &cfg);
+    assert!(report.ok(), "{:?}", report.errors);
     assert!(gcode.text.contains("F1200"), "deretract speed missing");
     let mut unretracts = 0.0;
     for line in gcode.text.lines() {
@@ -2220,6 +2342,9 @@ fn volumetric_e_writes_cubic_millimetres_and_declares_the_diameter() {
             .contains(&format!("M200 D{}", cfg.filament_diameter)),
         "volumetric E needs the diameter declared"
     );
+    let pull = cfg.retract_len * cfg.filament_area();
+    assert!(gcode.text.contains(&format!("G1 E-{pull:.5} ")));
+    assert!(gcode.text.contains(&format!("G1 E{pull:.5} ")));
     let mut largest: f64 = 0.0;
     for line in gcode
         .text

@@ -12,7 +12,7 @@
 
 use hfw_config::PrinterConfig;
 use hfw_geometry::Contour;
-use hfw_infill::{infill_layer as generate_infill, Combine};
+use hfw_infill::{infill_layer_with_below, Combine};
 use hfw_slicing::{LayerSchedule, LayerSpec, SliceError, SliceLayer};
 use hfw_support::SupportParams;
 use hfw_toolpath::{evaluate, evaluate_full, extruded_volume, PlannedLayer};
@@ -20,7 +20,10 @@ use hfw_walls::BrimSide;
 
 pub use hfw_geometry::{Contour as SliceContour, Point2};
 pub use hfw_kernel::{Region, V2};
+mod bead;
 mod settings_key;
+mod sparse_fragments;
+mod support_roots;
 pub use hfw_infill::{
     infill_layer, InfillParams, InfillParams as InfillSettings, IroningTarget, MaskCache,
     Pattern as InfillPattern, SkinPattern, VerticalShell,
@@ -63,7 +66,8 @@ pub struct Settings {
     pub every: usize,
     /// Sampling resolution for coverage metrics; `None` skips metrics.
     pub metrics_res: Option<f64>,
-    /// Keep the exact slice outline on each planned layer for inspection.
+    /// Keep the exact slice outline for inspection. Dynamic wall controls
+    /// also retain the outline as input for the next layer.
     pub keep_reference: bool,
     /// Fail the whole job on the first layer that cannot be closed.
     ///
@@ -128,8 +132,7 @@ pub struct Settings {
     /// Measure how much of each path hangs over air, so the writer can pick an
     /// overhang speed and an overhang fan.
     ///
-    /// Off by default: it costs one mask lookup per sampled vertex, and a profile
-    /// that never asks for an overhang speed cannot use the answer.
+    /// Off by default; local wall checks are only needed for dynamic controls.
     pub measure_overhang: bool,
     /// Nozzle diameter, in millimetres.
     ///
@@ -581,6 +584,8 @@ pub enum EngineError {
     /// planned twice, once per group, and the file would print every bead in it
     /// twice. Refused rather than silently weakened to a part.
     ModifierWithoutSettings,
+    /// Support must be planned once against the complete object.
+    ModifierSupportConflict,
 }
 
 impl From<SliceError> for EngineError {
@@ -605,6 +610,10 @@ impl std::fmt::Display for EngineError {
                 "spiral vase mode cannot carry support; clear one of the two"
             ),
             EngineError::Paint(message) => write!(f, "paint: {message}"),
+            EngineError::ModifierSupportConflict => write!(
+                f,
+                "support settings must be the same for the object and its modifiers"
+            ),
             EngineError::ModifierWithoutSettings => write!(
                 f,
                 "a modifier volume carries no settings, so there is nothing for it to modify"
@@ -674,6 +683,10 @@ pub struct JobStats {
     pub ms_infill: f64,
     /// Milliseconds spent generating support masks.
     pub ms_support: f64,
+    /// Some requested support could not be placed or connected to a permitted base.
+    pub support_incomplete: bool,
+    /// Filled support paths omitted for lack of contact with material below.
+    pub detached_support_paths: usize,
     /// Milliseconds spent measuring coverage.
     pub ms_metrics: f64,
     /// Milliseconds spent offsetting cross-sections for size compensation.
@@ -911,6 +924,8 @@ fn add_stats(total: &mut JobStats, extra: &JobStats) {
     total.ms_walls += extra.ms_walls;
     total.ms_infill += extra.ms_infill;
     total.ms_support += extra.ms_support;
+    total.support_incomplete |= extra.support_incomplete;
+    total.detached_support_paths += extra.detached_support_paths;
     total.ms_metrics += extra.ms_metrics;
     total.ms_offset += extra.ms_offset;
 }
@@ -1244,20 +1259,59 @@ fn run_with_paint(
     }
 
     apply_volumes(&mut regions, &schedule, volumes, settings)?;
+    let support_shape = (settings.support.is_some()
+        && volumes.iter().any(|v| v.kind == VolumeKind::Modifier))
+    .then(|| regions.clone());
     let mut modifiers = Vec::new();
     split_modifiers(&mut regions, &schedule, volumes, settings, &mut modifiers)?;
 
-    let mut base = plan_regions(&schedule, regions, settings, support_paint)?;
-    for (regions, modifier_settings) in modifiers {
-        base.absorb(plan_regions(&schedule, regions, &modifier_settings, None)?);
+    if modifiers
+        .iter()
+        .any(|(_, group)| group.support != settings.support)
+    {
+        return Err(EngineError::ModifierSupportConflict);
+    }
+    let mut base = plan_regions(&schedule, regions, settings, support_paint, support_shape)?;
+    for (regions, mut modifier_settings) in modifiers {
+        modifier_settings.support = None;
+        let extra = plan_regions(&schedule, regions, &modifier_settings, None, None)?;
+        if settings.measure_overhang {
+            for (layer, group) in base.layers.iter_mut().zip(&extra.layers) {
+                layer.reference.extend_from_slice(&group.reference);
+            }
+        }
+        base.absorb(extra);
     }
 
+    if let Some(sp) = &settings.support {
+        if settings.every <= 1 {
+            let start = std::time::Instant::now();
+            base.stats.detached_support_paths = support_roots::prune(&mut base.layers, sp);
+            base.stats.ms_support += start.elapsed().as_secs_f64() * 1e3;
+        }
+    }
+
+    if settings.measure_overhang {
+        for k in 1..base.layers.len() {
+            let (previous, current) = base.layers.split_at_mut(k);
+            if !current[0].vase {
+                annotate_walls(&mut current[0].paths, &previous[k - 1].reference);
+            }
+        }
+    }
+
+    let mut volume = (0.0, 0.0);
+    for layer in &base.layers {
+        let (w, i) = extruded_volume(&layer.paths, layer.height());
+        volume.0 += w;
+        volume.1 += i;
+    }
     Ok(Job {
         mesh_diagnostics: prepared.diagnostics(),
         repair,
         layers: base.layers,
         metrics: base.metrics,
-        volume: base.volume,
+        volume,
         stats: JobStats {
             triangles_tested: slices
                 .iter()
@@ -1291,8 +1345,6 @@ struct PlanPass {
     layers: Vec<PlannedLayer>,
     /// Per-layer coverage metrics, when the profile asks for them.
     metrics: Vec<Metrics>,
-    /// Perimeter volume and interior volume.
-    volume: (f64, f64),
     /// Counters and timings for this group.
     stats: JobStats,
     /// Largest per-layer wall generation time, in milliseconds.
@@ -1316,8 +1368,6 @@ impl PlanPass {
             slot.paths.extend(layer.paths);
             slot.recount();
         }
-        self.volume.0 += extra.volume.0;
-        self.volume.1 += extra.volume.1;
         add_stats(&mut self.stats, &extra.stats);
     }
 }
@@ -1326,19 +1376,71 @@ fn layer_height_mm(layer: &LayerSpec) -> f64 {
     (layer.print_z - layer.bottom_z) as f64 / 1e6
 }
 
+fn steps_out(cache: &MaskCache, k: usize) -> bool {
+    let air = cache.air_below_bits(k);
+    let own = cache.own_bits(k);
+    let (mut over, mut all) = (0usize, 0usize);
+    for (a, o) in air.iter().zip(&own) {
+        over += (a & o).count_ones() as usize;
+        all += o.count_ones() as usize;
+    }
+    all > 0 && over as f64 > 0.05 * all as f64
+}
+
+/// Resolve the wall band once, before either parallel pass reads it.
+fn layer_walls(
+    settings: &Settings,
+    schedule: &LayerSchedule,
+    cache: Option<&MaskCache>,
+    vase_base: usize,
+) -> Vec<WallParams> {
+    schedule
+        .layers()
+        .iter()
+        .enumerate()
+        .map(|(k, spec)| {
+            let mut wall = settings.wall_for_layer(spec);
+            if k == 0 {
+                wall = wall.scaled_to(settings.first_layer_width);
+            }
+            if settings.resolution > 0.0 {
+                wall.simplify = wall.simplify.max(settings.resolution);
+            }
+            if settings.spiral_vase && k >= vase_base {
+                wall.gap_fill = false;
+                return wall.with_walls(1);
+            }
+            let single = (k == 0 && settings.one_perimeter_first_layer)
+                || match settings.one_perimeter_top.as_str() {
+                    "topmost" => k + 1 == schedule.len(),
+                    "top" => cache.is_some_and(|c| c.top_bits(k).iter().any(|word| *word != 0)),
+                    _ => false,
+                };
+            if settings.extra_perimeters && k >= 2 && cache.is_some_and(|c| steps_out(c, k)) {
+                wall.walls += 1;
+            }
+            if single {
+                wall.walls = wall.walls.min(1);
+            }
+            wall
+        })
+        .collect()
+}
+
 /// Plans walls, skin, support and infill for one settings group over a whole stack.
 fn plan_regions(
     schedule: &LayerSchedule,
     mut regions: Vec<Region>,
     settings: &Settings,
     support_paint: Option<&PaintRegions>,
+    mut support_shape: Option<Vec<Region>>,
 ) -> Result<PlanPass, EngineError> {
     let step = settings.every.max(1);
 
     let t_offset = std::time::Instant::now();
     compensate_all(&mut regions, settings)?;
     let ms_offset = t_offset.elapsed().as_secs_f64() * 1e3;
-    let mut cache =
+    let cache =
         if settings.infill.is_some() || settings.support.is_some() || settings.measure_overhang {
             let needed = settings
                 .infill
@@ -1364,12 +1466,20 @@ fn plan_regions(
 
     let heights: Vec<f64> = schedule.layers().iter().map(layer_height_mm).collect();
     let support_ms;
-    let supports = match (settings.support.as_ref(), cache.as_mut()) {
+    let supports = match (settings.support.as_ref(), cache.as_ref()) {
         (Some(sp), Some(cache)) => {
             let t = std::time::Instant::now();
+            let whole;
+            let (shape, support_cache) = if let Some(shape) = support_shape.as_mut() {
+                compensate_all(shape, settings)?;
+                whole = MaskCache::new(shape, cache.grid().grid.h, sp.interface_layers + 2);
+                (shape.as_slice(), &whole)
+            } else {
+                (regions.as_slice(), cache)
+            };
             let masks = hfw_support::Supports::build_with_paint(
-                &regions,
-                cache,
+                shape,
+                support_cache,
                 sp,
                 &heights,
                 support_paint,
@@ -1391,6 +1501,9 @@ fn plan_regions(
     let mut layers = Vec::with_capacity(schedule.len());
     let mut stats = JobStats {
         ms_support: support_ms,
+        support_incomplete: supports
+            .as_ref()
+            .is_some_and(hfw_support::Supports::incomplete),
         ms_offset,
         layers: schedule.len(),
         ..JobStats::default()
@@ -1412,24 +1525,32 @@ fn plan_regions(
     // Infill only reads the mask cache, which never changes once built, so the
     // layers are filled in one wave of their own instead of one after another.
     // On a benchy that is half the remaining serial time.
+    let selected = |k: usize| k % step == 0 || k == last;
+    let scheduled = |k: usize| selected(k) && !regions[k].is_empty();
+    let walls = layer_walls(settings, schedule, cache.as_ref(), vase_base);
     let t_infill = std::time::Instant::now();
     let mut infill_for = {
         let fill = |k: usize| -> Option<Vec<Path>> {
             let ip = settings.infill.as_ref()?;
             let cache = cache.as_ref()?;
-            if regions[k].is_empty() || (k % step != 0 && k != last) {
+            if !scheduled(k) {
                 return None;
             }
             if settings.spiral_vase && k >= vase_base {
                 return None;
             }
-            let layer_ip = if k == 0 && settings.first_layer_width > 0.0 {
-                ip.scaled_to(settings.first_layer_width)
-            } else {
-                *ip
-            };
             let layer = &schedule.layers()[k];
-            let wall = settings.wall_for_layer(layer);
+            let wall = &walls[k];
+            let fill_params = |index: usize| {
+                let mut params = *ip;
+                params.layer_height = walls[index].layer_height;
+                if index == 0 {
+                    params = params.scaled_to(settings.first_layer_width);
+                }
+                params
+            };
+            let layer_ip = fill_params(k);
+            let below = k.saturating_sub(1);
             let print_z = layer.print_z as f64 / 1e6;
             let mut lines: Vec<Path> = Vec::new();
             if settings.extra_perimeters_overhangs {
@@ -1437,7 +1558,7 @@ fn plan_regions(
                     &regions[k],
                     cache,
                     k,
-                    &wall,
+                    wall,
                     &layer_ip,
                 ));
             }
@@ -1446,13 +1567,13 @@ fn plan_regions(
                 extra: c.extra.as_slice(),
                 layers: c.layers,
             });
-            lines.extend(generate_infill(
+            lines.extend(infill_layer_with_below(
                 &regions[k],
                 cache,
                 k,
                 print_z,
-                &wall,
-                &layer_ip,
+                (wall, &layer_ip),
+                (&walls[below], &fill_params(below)),
                 combine.as_ref(),
             ));
             if settings.ironing && ironing_covers(settings.ironing_target, k + 1 == regions.len()) {
@@ -1482,60 +1603,15 @@ fn plan_regions(
     };
     stats.ms_infill += t_infill.elapsed().as_secs_f64() * 1e3;
 
-    let steps_out: Vec<bool> = if settings.extra_perimeters {
-        regions
-            .iter()
-            .enumerate()
-            .map(|(k, region)| {
-                if k < 2 || region.is_empty() {
-                    return false;
-                }
-                let Some(cache) = cache.as_mut() else {
-                    return false;
-                };
-                let air = cache.air_below_bits(k);
-                let own = cache.own_bits(k);
-                let (mut over, mut all) = (0usize, 0usize);
-                for (a, o) in air.iter().zip(&own) {
-                    over += (a & o).count_ones() as usize;
-                    all += o.count_ones() as usize;
-                }
-                all > 0 && over as f64 > 0.05 * all as f64
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let one_wall: Vec<bool> =
-        if settings.one_perimeter_first_layer || !settings.one_perimeter_top.is_empty() {
-            (0..regions.len())
-                .map(|k| {
-                    if k == 0 && settings.one_perimeter_first_layer {
-                        return true;
-                    }
-                    match settings.one_perimeter_top.as_str() {
-                        "topmost" => k + 1 == regions.len(),
-                        "top" => match cache.as_mut() {
-                            Some(cache) => cache.top_bits(k).iter().any(|word| *word != 0),
-                            None => false,
-                        },
-                        _ => false,
-                    }
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
     let wall_for = |k: usize| -> Result<Option<WallPass>, EngineError> {
-        if regions[k].is_empty() || (k % step != 0 && k != last) {
+        if !scheduled(k) {
             return Ok(None);
         }
-        let mut wall = settings.wall_for_layer(&schedule.layers()[k]);
         let mut lines = Vec::new();
         if k == 0 && settings.brim_loops > 0 {
             lines.extend(hfw_walls::brim(
                 &regions[k],
-                &wall,
+                &settings.wall_for_layer(&schedule.layers()[k]),
                 settings.brim_loops,
                 settings.brim_gap,
                 settings.brim_separation,
@@ -1543,23 +1619,8 @@ fn plan_regions(
             ));
         }
         let vase = settings.spiral_vase && k >= vase_base;
-        if vase {
-            wall.walls = 1;
-            wall.gap_fill = false;
-        }
-        if k == 0 && settings.first_layer_width > 0.0 {
-            wall = wall.scaled_to(settings.first_layer_width);
-        }
-        if settings.resolution > 0.0 {
-            wall.simplify = wall.simplify.max(settings.resolution);
-        }
-        if !vase && steps_out.get(k).copied().unwrap_or(false) {
-            wall = wall.with_walls(wall.walls + 1);
-        }
-        if !vase && one_wall.get(k).copied().unwrap_or(false) && wall.walls > 1 {
-            wall = wall.with_walls(1);
-        }
-        let out = hfw_walls::generate(&regions[k], &wall, settings.mode);
+        let fill = infill_for[k].as_deref().unwrap_or_default();
+        let out = hfw_walls::generate_with_fill(&regions[k], &walls[k], settings.mode, fill);
         if vase {
             lines.extend(out.lines.into_iter().filter(|line| line.kind.is_wall()));
         } else {
@@ -1588,7 +1649,7 @@ fn plan_regions(
             bottom_z: spec.bottom_z as f64 / 1e6,
             slice_z: spec.slice_z as f64 / 1e6,
             print_z: spec.print_z as f64 / 1e6,
-            reference: if settings.keep_reference {
+            reference: if settings.keep_reference || settings.measure_overhang {
                 regions[k].rings.clone()
             } else {
                 Vec::new()
@@ -1601,6 +1662,12 @@ fn plan_regions(
 
         let vase_layer = settings.spiral_vase && k >= vase_base;
 
+        if selected(k) && !vase_layer {
+            if let (Some(masks), Some(sp)) = (supports.as_ref(), settings.support.as_ref()) {
+                planned.paths = masks.fill(k, sp);
+                stats.support_incomplete |= planned.paths.is_empty() && masks.has_body(k);
+            }
+        }
         let pass = match passes[k].take() {
             Some(result) => result?,
             None => None,
@@ -1619,12 +1686,8 @@ fn plan_regions(
                         hfw_toolpath::connect_open_fills(&mut planned.paths, 1.5 * settings.wall.w);
                     }
                 }
-                planned.recount();
                 layers.push(planned);
                 continue;
-            }
-            if let (Some(masks), Some(sp)) = (supports.as_ref(), settings.support.as_ref()) {
-                planned.paths.extend(masks.fill(k, sp));
             }
             planned.paths.extend(pass.lines);
             let layer_ms = pass.stats.ms_total;
@@ -1644,12 +1707,21 @@ fn plan_regions(
             if k > 0 {
                 hfw_toolpath::connect_open_fills(&mut planned.paths, 1.5 * settings.wall.w);
             }
-            planned.recount();
             if settings.measure_overhang {
                 if let Some(cache) = cache.as_ref() {
                     annotate_overhang(&mut planned.paths, cache, k);
                 }
             }
+        }
+        layers.push(planned);
+    }
+
+    if step == 1 && !settings.spiral_vase {
+        sparse_fragments::prune(&mut layers);
+    }
+    for (k, planned) in layers.iter_mut().enumerate() {
+        planned.recount();
+        if scheduled(k) && !planned.vase {
             if let Some(res) = settings.metrics_res {
                 let t2 = std::time::Instant::now();
                 let shell: Vec<hfw_walls::Line> = planned
@@ -1658,29 +1730,18 @@ fn plan_regions(
                     .filter(|l| l.kind.is_wall())
                     .cloned()
                     .collect();
-                let wall = settings.wall_for_layer(spec);
-                let mut m = evaluate(&regions[k], &shell, &wall, res);
-                let full = evaluate_full(&regions[k], &planned.paths, &wall, res);
+                let mut m = evaluate(&regions[k], &shell, &walls[k], res);
+                let full = evaluate_full(&regions[k], &planned.paths, &walls[k], res);
                 m.area_region = full.area_region;
                 metrics.push(m);
                 stats.ms_metrics += t2.elapsed().as_secs_f64() * 1e3;
             }
         }
-
-        layers.push(planned);
-    }
-
-    let mut volume = (0.0, 0.0);
-    for layer in &layers {
-        let (w, i) = extruded_volume(&layer.paths, layer.height());
-        volume.0 += w;
-        volume.1 += i;
     }
 
     Ok(PlanPass {
         layers,
         metrics,
-        volume,
         stats,
         worst_layer_ms: worst_ms,
         worst_layer,
@@ -1786,16 +1847,31 @@ fn close_group(
     });
 }
 
-/// Fills in the overhanging share of every path on layer `k`.
+/// Summarise each wall by length, including its closing edge. The writer
+/// uses the same cross-section again once the seam and direction are known.
+fn annotate_walls(paths: &mut [Path], below: &[Vec<V2>]) {
+    let index = hfw_kernel::RegionIndex::new(below);
+    for path in paths {
+        if !matches!(path.kind, PathKind::Side(_) | PathKind::Middle) {
+            continue;
+        }
+        let pts = &path.pts;
+        let mut air = 0.;
+        let mut length = 0.;
+        hfw_toolpath::overhang::visit(&index, pts, &path.width, path.closed, |span| {
+            let distance =
+                pts[span.edge].dist(pts[(span.edge + 1) % pts.len()]) * (span.end - span.start);
+            air += distance * span.air;
+            length += distance;
+        });
+        path.overhang = if length > 0. { air / length } else { 0. };
+    }
+}
+
+/// Fills in the overhanging share of non-wall paths on layer `k`.
 ///
-/// A point counts as overhanging when the layer below does not cover it. That is
-/// the same question the bridge classifier asks, minus the bridge: a bridge spans
-/// a named gap and is already its own feature, while an overhang is the wall or
-/// skin that leans out over air.
-///
-/// Sampling is bounded: at most eight points per path, so a 200 mm loop is
-/// measured by a sample rather than by every vertex. The number is a share of the
-/// path's own length, which is what the speed ladder and the fan ladder want.
+/// Retain path-level mask samples for fill and support. Walls are measured
+/// separately against the assembled cross-section after merging modifiers.
 fn annotate_overhang(paths: &mut [hfw_walls::Line], cache: &MaskCache, k: usize) {
     if k == 0 {
         for path in paths.iter_mut() {
@@ -1806,7 +1882,10 @@ fn annotate_overhang(paths: &mut [hfw_walls::Line], cache: &MaskCache, k: usize)
     let below = cache.below_bits(k);
     let grid = *cache.grid();
     for path in paths.iter_mut() {
-        if path.kind == hfw_walls::Kind::Bridge || path.kind == hfw_walls::Kind::BridgeAnchor {
+        if matches!(
+            path.kind,
+            PathKind::Bridge | PathKind::BridgeAnchor | PathKind::Side(_) | PathKind::Middle
+        ) {
             continue;
         }
         let points = sample_points(path);
@@ -1818,7 +1897,7 @@ fn annotate_overhang(paths: &mut [hfw_walls::Line], cache: &MaskCache, k: usize)
     }
 }
 
-/// Evenly spaced points along a path, the last one included for an open path.
+/// Sample open strokes by distance and closed non-wall paths by vertex index.
 fn sample_points(path: &hfw_walls::Line) -> Vec<hfw_kernel::V2> {
     const SAMPLES: usize = 8;
     let n = path.pts.len();
@@ -2144,6 +2223,40 @@ mod tests {
         assert!(
             after > 1.05 * before,
             "filling the hole should print more material: {before:.1} -> {after:.1} mm"
+        );
+    }
+
+    #[test]
+    fn wall_overhang_does_not_depend_on_extra_vertices_over_the_gap() {
+        let pier = |x| {
+            vec![
+                V2::new(x, 0.),
+                V2::new(x + 18., 0.),
+                V2::new(x + 18., 12.),
+                V2::new(x, 12.),
+            ]
+        };
+        let below = [pier(0.), pier(22.)];
+        let measure = |xs: &[f64]| {
+            let mut pts = vec![V2::new(0.2, 0.2)];
+            pts.extend(xs.iter().map(|&x| V2::new(x, 0.2)));
+            pts.extend([V2::new(39.8, 0.2), V2::new(39.8, 11.8), V2::new(0.2, 11.8)]);
+            let mut wall = Path {
+                kind: PathKind::Side(0),
+                width: vec![0.4; pts.len()],
+                pts,
+                closed: true,
+                flow: 1.,
+                overhang: 0.,
+                object: 0,
+            };
+            annotate_walls(std::slice::from_mut(&mut wall), &below);
+            wall.overhang * wall.length()
+        };
+        let lengths = [measure(&[]), measure(&[19., 20., 21.])];
+        assert!(
+            lengths.iter().all(|&mm| (mm - 8.).abs() < 0.1),
+            "{lengths:?}"
         );
     }
 

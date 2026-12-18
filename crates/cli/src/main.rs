@@ -57,7 +57,8 @@ Slice:
   --z <mm>                    Slice and plan one plane at this height.
   --svg <path>                Write the single-layer SVG here.
   --layer-height <mm>         Regular layer height; plans the whole stack.
-  --first-layer-height <mm>   First layer height (default: layer height).
+  --first-layer-height <mm>   First model layer (default: profile, else regular height).
+                              Raft thickness stays at the profile's first-layer height.
   --out-dir <folder>          Write layer SVGs, manifest.csv and job_report.txt.
                               Optional: a run that only writes G-code skips them.
 
@@ -369,6 +370,11 @@ impl Options {
         self.profile = Some(path);
         self.profile_config = Some(config);
         self.preset_report = Some(report);
+    }
+
+    fn apply_export_heights(&self, cfg: &mut PrinterConfig) {
+        cfg.layer_height = self.layer_height.unwrap_or(cfg.layer_height);
+        cfg.first_layer_height = self.first_layer_height.unwrap_or(cfg.first_layer_height);
     }
 
     fn apply_overrides(&mut self) {
@@ -1154,6 +1160,15 @@ fn run_cli() -> Result<(), String> {
     run_stack(&o, &mesh, &plate, before, after, repair, total_scale)
 }
 
+fn report_support(job: &Job) {
+    if job.stats.detached_support_paths > 0 {
+        outln!("  warning: omitted {} support paths with no contact below; inspect the support preview.", job.stats.detached_support_paths);
+    }
+    if job.stats.support_incomplete {
+        outln!("  warning: incomplete support; some requested support could not be placed or reach a permitted base. Check gaps, blockers and build-plate-only settings before printing.");
+    }
+}
+
 /// Runs a plate file the app wrote: the document is the job, so nothing is arranged,
 /// nothing is merged and no setting is inferred from a filename.
 ///
@@ -1176,9 +1191,7 @@ fn run_plate(o: &Options, path: &Path) -> Result<(), String> {
         .layer_height
         .ok_or_else(|| "--plate needs --profile or --layer-height".to_owned())?;
     let first_layer_height = o.first_layer_height.unwrap_or(layer_height);
-    let bytes =
-        fs::read(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
-    let plate = hfw_plate::Plate::from_project(&bytes, o.settings.clone())
+    let plate = hfw_plate::Plate::open_project(path, o.settings.clone())
         .map_err(|error| format!("{}: {error}", path.display()))?;
     report_plate(&plate);
 
@@ -1200,6 +1213,7 @@ fn run_plate(o: &Options, path: &Path) -> Result<(), String> {
     let job = plate
         .slice_using(&settings, first_layer_height, layer_height, order)
         .map_err(|error| error.to_string())?;
+    report_support(&job);
     let names: Vec<String> = plate
         .objects()
         .iter()
@@ -1381,7 +1395,7 @@ fn load_plate(o: &Options, factors: [f64; 3]) -> Result<Vec<PlatePart>, String> 
         if is_3mf {
             let overrides = hfw_engine::three_mf_metadata(&path)
                 .map(|parts| hfw_config::object_overrides(&parts))
-                .unwrap_or_default();
+                .map_err(|error| format!("{}: {error}", path.display()))?;
             for object in hfw_engine::load_3mf_objects(&path).map_err(|error| error.to_string())? {
                 let override_ = overrides.iter().find(|override_| override_.id == object.id);
                 let name = match override_.and_then(|override_| override_.name.clone()) {
@@ -2122,11 +2136,27 @@ fn object_at(x: f64, y: f64, plate: &[PlatePart]) -> u16 {
     best
 }
 
+/// Verification checks the first physical extrusion, which may be the raft.
+fn first_extrusion_profile<'a>(
+    base: &'a PrinterConfig,
+    model: &'a PrinterConfig,
+) -> &'a PrinterConfig {
+    if model.raft_layers > 0 {
+        base
+    } else {
+        model
+    }
+}
+
 fn run_check(o: &Options, path: &PathBuf) -> Result<(), String> {
-    let cfg = o
+    let base = o
         .profile_config
         .as_ref()
         .ok_or_else(|| "--check-gcode needs --profile".to_owned())?;
+    let mut model = base.clone();
+    o.apply_export_heights(&mut model);
+    model.validate().map_err(|error| error.to_string())?;
+    let cfg = first_extrusion_profile(base, &model);
     let bytes =
         fs::read(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
     let text = if bytes.starts_with(&hfw_gcode::bgcode::MAGIC) {
@@ -2294,6 +2324,8 @@ fn run_single(
             vertices: after.vertices,
             triangles: after.triangles,
             mesh_volume: 0.0,
+            layer_height: o.settings.wall.layer_height,
+            first_layer_height: None,
             verify: None,
             gcode: None,
         };
@@ -2367,6 +2399,7 @@ fn run_stack(
         label_objects(&mut job, plate);
         job
     };
+    report_support(&job);
     if plate.len() > 1 {
         let names: Vec<&str> = plate.iter().map(|part| part.name.as_str()).collect();
         let order = if by_object {
@@ -2390,6 +2423,9 @@ fn run_stack(
     let mesh_volume = mesh.volume_mm3();
 
     let mut totals = JobTotals::default();
+    for layer in &job.layers {
+        totals.add(layer);
+    }
     if let Some(out_dir) = out_dir {
         fs::create_dir_all(out_dir)
             .map_err(|error| format!("could not create {}: {error}", out_dir.display()))?;
@@ -2398,11 +2434,10 @@ fn run_stack(
         manifest.push('\n');
         for layer in &job.layers {
             let path = out_dir.join(format!("layer_{:05}.svg", layer.index + 1));
-            fs::write(&path, layer.to_svg())
+            fs::write(&path, layer.diagnostic_svg(o.settings.keep_reference))
                 .map_err(|error| format!("could not write {}: {error}", path.display()))?;
             manifest.push_str(&layer.manifest_row());
             manifest.push('\n');
-            totals.add(layer);
         }
         let manifest_path = out_dir.join("manifest.csv");
         fs::write(&manifest_path, manifest)
@@ -2496,6 +2531,8 @@ fn run_stack(
             vertices: after.vertices,
             triangles: after.triangles,
             mesh_volume,
+            layer_height,
+            first_layer_height: Some(first_layer_height),
             verify: written.as_ref().map(|w| &w.report),
             gcode: written.as_ref().map(|w| (&w.stats, Some(w.path.as_path()))),
         };
@@ -2531,6 +2568,7 @@ fn write_gcode(o: &Options, job: &Job, path: &Path, positioned: bool) -> Result<
         .as_ref()
         .ok_or_else(|| "--gcode needs --profile".to_owned())?;
     let mut marked = base.clone();
+    o.apply_export_heights(&mut marked);
     marked.pause_heights = o.pause_at.clone();
     marked.colour_change_heights = o.colour_change_at.clone();
     marked.keep_position = positioned;
@@ -2555,7 +2593,7 @@ fn write_gcode(o: &Options, job: &Job, path: &Path, positioned: bool) -> Result<
     markers.extend(job.markers.iter().cloned());
     let mut in_layer = o.in_layer.clone();
     in_layer.extend(job.in_layer.iter().cloned());
-    let written = hfw_gcode::generate_with_extras(
+    let written = hfw_gcode::generate_with_raft_height(
         &job.layers,
         cfg,
         object,
@@ -2564,6 +2602,7 @@ fn write_gcode(o: &Options, job: &Job, path: &Path, positioned: bool) -> Result<
             markers: &markers,
             in_layer: &in_layer,
         },
+        base.first_layer_height,
     )
     .map_err(|error| error.to_string())?;
     for stroke in &in_layer {
@@ -2625,7 +2664,7 @@ fn write_gcode(o: &Options, job: &Job, path: &Path, positioned: bool) -> Result<
             s.top_z
         ),
     }
-    let report = hfw_gcode::verify(&written.text, cfg);
+    let report = hfw_gcode::verify(&written.text, first_extrusion_profile(base, cfg));
     for finding in cfg.audit() {
         outln!("  audit: {}", finding.line());
     }

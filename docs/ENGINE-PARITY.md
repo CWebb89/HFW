@@ -1,18 +1,15 @@
-# Engine parity — the capability checklist HFW is measured against
+# Engine capability checks — historical baseline
 
-HFW slices the plates of **NextLayer-rust** through its Rust API; the C ABI serves the frozen Qt
-application. This file is the pass/fail list for slicing parity with **libslic3r** — the engine
-inside PrusaSlicer and OrcaSlicer — so "is this engine right?" has an answer that is not a feeling.
+This is the software checklist recorded on 2026-12-09, not a release
+scorecard. Green means the named check passed at the time. It does not
+guarantee that a profile changes the correct moves or that the printed part
+is competitive. Later [reliability checks](RELIABILITY.md) caught and
+corrected problems in preset order, bridges, cooling and support.
+The restart regression also escaped the original checks.
 
-Two rules make it checkable:
-
-1. **Every item names how it is measured.** A line here that cannot be measured does not belong.
-2. **Parity is proved by comparison, not assertion.** Against two other slicers (`ORACLE.md`) and
-   against the reference dialect (`SETTINGS-LEDGER.md`).
-
-State below is checked against the code, dated **2026-12-09**. "Green" means the check runs and
-passes today. The per-setting count behind the green rows is **303 of 363 applicable settings**
-(83 %; 99 % of the 296 one extruder can use) — `SETTINGS-LEDGER.md`.
+For current results use [status](STATUS.md) and [physical observations](real-prints.md).
+For priorities use the [roadmap](ROADMAP.md). Compare other slicers by
+measurement, not by reading or linking their implementations.
 
 ## The list
 
@@ -26,7 +23,7 @@ passes today. The per-setting count behind the green rows is **303 of 363 applic
 | 6 | **Multi-extruder and toolchanger** | **deliberately deferred.** No hardware, no second caller. The 56 multi-material settings are `missing` or `n/a` in the ledger, and asking for one is refused by name |
 | 7 | **Tiled distance field** | **not started.** Four arrays per cell of the bounding box: a 200 mm plate at 0.05 mm is ~16 M cells and ~450 MB, refused by `MAX_FIELD_CELLS` rather than crashed. No output changes |
 | 8 | **Internal bridges over infill** | **green 2026-12-09.** A solid layer over sparse fill is tagged `Internal bridge` only where the layer below prints sparse fill (a solid layer, a `vertical_shell` band and a span all support it), and it is printed one nozzle diameter tall as both references print it. A span over air is a separate class with its own mask, so one cell is bridged once (`BUGS.md` B-7 §2, B-8) |
-| 9 | **Differential slice against libslic3r on a fixed corpus** | **green at the CLI level, not through libslic3r's API.** `scripts/corpus.py` holds six jobs, `--record` writes `corpus/baseline.json`, `--check` re-slices and fails on a 1 % move or a job outside its band; the gate runs `--check`. The oracles are run as programs, not linked. Item 9's own check — a corpus driven through libslic3r's API — is the remaining piece |
+| 9 | **Differential slice against libslic3r on a fixed corpus** | **green at the CLI level, not through libslic3r's API.** `scripts/corpus.py` holds six jobs, `--record` writes `corpus/baseline.json`, `--check` re-slices and fails on a 1 % move or a job outside its band; the standalone gate uses `--check-hfw` for HFW totals only. The optional oracles run as programs, not linked. Item 9's own check — a corpus driven through libslic3r's API — is the remaining piece |
 | 10 | **The in-layer G-code channel and per-role fan** | **green.** `hfw_plate_set_in_layer` carries strokes the model does not describe (a calibration band, its label, width, height, speed, G-code prefix) and the writer prints each as a real bead under `;TYPE:Custom`. `hfw_plate_set_markers` carries custom G-code, pause and colour change at a height, merged with the profile's own under one Z ordering. A tool-change marker is refused rather than emitted, because toolchange is deferred and `T{n}` would name a tool the engine cannot know exists. Every feature has its own fan duty |
 | 11 | **Painting and per-object layer heights** | **green for support, seam and layer heights; tool paint not started.** Per-triangle enforcer/blocker states on a mesh or plate object reach `supports::seed_masks`; a painted blocker removes every support line the bare slice built. An enforced facet pins the outer wall's seam to it; a blocked facet is never chosen. Both channels travel in the project file. Per-object `(z, height)` pairs merge the plate on Z, not on layer number |
 
@@ -47,8 +44,8 @@ lives inside the slicer.
 The machine's geometry is read under both spellings: `bed_shape` (PrusaSlicer) and
 `printable_area` / `printable_height` (Orca).
 
-**Check.** A setting is applied only if the output changes; a key or value that cannot be applied is
-refused with the reason. `--intake-json` writes the per-key report for a bundle job.
+**Acceptance check.** Compare the per-key `--intake-json` report for a bundle job with
+actual output. A key marked applied should change the intended moves when applicable.
 
 ### Per-object and per-region overrides (2)
 
@@ -75,35 +72,19 @@ layer where the references tag none.
 
 `scripts/corpus.py` is the fixed set of jobs the engine is held to: cube, sphere, stress-pattern,
 thin-wall, overhang-support and island-in-hole, each with its settings in `corpus/jobs.toml`.
-`--record` writes the baseline; `--check` compares both against the recorded past (1 % drift) and
-against the references (each job's band). The gate runs the check, so a change that quietly moves
-ten jobs cannot land.
+The gate runs `python3 scripts/corpus.py --check-hfw`: each HFW total must stay within
+1 % of its recorded value. No live reference is involved. The optional
+`fish scripts/benchmark-slicers.fish` also runs `python3 scripts/corpus.py --check`
+to check drift in the gap to the live reference mean and each job's tolerance band.
+Only `--record` writes the baseline.
 
-## The parity backlog
+## What the checklist cannot establish
 
-Every capability libslic3r has and this engine does not is enumerated in
-`docs/PARITY-BACKLOG.md`, generated from the same table that gives the application's panel its
-`capabilities` rows, so a control the UI disables and a row here cannot disagree.
+The [generated backlog](PARITY-BACKLOG.md) and [settings ledger](SETTINGS-LEDGER.md)
+inventory capabilities. A green helper test can still miss a final writer
+branch that bypasses the helper. Check exported moves against the resolved
+profile before claiming end-to-end support.
 
-What is left is small and named: text kerning/shaping/on-surface, hollowing (SLA — not an FFF
-feature of the reference), nesting on outlines, AMF reading, STEP import (blocked on an OCCT-class
-dependency), tool paint and MMU (blocked on hardware), plus the five settings rows and the tiled
-field above. Painting is off the list: support and seam channels are built, and
-`support = enforcers_only` works.
-
-The complement is what makes the backlog honest rather than decorative: no row is a setting the
-engine parses and ignores — MMU's keys are `missing` or `n/a` in `SETTINGS-LEDGER.md`, and asking
-for one is refused by name.
-
-## How the swap happens
-
-1. **Boundary first, in the application.** A narrow interface: accept a project (objects,
-   transforms, resolved settings), return G-code plus a report.
-2. **Both engines linked.** Ship with libslic3r as the default and HFW behind a flag, so every item
-   above is measured on real projects in the app.
-3. **Flip the default** when 1–9 are green.
-4. **Delete libslic3r** only after a release cycle with no regression reported.
-
-Step 4 is the only irreversible one. It does not change the application's licence: it stays
-AGPL-3.0 while it ships the OrcaSlicer-derived printer catalog, and what changes is that the G-code
-comes from this repository rather than a pinned upstream checkout.
+The historical engine-swap plan is retired. NextLayer-rust already calls
+HFW through Rust. The [application boundary](NEXTLAYER-BRIDGE.md) also
+describes the older Qt integration; its C ABI is not the live app path.

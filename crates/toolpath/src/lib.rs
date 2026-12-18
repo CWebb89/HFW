@@ -13,6 +13,7 @@
 #![forbid(unsafe_code)]
 
 pub mod metrics;
+pub mod overhang;
 
 use std::fmt::Write as _;
 
@@ -194,15 +195,61 @@ fn trim_start(line: &mut Line, d: f64) {
     }
     line.pts[0] = next + (head - next) * ((len - d) / len);
 }
+struct BridgeRow {
+    object: u16,
+    start: V2,
+    axis: V2,
+    length: f64,
+    radius: f64,
+}
+
+impl BridgeRow {
+    fn from_line(line: &Line) -> Option<Self> {
+        if line.kind != Kind::InternalBridge || line.closed {
+            return None;
+        }
+        let [a, b] = *line.pts.as_slice() else {
+            return None;
+        };
+        let length = a.dist(b);
+        (length > 0.0).then(|| Self {
+            object: line.object,
+            start: a,
+            axis: (b - a) * (1.0 / length),
+            length,
+            radius: 0.5 * line.width[0].min(line.width[1]),
+        })
+    }
+
+    /// The middle half of the link's width must run along the bead, with room
+    /// for both ends. A crossing or contact at an anchor does not count.
+    fn covers_turn(&self, a: V2, b: V2, width: f64) -> bool {
+        if self.axis.cross(b - a).abs() > 1e-9 {
+            return false;
+        }
+        let inside = |p: V2| {
+            let d = p - self.start;
+            let along = self.axis.dot(d);
+            along >= 0.5 * width
+                && along <= self.length - 0.5 * width
+                && self.axis.cross(d).abs() + 0.25 * width <= self.radius
+        };
+        inside(a) && inside(b)
+    }
+}
+
 /// Joins consecutive open fill strands into one stroke where their ends nearly meet.
 ///
 /// The link is a bead, so both rows give half a bead back at the end that joins: without
 /// that trim a 100 % cube carried 1.038 of its own volume, plastic printed twice in the
-/// corner every join sits in.
+/// corner every join sits in. Short rows cannot give that length back. If an
+/// internal bridge already runs under the whole untrimmed turn, keep the
+/// skin rows separate instead of adding another bead along the bridge.
 pub fn connect_open_fills(lines: &mut Vec<Line>, limit: f64) {
     if !(limit.is_finite() && limit > 0.0) {
         return;
     }
+    let bridges: Vec<_> = lines.iter().filter_map(BridgeRow::from_line).collect();
     let joinable = |k: Kind| matches!(k, Kind::Solid | Kind::TopSolid | Kind::Infill);
     let mut out: Vec<Line> = Vec::with_capacity(lines.len());
     for mut line in lines.drain(..) {
@@ -220,12 +267,24 @@ pub fn connect_open_fills(lines: &mut Vec<Line>, limit: f64) {
             }
             if let Some(last) = out.last_mut() {
                 let tail = last.pts[last.pts.len() - 1];
-                let gap = tail.dist(line.pts[0]);
+                let head = line.pts[0];
+                let gap = tail.dist(head);
                 let same = last.kind == line.kind && last.object == line.object && !last.closed;
                 if same && gap > 1e-9 && gap <= limit {
                     let width = last.width[last.width.len() - 1].min(line.width[0]);
                     trim_end(last, 0.5 * width);
                     trim_start(&mut line, 0.5 * width);
+                    if matches!(line.kind, Kind::Solid | Kind::TopSolid)
+                        && gap >= width
+                        && last.pts.last() == Some(&tail)
+                        && line.pts[0] == head
+                        && bridges.iter().any(|row| {
+                            row.object == line.object && row.covers_turn(tail, head, width)
+                        })
+                    {
+                        out.push(line);
+                        continue;
+                    }
                     last.pts.push(line.pts[0]);
                     last.width.push(width);
                     last.pts.extend(line.pts[1..].iter().copied());
@@ -302,8 +361,18 @@ impl PlannedLayer {
     /// Coordinates are written in millimetres with Y flipped so the drawing
     /// matches the printer's orientation.
     pub fn to_svg(&self) -> String {
+        self.diagnostic_svg(true)
+    }
+
+    /// Hide the outline without removing geometry needed for overhang planning.
+    pub fn diagnostic_svg(&self, show_reference: bool) -> String {
+        let reference = if show_reference {
+            self.reference.as_slice()
+        } else {
+            &[]
+        };
         let mut b = hfw_kernel::Bounds::empty();
-        for ring in &self.reference {
+        for ring in reference {
             for &p in ring {
                 b.add(p);
             }
@@ -327,9 +396,9 @@ impl PlannedLayer {
             b.min.x, -b.max.y
         );
         s.push_str("<rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/>");
-        if !self.reference.is_empty() {
+        if !reference.is_empty() {
             let mut d = String::new();
-            for ring in &self.reference {
+            for ring in reference {
                 for (i, p) in ring.iter().enumerate() {
                     let _ = write!(
                         d,
@@ -452,6 +521,58 @@ impl JobTotals {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn untrimmed_skin_turns_do_not_retrace_an_internal_bridge() {
+        let row = |a, b, kind| Line {
+            pts: vec![a, b],
+            width: vec![0.4; 2],
+            closed: false,
+            kind,
+            flow: 1.0,
+            overhang: 0.0,
+            object: 0,
+        };
+        let skin = |x| row(V2::new(x, 0.0), V2::new(x + 0.31, 0.31), Kind::TopSolid);
+        let bridge = |y| row(V2::new(1.0, y), V2::new(-1.0, y), Kind::InternalBridge);
+        let mut rows = vec![skin(0.505), skin(0.0), bridge(-0.088)];
+        rows[0].pts.reverse();
+        for vertical in [false, true] {
+            let mut paths = rows.clone();
+            if vertical {
+                for p in paths.iter_mut().flat_map(|l| &mut l.pts) {
+                    *p = p.perp();
+                }
+            }
+            let expected = paths.clone();
+            connect_open_fills(&mut paths, 0.6);
+            assert_eq!(paths.len(), 3);
+            for (path, original) in paths.iter().zip(expected) {
+                assert_eq!(path.pts, original.pts);
+                assert_eq!(path.kind, original.kind);
+            }
+        }
+
+        let mut other_object = bridge(-0.088);
+        other_object.object = 1;
+        let end = row(
+            V2::new(0.54, -0.088),
+            V2::new(-1.0, -0.088),
+            Kind::InternalBridge,
+        );
+        let crossing = row(
+            V2::new(0.25, -1.0),
+            V2::new(0.25, 1.0),
+            Kind::InternalBridge,
+        );
+        for control in [bridge(-0.225), bridge(-0.14), end, crossing, other_object] {
+            rows[2] = control;
+            let mut paths = rows.clone();
+            connect_open_fills(&mut paths, 0.6);
+            assert_eq!(paths.len(), 2);
+            assert_eq!(paths[0].pts.len(), 4);
+        }
+    }
 
     /// Two rows of a skin that meet end to end become one stroke, with the link trimmed
     /// out of both ends so the join does not print the corner twice.

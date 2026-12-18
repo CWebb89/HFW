@@ -51,7 +51,7 @@ There are three slicers on this machine, and they are used for different things.
 
 | program | what it is | how it is used here |
 |---|---|---|
-| **HFW** | our engine, `~/dev/HFW` | the thing being built |
+| **HFW** | our engine, this repository | the thing being built |
 | **PrusaSlicer** | a complete slicer built on libslic3r | an **oracle**: run it on the same model and settings, compare the plastic |
 | **OrcaSlicer** | another complete slicer built on libslic3r | a second oracle, because one is not enough to say which of two answers is right |
 
@@ -98,49 +98,32 @@ release build, 16 threads): cube **53 ms**, sphere **0.83 s**, the 150-layer str
 median of three). The reference slicers were last timed against an older build and are not
 quoted here; speed has not been the limiting factor since the wall rewrite.
 
-### 3b. Do the same settings do the same thing? — 98 % of the ones one extruder can use
+### 3b. Does the setting change the right move?
 
-The reference dialect defines **374 settings**. Of those, **363 apply to a machine with one
-extruder**; **303 change HFW's output** (83 %). Ignore the 56 that need a second extruder and it is
-**293 of 296 (99 %)**. (Eleven of the 374 are a second spelling of a setting beside them —
-`extrusion_width` for `line_width` — counted once.)
+The [settings ledger](SETTINGS-LEDGER.md) describes the intended coverage of
+the parser and engine. Generating the table does not exercise each setting
+on a part. For example, a helper can choose a speed for an internal bridge
+while the final writer uses the external bridge speed instead.
 
-That last sentence is the one to remember, because the 83 % is misleading: most of the missing 60
-are settings that mean nothing without a second extruder. The remaining three that a one-extruder
-print can feel are named in `SETTINGS-GAPS.md`: lightning infill, travel routing around the part,
-and the wipe-tower acceleration.
+The useful check is to give those paths different speeds and read the actual
+file. See the [motion findings](RELIABILITY.md) and the dated comparisons
+below. A setting can also work partially: changing the order of a wipe does
+not establish how much filament was retracted during it.
 
-**What "applied" means**: HFW reads the name, validates the value, and the value changes the
-G-code. A setting that is parsed and ignored would be counted as missing, not applied. The ledger
-is generated from the engine's own tables and the reference's config files
-(`tools/gen-settings-ledger.py`), and the gate checks it is current.
+### 3b-bis. Does the filament return before the next path?
 
-### 3b-bis. Does the nozzle stop and start in the middle of the print? — it lifts far less than it did
+A retract pulls filament back. After a travel the engine must restore it at the
+destination **before** starting the next printed line. The archived Benchys did
+this after printing the path. The amounts still balanced, so the old verifier
+passed them. Counting travels, crossings or filament totals cannot test order.
 
-A slice is not one line: it is thousands of strokes, and every time a stroke ends the nozzle stops
-extruding, travels to the next one and starts again. Plastic keeps oozing during that travel. On the
-first printed Benchy that happened **7 022 times with less than 1.5 mm of travel** — under the
-profile's retraction threshold, so nothing was pulled back, and the ooze landed on the surface as
-hairs. OrcaSlicer does it 2 805 times and PrusaSlicer 2 680, because both print a solid fill as one
-continuous stroke that turns at the edge into the next row, and this engine was printing each row on
-its own.
-
-Rows are now joined (`DECISION-37`), and the joins are counted by the plan so the reported volume
-still matches the file. The 2026-12-14 Benchy rebuild reports **839** travels crossing a printed
-perimeter and 21 026 mm of travel with the wet profile, and **1 083** crossings and 25 127 mm
-with the dry profile (4 304 mm of that is the 2 152 two-mm wipes), down from 1 263 crossings
-before islands and row joins (`hfw-cli --check-gcode`). The cost is real and small: the solid
-20 mm cube carries 1.0055 of its own
-volume (`cargo test --release -p hfw-engine --test pipeline solid_infill_reproduces`), because each
-join lays a bead in a corner the two rows already covered and solid rows now lap the shell.
-
-### 3c. Does it put down the same amount of plastic? — within about 2 %, and the gap is skin
+### 3c. How do commanded volumes compare?
 
 This is the number that gets quoted, so it needs the most care.
 
 **What the percentage is.** For each model, HFW, OrcaSlicer and PrusaSlicer slice the same file at
 the same layer height, infill density and wall count. The program then adds up the volume of
-plastic each one deposits. The gap is HFW's total against the average of the other two.
+plastic each one commands. The gap is HFW's total against OrcaSlicer.
 
 **What it is not.** It is not a score out of 100, and it is not "how much of libslic3r is copied".
 A model whose walls are exact and whose infill is exact but whose solid skin is 18 % light reads
@@ -172,44 +155,26 @@ measurement: on the torus it reads +442.9 % on 24.2 mm³ where the references de
 and the Benchy —48.6 %. Errors that point opposite ways mean one constant cannot fix them; the rule
 is the work (`BUGS.md` B-6).
 
-**How big is 2 % in the hand?** A 20 mm cube is 8 000 mm³ of plastic. 2 % of that is 160 mm³, which
-spread over its six faces is about **0.07 mm** — a fifth of a 0.2 mm layer. It is not a hole and it
-is not a visible gap; it is a surface that prints very slightly thin. A 19 % skin deficit on
-bridge30 is more visible: the top surface over sparse infill is thinner than the reference's, which can
-show as a slightly more translucent or less rigid top surface.
-
-### The one-line answer
-
-**HFW is a working one-extruder slicer whose walls and infill match the references within
-their own disagreement on the simple shapes; solid skin still swings by model (sphere +1.3 % to
-Benchy +24.3 % against OrcaSlicer, whose own class spread reaches 20 %); the 2026-12-14 print
-found the deck gaps that the solid-skin groove overlap fixes in source, pending a re-print; it has
-no multi-material, no STEP import, and no snug/organic supports; and 98 % of the settings a
-one-extruder machine can use do what the reference says.** That is much closer than the 83 %
-headline suggests and further away than "it slices" suggests, and both of those are true at once.
+The same volume can be distributed very differently. A missing line and a blob
+can cancel in the total. HFW is a working experimental engine, not a demonstrated
+print-quality match for the established engines. The [matched tower comparison](real-prints.md)
+showed no visible missed starts on either slicer. Surface pits on HFW remain
+unexplained. A result on towers is not a verdict on every model.
 
 ---
 
 ## 4. Why a percentage is not a score
 
-The 62 unapplied settings are not one kind of thing. `SETTINGS-GAPS.md` sorts them by what closing
-each would cost:
-
-| bucket | settings | what closing it needs |
-|---|---:|---|
-| Multi-material, toolchange and MMU | 56 | a second extruder. Nothing here means anything until HFW can drive two |
-| Algorithms still to write | 5 | real geometry or planning work |
-| Per-feature speeds and accelerations | 1 | the wipe tower's acceleration, which is also toolchange |
-| Everything else | 0 | closed |
-
-Adding the 56 multi-material rows to "one more table entry" tells you nothing about how finished
-the engine is. The bucket does. That is why `STATUS.md` quotes both 83 % and 98 %.
+A missing toolchanger feature and a speed setting that silently does
+nothing have very different consequences on a single-material machine.
+[Generated gaps](SETTINGS-GAPS.md) describe missing coverage; the
+[reliability register](RELIABILITY.md) covers problems in existing behaviour.
 
 Statuses in the ledger:
 
 | status | meaning |
 |---|---|
-| `applied` | HFW reads the name and the value changes the G-code |
+| `applied` | intended to affect output; check the emitted commands |
 | `partial` | HFW reads a related name but the meaning differs; the note says how |
 | `missing` | HFW has no name for it and will reject the key |
 | `n/a` | excluded with a written reason |
@@ -227,10 +192,11 @@ byte-identical G-code, which the gate checks).
 three on one layer, so a defect becomes "layer 33, class skin, 0.8 mm³" rather than "the sphere is
 3 % light". `docs/ORACLE.md` is the log of those measurements, newest first.
 
-The corpus (`scripts/corpus.py`) is the fixed set of jobs the engine is held to. `--record` writes
-the numbers into `corpus/baseline.json`; `--check` re-slices and fails if a job moved more than 1 %
-or left its band. The gate runs `--check`, so an engine change that quietly moves ten jobs cannot
-land.
+The gate runs `python3 scripts/corpus.py --check-hfw` to re-slice the fixed jobs with HFW
+alone. A total more than 1 % from its value in `corpus/baseline.json` fails the gate.
+The optional `fish scripts/benchmark-slicers.fish` runs the oracle and the full corpus
+`--check`, including drift against live references and each job's band. Only a deliberate
+`--record` replaces the baseline.
 
 ---
 
@@ -275,8 +241,8 @@ them. Against the two prints whose real duration was recorded, the estimate is w
 | project | in plain words | where it stands |
 |---|---|---|
 | **HFW** | the slicing engine: geometry in, verified G-code out | this document |
-| **NextLayer-rust** (`~/dev/NextLayer-rust`) | the live application: window, bed, settings, preview | slices through HFW's Rust API; device/printer link in progress |
-| **NextLayer (Qt)** (`~/dev/NextLayer`) | the frozen interface reference | still runs and slices through `hfw-cli`; used to compare screens |
+| **NextLayer-rust** | the live application: window, bed, settings, preview | slices through HFW's Rust API; device/printer link in progress |
+| **NextLayer (Qt)** | the frozen interface reference | still runs and slices through `hfw-cli`; used to compare screens |
 | **layer** | the printer control panel | released |
 | **LayerMind** | print health: records and explains a failure | frozen on purpose |
 

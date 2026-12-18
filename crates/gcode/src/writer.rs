@@ -12,6 +12,11 @@ use hfw_walls::{Kind, Line};
 use crate::error::GcodeError;
 use crate::move_plan::{MoveKind, MovePlan, PlannedLayerMoves, PlannedMove};
 use crate::route;
+use crate::sparse_start::Footprints;
+
+mod motion;
+mod overhang;
+mod top_rows;
 use crate::time::{Move as TimedMove, Planner, Tune};
 
 /// Print feature a path belongs to, in the order the machine prints it.
@@ -151,7 +156,7 @@ pub struct Path {
     pub feature: Feature,
     /// Print order rank; lower ranks print first.
     pub rank: i32,
-    /// Unsupported span this path bridges, in millimetres; 0 when it bridges none.
+    /// End-to-end bridge stroke length in millimetres, not the free gap; zero otherwise.
     pub span: f64,
     /// Extrusion multiplier for this path; 1.0 is normal flow.
     pub flow: f64,
@@ -312,7 +317,7 @@ fn step_sweep(centre: V2, from: V2, to: V2, clockwise: bool) -> f64 {
 
 /// Splits a path into straight moves and arcs.
 ///
-/// A run replaces a straight line only when every vertex it covers lies within
+/// A run replaces straight lines only when every chord it covers lies within
 /// `tolerance` of one circle, the turn is consistent in direction, and the run
 /// spans at least two segments. That is the difference between a curve and a
 /// staircase: a shape traced as forty chords comes out as a handful of arcs,
@@ -357,12 +362,22 @@ fn fit_runs(pts: &[V2], closed: bool, tolerance: f64) -> Vec<Run> {
         }
         let sign = turn.signum();
         let clockwise = sign < 0.0;
+        let fits = |from: V2, to: V2| {
+            (from - centre).cross(to - centre) * sign > 0.
+                && (centre.dist(to) - radius).abs() <= tolerance
+                && radius - hfw_kernel::seg_closest(centre, from, to).0 <= tolerance
+        };
+        if !fits(a, b) || !fits(b, c) {
+            runs.push(Run::Line { end: start + 1 });
+            start += 1;
+            continue;
+        }
         let mut sweep = step_sweep(centre, a, b, clockwise) + step_sweep(centre, b, c, clockwise);
         let mut end = start + 2;
         let mut outer = end;
         while end < last {
             let p = at(end + 1);
-            if (centre.dist(p) - radius).abs() > tolerance {
+            if !fits(at(end), p) {
                 break;
             }
             if turn_sign(at(end - 1), at(end), p).signum() != sign {
@@ -824,24 +839,8 @@ fn seam_index(pts: &[V2]) -> usize {
     best
 }
 
-/// Limits how fast the volumetric rate may change from one bead to the next.
-///
-/// The plastic in the nozzle is a spring: a bead that starts asking for three
-/// times the flow of the one before it arrives late and wide at its start. The
-/// reference dialects cap that change with a slope in cubic millimetres per
-/// second squared, per direction, and this is the same cap solved per bead.
-///
-/// A rate that would climb too fast is slowed; the bead's own duration grows as
-/// it slows, which is why the limit is the root of a quadratic rather than a
-/// division. A rate that would fall too fast is sped up toward the previous one,
-/// which is what the reference equaliser does too, and the result is capped by
-/// `max_speed` so the machine is never asked for more than it advertised.
-///
-/// The section is the *widest* the bead gets, not its average. A bead path that
-/// widens inside itself runs at one speed for its whole length, so its rate steps
-/// up where the width does; solving against the widest section is the only choice
-/// that keeps that step inside the cap without splitting the move. The cost is
-/// that a path narrowing at its far end is slowed by its own wide end.
+/// Conservative path-level rise limit; the final pass also checks each move.
+/// Falling rates require looking back from the next move, never raising this one.
 fn limit_rate_slope(
     ordered: &[Path],
     lengths: &[f64],
@@ -851,46 +850,20 @@ fn limit_rate_slope(
     prev: f64,
 ) -> f64 {
     let up = cfg.max_volumetric_rate_slope_positive;
-    let down = cfg.max_volumetric_rate_slope_negative;
+    if up <= 0.0 {
+        return prev;
+    }
     let mut last = prev;
     for (i, path) in ordered.iter().enumerate() {
         let len = lengths[i];
         if len <= 1e-9 || path.feature == Feature::Ironing {
             continue;
         }
-        let width = path.width.iter().cloned().fold(0.0f64, f64::max);
-        let section = section_area(path.feature, width, height) * cfg.flow * path.flow;
-        if section <= 1e-12 {
-            continue;
+        let section = widest_section(path, cfg, height);
+        if section > 1e-12 {
+            speeds[i] = motion::rising_speed(speeds[i], section, len, last, up);
+            last = section * speeds[i];
         }
-        let mut speed = speeds[i];
-        let mut rate = section * speed;
-        if up > 0.0 && last > 0.0 && rate > last {
-            let b = last;
-            let c = up * len;
-            let cap = (b + (b * b + 4.0 * section * c).sqrt()) / (2.0 * section);
-            if speed > cap {
-                speed = cap;
-                rate = section * speed;
-            }
-        }
-        if down > 0.0 && last > 0.0 && rate < last {
-            let b = last;
-            let disc = b * b - 4.0 * section * down * len;
-            if disc > 0.0 {
-                let root = (b + disc.sqrt()) / (2.0 * section);
-                if speed < root {
-                    speed = if cfg.max_speed > 0.0 {
-                        root.min(cfg.max_speed.max(speeds[i]))
-                    } else {
-                        root
-                    };
-                    rate = section * speed;
-                }
-            }
-        }
-        speeds[i] = speed;
-        last = rate;
     }
     last
 }
@@ -907,7 +880,7 @@ fn limit_rate_slope(
 ///
 /// Returns the layer's time after the slowdown.
 fn apply_cooling(
-    ordered: &[Path],
+    ordered: &[&Path],
     speeds: &mut [f64],
     lengths: &[f64],
     cfg: &PrinterConfig,
@@ -982,11 +955,7 @@ fn apply_cooling(
     let wall = |p: &Path| matches!(p.feature, Feature::Outer | Feature::Inner | Feature::Thin);
     let order: Vec<usize> = (0..ordered.len()).collect();
     let pass = |order: &[usize], pat: &dyn Fn(&Path) -> bool| -> Vec<usize> {
-        let mut out: Vec<usize> = order
-            .iter()
-            .copied()
-            .filter(|&i| pat(&ordered[i]))
-            .collect();
+        let mut out: Vec<usize> = order.iter().copied().filter(|&i| pat(ordered[i])).collect();
         out.sort_by(|&a, &b| {
             speeds[b]
                 .partial_cmp(&speeds[a])
@@ -1285,30 +1254,15 @@ const ENTRY_CANDIDATES: usize = 8;
 
 /// True when the straight travel `a`-`b` crosses one of `segments`.
 ///
-/// Footprint rings of this layer's overhanging beads.
-///
-/// A bead that hangs over air curls as it cools, so a travel across it is a
-/// travel into plastic that is no longer flat. The rings are the beads' own
-/// rectangles: one per segment, `width` wide, so the router and the lift test
-/// see the plastic rather than the centre line.
-fn curled_obstacles(paths: &[Path]) -> Vec<Vec<V2>> {
-    let mut out = Vec::new();
-    for p in paths.iter().filter(|p| p.overhang > 0.0) {
+/// Fallback for paths with a single overhang value.
+fn curled_obstacles(p: &Path, out: &mut Vec<Vec<V2>>) {
+    if p.overhang > 0. {
         let n = p.pts.len();
         let segments = if p.closed { n } else { n.saturating_sub(1) };
         for i in 0..segments {
-            let a = p.pts[i];
-            let b = p.pts[(i + 1) % n];
-            let d = b - a;
-            if d.dot(d) < 1e-12 {
-                continue;
-            }
-            let half = p.width.get(i).copied().unwrap_or(0.4) * 0.5;
-            let off = V2::new(-d.y, d.x).norm() * half;
-            out.push(vec![a + off, b + off, b - off, a - off]);
+            overhang::obstacle(out, p.pts[i], p.pts[(i + 1) % n], p.width[i]);
         }
     }
-    out
 }
 
 /// A touch at an endpoint is not a crossing: an infill line that starts on the
@@ -1487,8 +1441,17 @@ fn object_rank(object: u16, rank: i32) -> i32 {
 /// enough that the check costs a few segment tests per emitted path rather than thousands.
 const ORDER_WINDOW: usize = 12;
 
-fn order(
-    mut paths: Vec<Path>,
+fn order(paths: Vec<Path>, pos: V2, seam: Seam, walls: &[(V2, V2)]) -> (Vec<Path>, V2, f64) {
+    order_runs(
+        paths.into_iter().map(top_rows::Run::Single).collect(),
+        pos,
+        seam,
+        walls,
+    )
+}
+
+fn order_runs(
+    mut paths: Vec<top_rows::Run>,
     mut pos: V2,
     seam: Seam,
     walls: &[(V2, V2)],
@@ -1500,7 +1463,8 @@ fn order(
         let mut best = f64::INFINITY;
         let mut reverse = false;
         let mut ranking: Vec<(f64, usize, bool)> = Vec::with_capacity(paths.len());
-        for (i, p) in paths.iter().enumerate() {
+        for (i, run) in paths.iter().enumerate() {
+            let p = run.head();
             let (d, rev) = if p.closed {
                 if seam == Seam::Nearest {
                     (nearest_entry(p, pos), false)
@@ -1508,8 +1472,8 @@ fn order(
                     (p.pts[0].dist(pos), false)
                 }
             } else {
-                let start = p.pts[0].dist(pos);
-                let end = p.pts[p.pts.len() - 1].dist(pos);
+                let start = run.entry(pos, false).dist(pos);
+                let end = run.entry(pos, true).dist(pos);
                 if end < start {
                     (end, true)
                 } else {
@@ -1530,7 +1494,7 @@ fn order(
         if !walls.is_empty() && ranking.len() > 1 {
             ranking.sort_by(|a, b| a.0.total_cmp(&b.0));
             let start_of = |i: usize, rev: bool| -> V2 {
-                let p = &paths[i];
+                let p = paths[i].head();
                 if p.closed {
                     let mut nearest = f64::INFINITY;
                     let mut at = p.pts[0];
@@ -1542,10 +1506,8 @@ fn order(
                         }
                     }
                     at
-                } else if rev {
-                    p.pts[p.pts.len() - 1]
                 } else {
-                    p.pts[0]
+                    paths[i].entry(pos, rev)
                 }
             };
             for &(d, i, rev) in ranking.iter().take(ORDER_WINDOW) {
@@ -1558,7 +1520,33 @@ fn order(
                 }
             }
         }
-        let mut p = paths.swap_remove(pick);
+        let run = paths.swap_remove(pick);
+        let mut p = match run {
+            top_rows::Run::Single(p) => p,
+            top_rows::Run::Rows {
+                mut paths,
+                either_side,
+            } => {
+                if reverse {
+                    paths.reverse();
+                }
+                let flip = if either_side {
+                    paths[0].pts[1].dist(pos) < paths[0].pts[0].dist(pos)
+                } else {
+                    reverse
+                };
+                for mut row in paths {
+                    if flip {
+                        row.pts.reverse();
+                        row.width.reverse();
+                    }
+                    travel += pos.dist(row.pts[0]);
+                    pos = row.pts[1];
+                    out.push(row);
+                }
+                continue;
+            }
+        };
         if p.closed && seam == Seam::Nearest {
             let mut at = 0;
             let mut nearest = f64::INFINITY;
@@ -1593,10 +1581,29 @@ fn emit(
     ordered: &mut Vec<Path>,
     sim: &mut V2,
     travel_total: &mut f64,
-    seam: Seam,
+    cfg: &PrinterConfig,
     walls: &[(V2, V2)],
 ) {
-    let (o, end, travelled) = order(group, *sim, seam, walls);
+    let (o, end, travelled) = if !cfg.avoid_crossing_perimeters
+        && cfg
+            .top_fill_pattern
+            .trim()
+            .eq_ignore_ascii_case("rectilinear")
+        && group.iter().any(|p| p.feature == Feature::TopSolid)
+    {
+        let runs = top_rows::group(group, walls, cfg.retract_min_travel);
+        let (mut paths, end, travel) = order_runs(runs, *sim, cfg.seam, &[]);
+        let saved = top_rows::compact(&mut paths, walls, cfg);
+        (paths, end, travel - saved)
+    } else {
+        let check_walls =
+            if cfg.avoid_crossing_perimeters || group.first().is_some_and(|p| p.rank < 0) {
+                walls
+            } else {
+                &[]
+            };
+        order(group, *sim, cfg.seam, check_walls)
+    };
     ordered.extend(o);
     *sim = end;
     *travel_total += travelled;
@@ -2009,6 +2016,10 @@ fn machine_limits(cfg: &PrinterConfig) -> String {
     text
 }
 
+fn fan_duty(percent: f64) -> i64 {
+    (percent * 2.55).round() as i64
+}
+
 /// Fan duty for a layer, in PWM counts out of 255.
 ///
 /// Three rules, in the order a slicer applies them: nothing before the start
@@ -2021,7 +2032,7 @@ fn fan_pwm_for(layer: usize, cfg: &PrinterConfig, layer_time: f64) -> i64 {
         return 0;
     }
     if layer == 0 && cfg.initial_layer_fan_speed >= 0.0 {
-        return (cfg.initial_layer_fan_speed * 2.55).round() as i64;
+        return fan_duty(cfg.initial_layer_fan_speed);
     }
     if layer < cfg.fan_start_layer || cfg.fan_speed <= 0.0 {
         return if cfg.fan_always_on {
@@ -2030,7 +2041,7 @@ fn fan_pwm_for(layer: usize, cfg: &PrinterConfig, layer_time: f64) -> i64 {
             } else {
                 cfg.fan_speed
             };
-            (floor * 2.55).round() as i64
+            fan_duty(floor)
         } else {
             0
         };
@@ -2054,16 +2065,13 @@ fn fan_pwm_for(layer: usize, cfg: &PrinterConfig, layer_time: f64) -> i64 {
     } else {
         cfg.fan_speed
     };
-    (percent * 2.55).round() as i64
+    fan_duty(percent)
 }
 
 /// Which quarter of an overhang a path is in, `0..=3`.
 ///
-/// The share of the path that hangs over air is the measurement this engine has:
-/// a wall leaning out with 30% of its length over nothing behaves like the
-/// shallow case, one that is 90% over air behaves like the severe case. A path
-/// with no overhang returns `None`, so a fully supported wall keeps its feature
-/// speed and fan.
+/// Walls use the unsupported width of the current span. Other features
+/// retain their path measurement. Supported moves keep feature speed and fan.
 fn overhang_quarter(overhang: f64) -> Option<usize> {
     if overhang <= 0.0 {
         return None;
@@ -2091,14 +2099,7 @@ fn base_speed(feature: Feature, cfg: &PrinterConfig, first_layer: bool) -> f64 {
         Feature::Solid => cfg.solid_speed,
         Feature::TopSolid => top_solid,
         Feature::Sparse => cfg.infill_speed,
-        Feature::Bridge => cfg.bridge_speed,
-        Feature::InternalBridge => {
-            if cfg.internal_bridge_speed >= 0.0 {
-                cfg.internal_bridge_speed
-            } else {
-                cfg.bridge_speed
-            }
-        }
+        Feature::Bridge | Feature::InternalBridge => bridge_speed(feature, cfg),
         Feature::Support => cfg.support_speed,
         Feature::SupportInterface => cfg.support_interface_speed,
         Feature::Ironing => cfg.ironing_speed,
@@ -2169,25 +2170,6 @@ pub fn path_speed(feature: Feature, cfg: &PrinterConfig, first_layer: bool, over
     base_speed(feature, cfg, first_layer)
 }
 
-/// The volumetric flow a path may not exceed, in mm³/s; zero means no limit.
-///
-/// Two numbers can set it: the machine's own ceiling and the filament's. The
-/// lower wins, because a filament that cannot take the flow is a property of the
-/// plastic and not of the printer.
-fn volumetric_limit(cfg: &PrinterConfig) -> f64 {
-    match (
-        cfg.max_volumetric_speed > 0.0,
-        cfg.filament_max_volumetric_speed > 0.0,
-    ) {
-        (true, true) => cfg
-            .max_volumetric_speed
-            .min(cfg.filament_max_volumetric_speed),
-        (true, false) => cfg.max_volumetric_speed,
-        (false, true) => cfg.filament_max_volumetric_speed,
-        (false, false) => 0.0,
-    }
-}
-
 /// Speed ceiling that belongs to the filament rather than to the printer.
 ///
 /// Sparse infill carries two: the plain one, and the one for infill that reaches
@@ -2239,6 +2221,26 @@ fn bead_height(feature: Feature, cfg: &PrinterConfig, layer_height: f64) -> f64 
     }
 }
 
+fn invalid_bridge(path: &Path, reason: &'static str) -> GcodeError {
+    GcodeError::InvalidBridge {
+        feature: path.feature.label(),
+        span: path.span,
+        reason,
+    }
+}
+
+/// Compare the actual five-decimal E positions. Relative moves start at zero.
+fn commanded_delta(previous_e: f64, e_value: &str) -> f64 {
+    let previous = if previous_e == 0.0 {
+        0.0
+    } else {
+        format!("{previous_e:.5}")
+            .parse::<f64>()
+            .unwrap_or(f64::NAN)
+    };
+    e_value.parse::<f64>().unwrap_or(f64::NAN) - previous
+}
+
 /// Bridge flow multiplier, adjusted with the span past `bridge_span_ref`.
 ///
 /// Sag is not linear in flow, and the sign is not obvious: an external bridge
@@ -2252,15 +2254,36 @@ fn bridge_flow_scale(cfg: &PrinterConfig, span: f64) -> f64 {
     cfg.bridge_flow * (1.0 + cfg.bridge_span_flow * over)
 }
 
-/// Bridge speed for a span, falling with span and never below a floor.
-///
-/// A long bridge pulls its own bead into a straight line only while the bead is
-/// still molten; slowing down gives each line more time to cool against the
-/// anchors before the next one lands on it.
-fn bridge_speed_span(cfg: &PrinterConfig, span: f64) -> f64 {
-    let over = (span - cfg.bridge_span_ref).max(0.0);
+fn bridge_speed(feature: Feature, cfg: &PrinterConfig) -> f64 {
+    if feature == Feature::InternalBridge && cfg.internal_bridge_speed >= 0.0 {
+        cfg.internal_bridge_speed
+    } else {
+        cfg.bridge_speed
+    }
+}
+
+/// Round the span target to the nearest feed unit before applying ceilings.
+/// Neither the taper floor nor rounding may raise the selected class speed.
+fn bridge_speed_span(path: &Path, cfg: &PrinterConfig) -> f64 {
+    let base = bridge_speed(path.feature, cfg);
+    let over = (path.span - cfg.bridge_span_ref).max(0.0);
     let scale = (1.0 - cfg.bridge_span_speed * over).max(0.4);
-    (cfg.bridge_speed * scale).max(5.0)
+    let target = (base * scale * 60.0).round_ties_even() / 60.0;
+    target.max(5.0).min(base_speed(path.feature, cfg, false))
+}
+
+fn bead_flow(path: &Path, cfg: &PrinterConfig) -> f64 {
+    cfg.flow
+        * if path.feature.is_bridge() {
+            bridge_flow_scale(cfg, path.span)
+        } else {
+            path.flow
+        }
+}
+
+fn widest_section(path: &Path, cfg: &PrinterConfig, height: f64) -> f64 {
+    let width = path.width.iter().copied().fold(1e-6, f64::max);
+    section_area(path.feature, width, bead_height(path.feature, cfg, height)) * bead_flow(path, cfg)
 }
 
 /// The first layer's adhesion skirt, as the writer prints it.
@@ -2553,6 +2576,10 @@ struct Writer<'a> {
     cfg: &'a PrinterConfig,
     out: String,
     pos: V2,
+    /// Exit before a sparse reversal, for entry and ordering decisions only.
+    /// Travel, wipe and retraction always start from the real head position.
+    ordering_exit: Option<V2>,
+    footprints: Footprints,
     z: f64,
     e_abs: f64,
     retracted: bool,
@@ -2561,8 +2588,8 @@ struct Writer<'a> {
     last_f: f64,
     last_feature: Option<Feature>,
     previous_feature: Option<Feature>,
-    fan_pwm: i64,
-    fan_saved: Option<i64>,
+    layer_fan_pwm: i64,
+    fan_pwm: Option<i64>,
     accel: f64,
     /// Acceleration of the bead being written, whether or not it was emitted.
     ///
@@ -2572,16 +2599,14 @@ struct Writer<'a> {
     path_accel: f64,
     /// Trapezoidal time planner for the file being written.
     time: Planner,
-    last_dir: V2,
+    wipe_start: Option<V2>,
     no_hop: bool,
     drawn: Vec<(V2, V2)>,
     /// The same walls on the grid the file is printed on, for counting crossings.
     drawn_printed: Vec<(V2, V2)>,
     /// Footprint rings of this layer's overhanging beads, which curl as they cool.
     curled: Vec<Vec<V2>>,
-    /// Volumetric rate of the last bead written, carried across layers so the
-    /// slope limit has something to measure the layer's first bead against.
-    last_rate: f64,
+    rates: motion::Rates,
     /// Closed perimeter loops of the layer being written, as drawn.
     ///
     /// Travel routing needs the loops as loops: a bead to go round is a polygon,
@@ -2604,17 +2629,10 @@ struct Writer<'a> {
     written_object: Option<u16>,
     segs: Vec<crate::thumb::Segment>,
     spiral: Option<Spiral>,
-    /// Bridge segments of the layer below, in machine coordinates.
-    ///
-    /// Solid infill printed over one of these is the case `over_bridge_speed`
-    /// exists for: it has air under it, and the bridge under that air, so the
-    /// bead has nothing solid to squash into.
     /// True while writing the first layer of the object on top of a raft.
     over_raft: bool,
-    prev_bridges: Vec<(V2, V2)>,
-    /// Bridges of the layer being written, moved into `prev_bridges` at its end.
-    layer_bridges: Vec<(V2, V2)>,
-    /// Seam of every closed loop written on the layer below, by object and feature.
+    /// Printed segments and bead widths, retained until the next layer is planned.
+    layer_bridges: Vec<(V2, V2, f64)>,
     /// Every move written, for the preview (see [`crate::MovePlan`]).
     moves: MovePlan,
     /// Layer the moves being written belong to.
@@ -2623,6 +2641,12 @@ struct Writer<'a> {
     head_z: f64,
     /// Nozzle target in force, in degrees Celsius.
     temperature: f64,
+}
+
+struct TravelPath {
+    stops: Vec<V2>,
+    length: f64,
+    crossings: usize,
 }
 
 /// A wall that climbs while it prints.
@@ -2639,8 +2663,19 @@ struct Spiral {
     done: f64,
 }
 
+fn file_coordinate(v: f64) -> f64 {
+    format!("{v:.3}").parse().unwrap_or(v)
+}
+
+fn snap_coordinate(v: f64, res: f64) -> f64 {
+    if res <= 0.0 {
+        v
+    } else {
+        (v / res).round() * res
+    }
+}
+
 impl Writer<'_> {
-    /// True when a solid path lands on a bridge of the layer below.
     /// Prints the plate's in-layer strokes that belong to the layer ending at `z`.
     ///
     /// A stroke is a real bead, not pasted text: it travels in, extrudes at its own
@@ -2648,7 +2683,7 @@ impl Writer<'_> {
     /// agree with the rest of the file. Its points are plate coordinates, which is why
     /// they are only quantised and never shifted by the bed placement — the caller
     /// already placed them.
-    fn print_in_layer(&mut self, strokes: &[InLayerPolyline], z: f64) {
+    fn print_in_layer(&mut self, strokes: &[InLayerPolyline], z: f64) -> Result<(), GcodeError> {
         for stroke in strokes.iter().filter(|stroke| (stroke.z - z).abs() <= 5e-4) {
             let prefix = stroke.prefix.trim();
             if !prefix.is_empty() {
@@ -2671,76 +2706,72 @@ impl Writer<'_> {
                 hole: false,
                 object: 0,
             };
-            self.extrude(&mut path, stroke.layer_height, stroke.speed, false, None);
+            self.extrude(
+                &mut path,
+                stroke.layer_height,
+                stroke.speed,
+                false,
+                None,
+                None,
+            )?;
             self.retract();
         }
+        Ok(())
     }
 
+    /// A two-point row can cross a bridge far from either endpoint.
     fn path_over_bridge(&self, path: &Path) -> bool {
-        if self.prev_bridges.is_empty() || path.pts.is_empty() {
+        if self.layer_bridges.is_empty()
+            || !matches!(path.feature, Feature::Solid | Feature::TopSolid)
+        {
             return false;
         }
-        if !matches!(path.feature, Feature::Solid | Feature::TopSolid) {
-            return false;
-        }
-        let mid = path.pts[path.pts.len() / 2];
-        self.prev_bridges
-            .iter()
-            .any(|(a, b)| hfw_kernel::seg_closest(mid, *a, *b).0 < self.layer_bead)
+        let n = path.pts.len();
+        let segments = if path.closed { n } else { n.saturating_sub(1) };
+        (0..segments).any(|i| {
+            let j = (i + 1) % n;
+            let a = self.printed_point(path.pts[i]);
+            let b = self.printed_point(path.pts[j]);
+            let width = (path.width[i] + path.width[j]) * 0.5;
+            self.layer_bridges
+                .iter()
+                .any(|&(c, d, below)| route::segment_distance(a, b, c, d) < (width + below) * 0.5)
+        })
     }
 
-    fn restore_fan(&mut self) {
-        if let Some(pwm) = self.fan_saved.take() {
+    fn set_fan(&mut self, pwm: i64) {
+        if self.fan_pwm != Some(pwm) {
             let _ = writeln!(self.out, "M106 S{pwm}");
+            self.fan_pwm = Some(pwm);
         }
     }
 
-    /// Switches the fan for one path when the profile asks for it.
-    ///
-    /// The layer's own duty stays in `fan_pwm`; this borrows it for the duration
-    /// of a single feature, which is how an ironing pass or an overhanging wall
-    /// gets a different fan without disturbing the ramp around it.
-    fn set_path_fan(&mut self, path: &Path) {
-        if !self.cfg.dynamic_fan_speeds && self.cfg.ironing_fan_speed < 0.0 {
-            return;
+    /// Resolve each path against the layer, never against the preceding override.
+    fn path_fan_pwm(&self, path: &Path, air: f64) -> i64 {
+        let cfg = self.cfg;
+        if !cfg.cooling {
+            return 0;
         }
-        if path.feature == Feature::Bridge && !self.cfg.enable_overhang_bridge_fan {
-            return;
-        }
-        if path.feature == Feature::InternalBridge && self.cfg.internal_bridge_fan_speed >= 0.0 {
-            let pwm = (self.cfg.internal_bridge_fan_speed * 2.55).round() as i64;
-            if pwm != self.fan_pwm {
-                if self.fan_saved.is_none() {
-                    self.fan_saved = Some(self.fan_pwm);
-                }
-                let _ = writeln!(self.out, "M106 S{pwm}");
-                self.fan_pwm = pwm;
-            }
-            return;
-        }
-        let percent = match path.feature {
-            Feature::Ironing if self.cfg.ironing_fan_speed >= 0.0 => self.cfg.ironing_fan_speed,
-            Feature::SupportInterface if self.cfg.support_interface_fan_speed >= 0.0 => {
-                self.cfg.support_interface_fan_speed
-            }
-            _ if self.cfg.dynamic_fan_speeds => match overhang_quarter(path.overhang) {
-                Some(quarter) => self.cfg.overhang_fan_speeds[quarter],
-                None => return,
-            },
-            _ => return,
+        let fixed = match path.feature {
+            Feature::InternalBridge => cfg.internal_bridge_fan_speed,
+            Feature::SupportInterface => cfg.support_interface_fan_speed,
+            Feature::Ironing => cfg.ironing_fan_speed,
+            _ => -1.0,
         };
-        if percent < 0.0 {
-            return;
+        if fixed >= 0.0 {
+            return fan_duty(fixed);
         }
-        let pwm = (percent * 2.55).round() as i64;
-        if pwm == self.fan_pwm {
-            return;
+        let bridge = path.feature.is_bridge();
+        if cfg.dynamic_fan_speeds && (!bridge || cfg.enable_overhang_bridge_fan) {
+            if let Some(quarter) = overhang_quarter(air) {
+                return fan_duty(cfg.overhang_fan_speeds[quarter]);
+            }
         }
-        if self.fan_saved.is_none() {
-            self.fan_saved = Some(self.fan_pwm);
+        if bridge {
+            fan_duty(cfg.bridge_fan_speed)
+        } else {
+            self.layer_fan_pwm
         }
-        let _ = writeln!(self.out, "M106 S{pwm}");
-        self.fan_pwm = pwm;
     }
 
     fn restore_accel(&mut self) {
@@ -2751,7 +2782,7 @@ impl Writer<'_> {
     }
 
     fn restore_limits(&mut self) {
-        self.restore_fan();
+        self.set_fan(self.layer_fan_pwm);
         self.restore_accel();
     }
 
@@ -2813,18 +2844,15 @@ impl Writer<'_> {
     /// has to sit on the printed grid. Off it, a near-tangent crossing comes out
     /// differently on the two sides of the same file.
     fn printed(&self, v: f64) -> f64 {
-        format!("{:.3}", self.snap(v))
-            .parse()
-            .unwrap_or_else(|_| self.snap(v))
+        file_coordinate(self.snap(v))
+    }
+
+    fn printed_point(&self, p: V2) -> V2 {
+        V2::new(self.printed(p.x), self.printed(p.y))
     }
 
     fn snap(&self, v: f64) -> f64 {
-        let res = self.cfg.gcode_resolution;
-        if res <= 0.0 {
-            v
-        } else {
-            (v / res).round() * res
-        }
+        snap_coordinate(v, self.cfg.gcode_resolution)
     }
 
     /// Writes a `;` comment when the profile asks for comments.
@@ -2922,7 +2950,7 @@ impl Writer<'_> {
             width_end: width,
             speed,
             flow,
-            fan: self.fan_pwm as f64 * 100.0 / 255.0,
+            fan: self.fan_pwm.unwrap_or(0) as f64 * 100.0 / 255.0,
             temperature: self.temperature,
             layer: self.layer,
             tool: 0,
@@ -2931,6 +2959,11 @@ impl Writer<'_> {
     }
 
     fn e_move(&mut self, delta: f64, speed: f64) {
+        let delta = if self.cfg.volumetric_e {
+            delta * self.cfg.filament_area()
+        } else {
+            delta
+        };
         let speed = match feed_ceiling(self.cfg, Axis::E) {
             0.0 => speed,
             ceiling => speed.min(ceiling),
@@ -2941,7 +2974,7 @@ impl Writer<'_> {
             self.e_abs += delta;
             let _ = writeln!(self.out, "G1 E{:.5} F{:.0}", self.e_abs, speed * 60.0);
         }
-        self.last_f = speed * 60.0;
+        self.last_f = (speed * 60.0).round_ties_even();
     }
 
     fn retract(&mut self) {
@@ -3033,45 +3066,45 @@ impl Writer<'_> {
         }
     }
 
-    /// Drags the nozzle back along the bead it just laid, without extruding.
-    ///
-    /// Wiping happens after the retraction, moving away from the seam rather
-    /// than through it, so the strand that would otherwise be left as a blob at
-    /// the start of the next feature is stretched thin over printed material.
+    /// Retrace at most the final straight bead on this layer, never its extension.
     fn wipe(&mut self) {
-        if !self.cfg.wipe || self.cfg.wipe_distance <= 0.0 {
+        if !self.cfg.wipe || self.cfg.wipe_distance <= 0.0 || self.no_hop {
             return;
         }
-        if self.last_dir.len() < 1e-9 {
+        let Some(start) = self.wipe_start.take() else {
+            return;
+        };
+        let from = self.pos;
+        let back = start - from;
+        let length = back.len();
+        if length < 0.001 {
             return;
         }
-        let to = self.pos + self.last_dir * -self.cfg.wipe_distance;
+        let target = from + back * (self.cfg.wipe_distance / length).min(1.0);
+        let to = V2::new(self.snap(target.x), self.snap(target.y));
+        let distance = from.dist(to);
+        if distance < 0.001
+            || distance > self.cfg.wipe_distance + 0.001
+            || hfw_kernel::seg_closest(to, from, start).0 > 0.001
+        {
+            return;
+        }
         let speed = match feed_ceiling(self.cfg, Axis::XY) {
             0.0 => self.cfg.travel_speed,
             ceiling => self.cfg.travel_speed.min(ceiling),
         };
-        let (from, arrived) = (
-            V2::new(self.snap(self.pos.x), self.snap(self.pos.y)),
-            V2::new(self.snap(to.x), self.snap(to.y)),
-        );
-        // Not counted as a crossing, and marked so the verifier can make the same exclusion
-        // from the file: a wipe runs backwards along the bead it just laid, so every segment
-        // it could cross is one laid a moment ago. Without the marker a profile with `wipe`
-        // on read as 1 992 crossings against 931, on a file whose travels had not moved.
-        let _ = writeln!(self.out, ";WIPE");
-        let _ = (from, arrived);
         let _ = writeln!(
             self.out,
-            "G1 X{:.3} Y{:.3} F{:.0}",
-            self.snap(to.x),
-            self.snap(to.y),
+            ";WIPE\nG1 X{:.3} Y{:.3} F{:.0}",
+            to.x,
+            to.y,
             speed * 60.0
         );
-        self.last_f = speed * 60.0;
-        self.stats.travel_mm += self.cfg.wipe_distance;
+        self.last_f = (speed * 60.0).round_ties_even();
+        self.stats.travel_mm += distance;
         self.record(
             from,
-            arrived,
+            to,
             self.z,
             self.z,
             MoveKind::Wipe,
@@ -3081,23 +3114,27 @@ impl Writer<'_> {
             0.0,
         );
         self.timed_stop();
-        self.timed_add(self.cfg.wipe_distance / speed);
+        self.timed_add(distance / speed);
         self.pos = to;
     }
 
-    fn z_move(&mut self, z: f64) {
+    fn z_speed(&self) -> f64 {
         let own = if self.cfg.travel_speed_z > 0.0 {
             self.cfg.travel_speed_z
         } else {
             10.0
         };
-        let feed = match feed_ceiling(self.cfg, Axis::Z) {
+        match feed_ceiling(self.cfg, Axis::Z) {
             0.0 => own,
             ceiling => own.min(ceiling),
-        };
+        }
+    }
+
+    fn z_move(&mut self, z: f64) {
+        let feed = self.z_speed();
         let _ = writeln!(self.out, "G1 Z{:.3} F{:.0}", z, feed * 60.0);
-        self.last_f = feed * 60.0;
-        let rise = (z - self.z).abs();
+        self.last_f = (feed * 60.0).round_ties_even();
+        let rise = (z - self.head_z).abs();
         if rise > 1e-9 {
             self.record(
                 self.pos,
@@ -3116,18 +3153,7 @@ impl Writer<'_> {
         self.head_z = z;
     }
 
-    fn travel(&mut self, to: V2, threshold: f64) {
-        let to = V2::new(self.snap(to.x), self.snap(to.y));
-        let d = self.pos.dist(to);
-        if d < 1e-9 {
-            return;
-        }
-        let from = V2::new(self.snap(self.pos.x), self.snap(self.pos.y));
-        let travel_dir = [
-            (to.x - from.x) / d.max(1e-9),
-            (to.y - from.y) / d.max(1e-9),
-            0.0,
-        ];
+    fn travel_route(&self, from: V2, to: V2) -> Option<route::Route> {
         let curled_obstacles: Vec<route::Obstacle>;
         let obstacles: &[route::Obstacle] =
             if self.cfg.avoid_crossing_curled_overhangs && !self.curled.is_empty() {
@@ -3146,7 +3172,7 @@ impl Writer<'_> {
                 &self.loops
             };
         let avoids = self.cfg.avoid_crossing_perimeters || self.cfg.avoid_crossing_curled_overhangs;
-        let detour = if avoids && !obstacles.is_empty() {
+        if avoids && !obstacles.is_empty() {
             route::detour(
                 from,
                 to,
@@ -3156,35 +3182,99 @@ impl Writer<'_> {
             )
         } else {
             None
-        };
-        let via: Vec<V2> = detour
-            .as_ref()
-            .map(|route| {
-                route
-                    .via
-                    .iter()
-                    .map(|p| V2::new(self.snap(p.x), self.snap(p.y)))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let length = detour.as_ref().map_or(d, |route| route.length);
-        let arrived = V2::new(self.snap(to.x), self.snap(to.y));
-        let mut emitted: Vec<V2> = Vec::with_capacity(via.len() + 2);
-        emitted.push(from);
-        emitted.extend(via.iter().copied());
-        emitted.push(arrived);
-        for pair in emitted.windows(2) {
-            let head = V2::new(self.printed(pair[0].x), self.printed(pair[0].y));
-            let tail = V2::new(self.printed(pair[1].x), self.printed(pair[1].y));
-            if crosses(head, tail, &self.drawn_printed) {
-                self.stats.travel_crossings += 1;
-            }
         }
-        let crossed = via.is_empty() && crosses(from, arrived, &self.drawn);
+    }
+
+    /// Count the legs that will actually be printed. A detour only knows
+    /// about nearby closed loops, not every printed perimeter segment.
+    fn travel_path(&self, to: V2) -> TravelPath {
+        let detour = self.travel_route(self.pos, to);
+        let length = detour
+            .as_ref()
+            .map_or_else(|| self.pos.dist(to), |r| r.length);
+        let mut stops = detour.map(|r| r.via).unwrap_or_default();
+        for p in &mut stops {
+            *p = V2::new(self.snap(p.x), self.snap(p.y));
+        }
+        stops.push(to);
+        let mut prev = self.printed_point(self.pos);
+        let mut crossings = 0;
+        for &point in &stops {
+            let next = self.printed_point(point);
+            if crosses(prev, next, &self.drawn_printed) {
+                crossings += 1;
+            }
+            prev = next;
+        }
+        TravelPath {
+            stops,
+            length,
+            crossings,
+        }
+    }
+
+    /// A ramp lands on the final XY leg, never in a second move at the destination.
+    fn travel_leg(&mut self, to: V2, land: bool, speed: f64, accel: f64) {
+        let from = self.pos;
+        let z = if land { self.z } else { self.head_z };
+        let dz = z - self.head_z;
+        let len = from.dist(to).hypot(dz);
+        if len < 1e-9 {
+            return;
+        }
+        let feed = if land {
+            let drop = (file_coordinate(z) - file_coordinate(self.head_z)).abs();
+            let xy = self.printed_point(from).dist(self.printed_point(to));
+            let mut descent = speed * 0.5;
+            if drop > 0. {
+                descent = descent.min(self.z_speed() * xy.hypot(drop) / drop);
+            }
+            let feed = (descent * 60.).floor().max(1.);
+            let _ = writeln!(
+                self.out,
+                "G1 X{:.3} Y{:.3} Z{:.3} F{feed:.0}",
+                to.x, to.y, z
+            );
+            feed
+        } else {
+            let feed = (speed * 60.).round_ties_even();
+            let _ = writeln!(self.out, "G0 X{:.3} Y{:.3} F{feed:.0}", to.x, to.y);
+            feed
+        };
+        self.last_f = feed;
+        self.record(
+            from,
+            to,
+            self.head_z,
+            z,
+            MoveKind::Travel,
+            None,
+            0.,
+            feed / 60.,
+            0.,
+        );
+        self.timed_move(TimedMove {
+            len,
+            cruise: feed / 60.,
+            accel,
+            dir: [(to.x - from.x) / len, (to.y - from.y) / len, dz / len],
+        });
+        self.head_z = z;
+        self.pos = to;
+    }
+
+    fn travel(&mut self, to: V2, threshold: f64) {
+        let to = V2::new(self.snap(to.x), self.snap(to.y));
+        let from = self.pos;
+        if from.dist(to) < 1e-9 {
+            self.no_hop = false;
+            return;
+        }
+        let mut path = self.travel_path(to);
         let over_curl = self.cfg.travel_lift_before_obstacle
             && self.curled.iter().any(|ring| ring_crosses(from, to, ring));
-        let long = length > threshold || over_curl;
-        let may_retract = !self.cfg.only_retract_when_crossing_perimeters || crossed;
+        let long = path.length > threshold || over_curl;
+        let may_retract = !self.cfg.only_retract_when_crossing_perimeters || path.crossings > 0;
         if long && may_retract {
             if self.cfg.retract_before_wipe > 0.0 {
                 self.retract();
@@ -3194,6 +3284,15 @@ impl Writer<'_> {
                 self.retract();
             }
         }
+        if self.pos.dist(from) > 1e-9 {
+            path = self.travel_path(to);
+        }
+        let d = self.pos.dist(to);
+        if d < 1e-9 {
+            self.no_hop = false;
+            return;
+        }
+        self.stats.travel_crossings += path.crossings;
         let travel_accel = if d < 1.0 && self.cfg.travel_short_distance_acceleration > 0.0 {
             self.cfg.travel_short_distance_acceleration
         } else {
@@ -3203,7 +3302,6 @@ impl Writer<'_> {
         if travel_accel > 0.0 && !self.no_hop {
             self.apply_accel(travel_accel);
         }
-        let mut hopped = false;
         let mut lift = self.cfg.z_hop;
         if self.cfg.travel_max_lift > 0.0 {
             lift = lift.min(self.cfg.travel_max_lift);
@@ -3211,55 +3309,21 @@ impl Writer<'_> {
         let above_ok = self.cfg.retract_lift_above <= 0.0 || self.z <= self.cfg.retract_lift_above;
         let below_ok = self.cfg.retract_lift_below <= 0.0 || self.z >= self.cfg.retract_lift_below;
         let ramp = self.cfg.travel_ramping_lift && self.cfg.travel_slope > 0.0;
-        if long && lift > 0.0 && !self.no_hop && above_ok && below_ok && !ramp {
+        let hop = long && lift > 0.0 && !self.no_hop && above_ok && below_ok;
+        if hop {
+            if ramp {
+                lift = lift.min(d / self.cfg.travel_slope);
+            }
             self.z_move(self.z + lift);
-            hopped = true;
         }
         let travel_speed = match feed_ceiling(self.cfg, Axis::XY) {
             0.0 => self.cfg.travel_speed,
             ceiling => self.cfg.travel_speed.min(ceiling),
         };
-        let mut prev = from;
-        for point in &via {
-            let _ = writeln!(
-                self.out,
-                "G0 X{:.3} Y{:.3} F{:.0}",
-                point.x,
-                point.y,
-                travel_speed * 60.0
-            );
-            self.record(
-                prev,
-                *point,
-                self.z,
-                self.z,
-                MoveKind::Travel,
-                None,
-                0.0,
-                travel_speed,
-                0.0,
-            );
-            prev = *point;
+        let last = path.stops.len() - 1;
+        for (i, point) in path.stops.into_iter().enumerate() {
+            self.travel_leg(point, hop && ramp && i == last, travel_speed, travel_accel);
         }
-        let _ = writeln!(
-            self.out,
-            "G0 X{:.3} Y{:.3} F{:.0}",
-            self.snap(to.x),
-            self.snap(to.y),
-            travel_speed * 60.0
-        );
-        self.record(
-            prev,
-            V2::new(self.snap(to.x), self.snap(to.y)),
-            self.z,
-            self.z,
-            MoveKind::Travel,
-            None,
-            0.0,
-            travel_speed,
-            0.0,
-        );
-        self.last_f = travel_speed * 60.0;
         if travel_accel > 0.0 && !self.no_hop {
             if kept_accel > 0.0 {
                 self.apply_accel(kept_accel);
@@ -3267,61 +3331,11 @@ impl Writer<'_> {
                 self.restore_accel();
             }
         }
-        if ramp && long && lift > 0.0 && !self.no_hop && above_ok && below_ok && via.is_empty() {
-            let climb = (d / self.cfg.travel_slope).min(lift);
-            let slope_feed = (travel_speed / self.cfg.travel_slope)
-                .max(1.0)
-                .min(travel_speed);
-            let _ = writeln!(
-                self.out,
-                "G1 Z{:.3} F{:.0}",
-                self.z + climb,
-                slope_feed * 60.0
-            );
-            let _ = writeln!(
-                self.out,
-                "G1 X{:.3} Y{:.3} Z{:.3} F{:.0}",
-                to.x,
-                to.y,
-                self.z,
-                travel_speed * 60.0 * 0.5
-            );
-            self.last_f = travel_speed * 60.0 * 0.5;
-            self.record(
-                from,
-                to,
-                self.z,
-                self.z,
-                MoveKind::Travel,
-                None,
-                0.0,
-                travel_speed * 0.5,
-                0.0,
-            );
-            self.pos = to;
-            self.stats.travel_mm += d;
-            self.timed_move(TimedMove {
-                len: d,
-                cruise: travel_speed,
-                accel: travel_accel,
-                dir: travel_dir,
-            });
-            self.timed_stop();
-            self.no_hop = false;
-            return;
-        }
-        if hopped {
+        if hop && !ramp {
             self.z_move(self.z);
         }
         self.no_hop = false;
-        self.pos = to;
-        self.stats.travel_mm += length;
-        self.timed_move(TimedMove {
-            len: length,
-            cruise: travel_speed,
-            accel: travel_accel,
-            dir: travel_dir,
-        });
+        self.stats.travel_mm += path.length;
         self.timed_stop();
     }
 
@@ -3339,7 +3353,8 @@ impl Writer<'_> {
             return;
         }
         let cap = self.cfg.avoid_crossing_perimeters_max_detour;
-        if let Some((at, reverse)) = choose_entry(path, self.pos, &self.drawn, cap, next) {
+        let from = self.ordering_exit.unwrap_or(self.pos);
+        if let Some((at, reverse)) = choose_entry(path, from, &self.drawn, cap, next) {
             if reverse {
                 path.pts.reverse();
                 path.width.reverse();
@@ -3357,8 +3372,10 @@ impl Writer<'_> {
         speed: f64,
         first_layer: bool,
         next: Option<V2>,
-    ) {
+        local: Option<(&hfw_kernel::RegionIndex, &[f64; 5])>,
+    ) -> Result<(), GcodeError> {
         self.enter(path, next);
+        self.ordering_exit = None;
         let is_infill = |f: Option<Feature>| {
             matches!(
                 f,
@@ -3374,20 +3391,12 @@ impl Writer<'_> {
             self.cfg.retract_min_travel
         };
         if is_perimeter(path.feature) {
-            if path.closed && path.pts.len() >= 3 && path.feature.is_bridge() {
-                let n = path.pts.len();
-                for i in 0..n {
-                    self.layer_bridges
-                        .push((path.pts[i], path.pts[(i + 1) % n]));
-                }
-            }
             for width in &path.width {
                 if *width > self.layer_bead {
                     self.layer_bead = *width;
                 }
             }
         }
-        self.unretract();
         self.object_boundary(path.object);
         self.previous_feature = Some(path.feature);
         if self.last_feature != Some(path.feature) {
@@ -3396,15 +3405,6 @@ impl Writer<'_> {
             // `;WIDTH:`/`;HEIGHT:` lines, not for a file whose line types are
             // unreadable. Both reference slicers emit `;TYPE:` regardless.
             let _ = writeln!(self.out, ";TYPE:{}", path.feature.label());
-            if path.feature.is_bridge() {
-                if self.fan_saved.is_none() {
-                    self.fan_saved = Some(self.fan_pwm);
-                    let pwm = (self.cfg.bridge_fan_speed * 2.55).round() as i64;
-                    let _ = writeln!(self.out, "M106 S{pwm}");
-                }
-            } else {
-                self.restore_fan();
-            }
             let accel = if self.over_raft && self.cfg.first_layer_acceleration_over_raft > 0.0 {
                 self.cfg.first_layer_acceleration_over_raft
             } else {
@@ -3412,17 +3412,10 @@ impl Writer<'_> {
             };
             self.apply_accel(accel);
             self.path_accel = accel;
-            self.set_path_fan(path);
             self.last_feature = Some(path.feature);
         }
-        let (height, flow) = if path.feature.is_bridge() {
-            (
-                bead_height(path.feature, self.cfg, height),
-                self.cfg.flow * bridge_flow_scale(self.cfg, path.span),
-            )
-        } else {
-            (height, self.cfg.flow * path.flow)
-        };
+        let height = bead_height(path.feature, self.cfg, height);
+        let flow = bead_flow(path, self.cfg);
         let scarfed = scarf(path, self.cfg, self.z);
         let opened = match (&scarfed, path.closed, self.cfg.seam_gap) {
             (None, true, gap) if gap > 0.0 => open_by_gap(&path.pts, &path.width, gap),
@@ -3455,9 +3448,41 @@ impl Writer<'_> {
         }
         let n = pts.len();
         if n < 2 {
-            return;
+            return Ok(());
         }
+        if !first_layer
+            && path.feature == Feature::Sparse
+            && !path.closed
+            && n == 2
+            && self
+                .footprints
+                .prefer_end(pts[0], pts[1], 0.5 * (widths[0] + widths[1]))
+        {
+            self.ordering_exit = Some(pts[1]);
+            pts.reverse();
+            widths.reverse();
+            ramp.reverse();
+        }
+        let shares = if let Some((below, _)) = local {
+            let mut bead = Scarved {
+                pts,
+                width: widths,
+                flow: ramp,
+            };
+            let shares = overhang::split(below, &mut bead, closed, self.cfg.gcode_resolution);
+            pts = bead.pts;
+            widths = bead.width;
+            ramp = bead.flow;
+            shares
+        } else {
+            Vec::new()
+        };
+        let n = pts.len();
+        let initial = shares.first().copied().unwrap_or(path.overhang);
+        self.set_fan(self.path_fan_pwm(path, initial));
         self.travel(pts[0], threshold);
+        self.unretract();
+        self.wipe_start = None;
         if path.closed && is_perimeter(path.feature) {
             self.record(
                 pts[0],
@@ -3482,6 +3507,7 @@ impl Writer<'_> {
         }
         let area = self.cfg.filament_area();
         let arcs = self.cfg.arc_fitting
+            && shares.iter().all(|&air| air == initial)
             && is_perimeter(path.feature)
             && self.spiral.is_none()
             && ramp.iter().all(|f| (f - 1.0).abs() < 1e-9);
@@ -3516,15 +3542,25 @@ impl Writer<'_> {
             if len < 1e-4 {
                 continue;
             }
+            let speed = if let Some((_, speeds)) = local {
+                let air = shares[from];
+                self.set_fan(self.path_fan_pwm(path, air));
+                speed.min(speeds[overhang::rung(air)]).min(path_speed(
+                    path.feature,
+                    self.cfg,
+                    first_layer,
+                    air,
+                ))
+            } else {
+                speed
+            };
             let b = pts[to % n];
-            if is_perimeter(path.feature) {
-                let head = V2::new(self.printed(pts[from % n].x), self.printed(pts[from % n].y));
-                let tail = V2::new(self.printed(b.x), self.printed(b.y));
-                if head.dist(tail) > 1e-6 {
-                    self.drawn_printed.push((head, tail));
-                }
+            let start = self.printed_point(self.pos);
+            let end = self.printed_point(b);
+            if is_perimeter(path.feature) && start.dist(end) > 1e-6 {
+                self.drawn_printed.push((start, end));
             }
-            self.last_dir = (b - pts[(to - 1) % n]).norm();
+            let direction = (b - pts[(to - 1) % n]).norm();
             let width = match arc {
                 Some(_) => {
                     let mut sum = 0.0;
@@ -3541,15 +3577,13 @@ impl Writer<'_> {
             }
             taper /= (to - from + 1) as f64;
             let width = width * taper;
+            if flow > 0.0 {
+                for k in from..to {
+                    self.footprints.add(pts[k % n], pts[(k + 1) % n], width);
+                }
+            }
             let section = section_area(path.feature, width, height) * flow;
             let volume = len * section;
-            // The rate slope limit is applied here, on the move that is about to be written,
-            // and it ramps: a run whose section cannot absorb the whole step emits a speed
-            // that lands the rate exactly on the cap, and the next run continues from there.
-            // Capping the *path's* speed instead (which is what the plan did on its own)
-            // leaves the whole step at the path's first move, which is the one place the
-            // machine cannot absorb it (docs/BUGS.md, the rate-slope entry).
-            let speed = self.ramped_speed(section, len, speed);
             let delta = if self.cfg.volumetric_e {
                 volume
             } else {
@@ -3576,18 +3610,64 @@ impl Writer<'_> {
                 self.comment(&note);
                 self.last_height = height;
             }
-            let feed = speed * 60.0;
-            let f_part = if (feed - self.last_f).abs() > 0.5 {
-                format!(" F{feed:.0}")
-            } else {
-                String::new()
-            };
+            let previous_e = self.e_abs;
             let e_value = if self.cfg.relative_e {
                 format!("{delta:.5}")
             } else {
                 self.e_abs += delta;
                 format!("{:.5}", self.e_abs)
             };
+            let commanded = commanded_delta(previous_e, &e_value);
+            if path.feature.is_bridge() && (!commanded.is_finite() || commanded <= 0.0) {
+                return Err(invalid_bridge(
+                    path,
+                    "extrusion must increase after rounding; check bridge_span_flow",
+                ));
+            }
+            let distance = match arc {
+                Some((centre, clockwise)) => {
+                    let offset = self.printed_point(centre - pts[from % n]);
+                    crate::verify::arc_length(
+                        start.x, start.y, end.x, end.y, offset.x, offset.y, clockwise,
+                    )
+                    .unwrap_or(len)
+                }
+                None => start.dist(end),
+            };
+            let commanded_volume = if self.cfg.volumetric_e {
+                commanded
+            } else {
+                commanded * area
+            };
+            let actual_section = if distance > 0.0 && commanded_volume > 0.0 {
+                commanded_volume / distance
+            } else {
+                section
+            };
+            let ramp_distance = distance.min(len);
+            let feed = self
+                .rates
+                .feed(self.cfg, speed, actual_section, ramp_distance);
+            if !feed.is_finite() || feed <= 0.0 {
+                if path.feature.is_bridge() {
+                    return Err(invalid_bridge(
+                        path,
+                        "feed must be finite and positive after rounding",
+                    ));
+                }
+                return Err(GcodeError::InvalidFeed {
+                    feature: path.feature.label(),
+                });
+            }
+            if path.feature.is_bridge() && self.cfg.over_bridge_speed > 0.0 {
+                self.layer_bridges.push((start, end, width));
+            }
+            let f_part = if feed != self.last_f {
+                format!(" F{feed}")
+            } else {
+                String::new()
+            };
+            let speed = feed / 60.0;
             let spiral_z = self.spiral.as_mut().map(|spiral| {
                 spiral.done += len;
                 let frac = (spiral.done / spiral.length).clamp(0.0, 1.0);
@@ -3604,7 +3684,13 @@ impl Writer<'_> {
                 Some(path.feature),
                 width,
                 speed,
-                section_area(path.feature, width, height) * flow * speed,
+                if self.cfg.max_volumetric_rate_slope_positive > 0.0
+                    || self.cfg.max_volumetric_rate_slope_negative > 0.0
+                {
+                    actual_section * speed
+                } else {
+                    section * speed
+                },
             );
             self.head_z = z_end;
             match arc {
@@ -3638,6 +3724,8 @@ impl Writer<'_> {
             }
             self.last_f = feed;
             self.pos = b;
+            self.wipe_start =
+                (arc.is_none() && spiral_z.is_none() && delta >= 0.00001).then_some(pts[from % n]);
             for k in from..=to {
                 self.touch(pts[k % n]);
             }
@@ -3646,56 +3734,13 @@ impl Writer<'_> {
                 len,
                 cruise: speed,
                 accel: self.path_accel,
-                dir: [self.last_dir.x, self.last_dir.y, 0.0],
+                dir: [direction.x, direction.y, 0.0],
             });
-            self.last_rate = section * speed;
         }
         if let Some(spiral) = self.spiral.take() {
             self.z = spiral.from + spiral.rise;
         }
-    }
-
-    /// The speed this move may run at without stepping the volumetric rate too fast.
-    ///
-    /// The plastic in the nozzle is a spring: the rate cannot climb faster than the
-    /// profile's slope allows without arriving late and wide. A move has one speed, so the
-    /// step it carries is the whole difference between its own rate and the previous
-    /// move's — and what makes that tolerable is spreading it over the move's own length.
-    /// Solving the ramp over the move gives the reachable rate
-    /// `(prev + sqrt(prev^2 + 4 k s L)) / 2` for a rising rate and the same expression
-    /// with a minus inside for a falling one, where `s` is the bead's section and `L` its
-    /// length; a move shorter than that lands on the ramp instead of jumping past it, and
-    /// the following move carries on from where it stopped.
-    fn ramped_speed(&mut self, section: f64, len: f64, speed: f64) -> f64 {
-        let up = self.cfg.max_volumetric_rate_slope_positive;
-        let down = self.cfg.max_volumetric_rate_slope_negative;
-        if (up <= 0.0 && down <= 0.0) || section <= 1e-12 || len <= 1e-9 {
-            return speed;
-        }
-        let target = section * speed;
-        let prev = self.last_rate;
-        if prev <= 0.0 {
-            return speed;
-        }
-        let reach = if target > prev && up > 0.0 {
-            Some(0.5 * (prev + (prev * prev + 4.0 * up * section * len).sqrt()))
-        } else if target < prev && down > 0.0 {
-            let disc = (prev * prev - 4.0 * down * section * len).max(0.0);
-            Some(0.5 * (prev + disc.sqrt()))
-        } else {
-            None
-        };
-        match reach {
-            Some(reach) => {
-                let rate = if target > prev {
-                    target.min(reach)
-                } else {
-                    target.max(reach)
-                };
-                (rate / section).max(1e-3)
-            }
-            None => speed,
-        }
+        Ok(())
     }
 }
 
@@ -3841,6 +3886,48 @@ pub fn generate_with_extras(
     object_name: Option<&str>,
     extras: &Extras<'_>,
 ) -> Result<Gcode, GcodeError> {
+    generate_with_raft_height(layers, cfg, object_name, extras, cfg.first_layer_height)
+}
+
+/// Writes a job whose model first-layer height may differ from the raft thickness.
+///
+/// The header describes the model settings. The raft keeps its own per-layer
+/// thickness for extrusion and placement, including during rate replay.
+pub fn generate_with_raft_height(
+    layers: &[PlannedLayer],
+    cfg: &PrinterConfig,
+    object_name: Option<&str>,
+    extras: &Extras<'_>,
+    raft_layer_height: f64,
+) -> Result<Gcode, GcodeError> {
+    let mut raft;
+    let motion = if cfg.raft_layers > 0 && raft_layer_height != cfg.first_layer_height {
+        cfg.validate()?;
+        raft = cfg.clone();
+        raft.first_layer_height = raft_layer_height;
+        &raft
+    } else {
+        cfg
+    };
+    let write = |rates| write_moves(layers, motion, object_name, extras, rates);
+    let mut w = write(motion::Rates::default())?;
+    if w.rates
+        .prepare_replay(cfg.max_volumetric_rate_slope_negative)
+    {
+        let rates = std::mem::take(&mut w.rates);
+        drop(w);
+        w = write(rates)?;
+    }
+    finish(w, cfg)
+}
+
+fn write_moves<'a>(
+    layers: &[PlannedLayer],
+    cfg: &'a PrinterConfig,
+    object_name: Option<&str>,
+    extras: &Extras<'_>,
+    rates: motion::Rates,
+) -> Result<Writer<'a>, GcodeError> {
     let seam_paint = extras.seam_paint;
     let markers = extras.markers;
     let in_layer = extras.in_layer;
@@ -3856,6 +3943,8 @@ pub fn generate_with_extras(
     let mut w = Writer {
         cfg,
         out: String::new(),
+        ordering_exit: None,
+        footprints: Footprints::default(),
         pos: if cfg.origin_center {
             V2::ZERO
         } else {
@@ -3863,23 +3952,23 @@ pub fn generate_with_extras(
         },
         z: 0.0,
         e_abs: 0.0,
-        retracted: true,
+        retracted: false,
         last_width: -1.0,
         last_height: f64::NAN,
         last_f: -1.0,
         last_feature: None,
         previous_feature: None,
-        fan_pwm: 0,
-        fan_saved: None,
+        layer_fan_pwm: 0,
+        fan_pwm: None,
         accel: 0.0,
         path_accel: 0.0,
         time: Planner::new(Tune::from_profile(cfg)),
-        last_dir: V2::ZERO,
+        wipe_start: None,
         no_hop: false,
         drawn: Vec::new(),
         drawn_printed: Vec::new(),
         curled: Vec::new(),
-        last_rate: 0.0,
+        rates,
         loops: Vec::new(),
         layer_bead: 0.0,
         stats: GcodeStats::default(),
@@ -3890,7 +3979,6 @@ pub fn generate_with_extras(
         spiral: None,
         segs: Vec::new(),
         over_raft: false,
-        prev_bridges: Vec::new(),
         layer_bridges: Vec::new(),
         moves: MovePlan::default(),
         layer: 0,
@@ -3966,8 +4054,9 @@ pub fn generate_with_extras(
     w.out
         .push_str(if cfg.relative_e { "M83\n" } else { "M82\n" });
     w.out.push_str("G92 E0\n");
-    if !cfg.fan_always_on {
+    if !cfg.cooling || !cfg.fan_always_on {
         w.out.push_str("M107\n");
+        w.fan_pwm = Some(0);
     }
     let bed_first = if cfg.first_layer_bed_temp > 0.0 {
         cfg.first_layer_bed_temp
@@ -4110,7 +4199,8 @@ pub fn generate_with_extras(
                     cfg.first_layer_speed,
                     true,
                     next,
-                );
+                    None,
+                )?;
             }
             if count > 0 {
                 w.restore_limits();
@@ -4124,6 +4214,8 @@ pub fn generate_with_extras(
     };
     let anchors = object_seam_anchors(layers, tx, ty);
     let mut printed = 0usize;
+    let mut planned_rate = 0.0;
+    let mut previous = overhang::Previous::default();
     let z_shift = cfg.z_offset;
     for layer in layers {
         // The preview's layer table: where this layer starts in the move list, and
@@ -4175,7 +4267,7 @@ pub fn generate_with_extras(
             let _ = writeln!(w.out, "M140 S{}", cfg.bed_temp);
         }
         let mut ordered: Vec<Path> = Vec::new();
-        let mut sim = w.pos;
+        let mut sim = w.ordering_exit.unwrap_or(w.pos);
         let mut travel_total = 0.0;
         let with_skirt = printed < cfg.skirt_height && !skirt.is_empty();
         if with_skirt {
@@ -4236,7 +4328,7 @@ pub fn generate_with_extras(
                 &mut ordered,
                 &mut sim,
                 &mut travel_total,
-                cfg.seam,
+                cfg,
                 &layer_walls,
             );
         }
@@ -4262,66 +4354,90 @@ pub fn generate_with_extras(
                     &mut ordered,
                     &mut sim,
                     &mut travel_total,
-                    cfg.seam,
-                    &[],
+                    cfg,
+                    &layer_walls,
                 );
             }
         }
-        w.prev_bridges = std::mem::take(&mut w.layer_bridges);
+        let contiguous = !first_layer
+            && w.moves
+                .layers
+                .last()
+                .is_some_and(|prev| (prev.print_z - z_bottom).abs() < 1e-6);
+        w.footprints.begin_layer(contiguous);
+        if !contiguous {
+            w.layer_bridges.clear();
+        }
         let raft_speed = if w.over_raft {
             cfg.first_layer_speed_over_raft
         } else {
             0.0
         };
-        let limit = volumetric_limit(cfg);
-        let speeds: Vec<f64> = ordered
-            .iter()
-            .map(|p| {
-                let widest = p.width.iter().cloned().fold(0.0, f64::max).max(1e-6);
-                if p.feature.is_bridge() {
-                    let section = widest
-                        * bead_height(p.feature, cfg, height)
-                        * cfg.flow
-                        * bridge_flow_scale(cfg, p.span);
-                    let speed = bridge_speed_span(cfg, p.span).min(cfg.max_speed);
-                    if limit > 0.0 {
-                        speed.min(limit / section)
-                    } else {
-                        speed
-                    }
-                } else {
-                    let mut speed = path_speed(p.feature, cfg, first_layer, p.overhang);
-                    if limit > 0.0 {
-                        speed = speed.min(
-                            limit / (section_area(p.feature, widest, height) * cfg.flow * p.flow),
-                        );
-                    }
-                    let owned = filament_speed_limit(p.feature, cfg);
-                    if owned > 0.0 {
-                        speed = speed.min(owned);
-                    }
-                    if cfg.over_bridge_speed > 0.0 && w.path_over_bridge(p) {
-                        speed = speed.min(cfg.over_bridge_speed);
-                    }
-                    if raft_speed > 0.0 {
-                        speed = speed.min(raft_speed);
-                    }
-                    speed
-                }
-            })
-            .collect();
+        let limit = crate::volumetric_limit(cfg);
+        let below = previous.advance(layer, cfg, V2::new(tx, ty));
+        let mut curled = Vec::new();
+        let mut cooling_paths = Vec::with_capacity(ordered.len());
+        let mut cooling_lengths = Vec::with_capacity(ordered.len());
+        let mut cooling_speeds = Vec::with_capacity(ordered.len());
+        let mut owners = Vec::with_capacity(ordered.len());
         let mut lengths = Vec::with_capacity(ordered.len());
-        let mut extrude_time = 0.0;
-        for (p, speed) in ordered.iter().zip(&speeds) {
-            let n = p.pts.len();
-            let segments = if p.closed { n } else { n.saturating_sub(1) };
-            let mut len = 0.0;
-            for i in 0..segments {
-                len += p.pts[i].dist(p.pts[(i + 1) % n]);
+        let mut local = Vec::with_capacity(ordered.len());
+        let mut extrude_time = 0.;
+        for (i, p) in ordered.iter().enumerate() {
+            let requested = |air| {
+                let section = widest_section(p, cfg, height);
+                let mut speed = if p.feature.is_bridge() {
+                    if !section.is_finite() || section <= 0.0 {
+                        return Err(invalid_bridge(
+                            p,
+                            "flow must be finite and positive; check bridge_span_flow",
+                        ));
+                    }
+                    bridge_speed_span(p, cfg)
+                } else {
+                    path_speed(p.feature, cfg, first_layer, air)
+                };
+                speed = speed.min(cfg.max_speed);
+                if limit > 0.0 {
+                    speed = speed.min(limit / section);
+                }
+                let owned = filament_speed_limit(p.feature, cfg);
+                if owned > 0.0 {
+                    speed = speed.min(owned);
+                }
+                if cfg.over_bridge_speed > 0.0 && w.path_over_bridge(p) {
+                    speed = speed.min(cfg.over_bridge_speed);
+                }
+                if raft_speed > 0.0 {
+                    speed = speed.min(raft_speed);
+                }
+                Ok(speed)
+            };
+            let mut add = |rung, length, speed| {
+                owners.push((i, rung));
+                cooling_paths.push(p);
+                cooling_lengths.push(length);
+                cooling_speeds.push(speed);
+                extrude_time += length / speed;
+            };
+            if let Some(distances) = overhang::lengths(p, below.as_ref(), &mut curled) {
+                lengths.push(distances.iter().sum());
+                local.push(Some([f64::INFINITY; 5]));
+                for (rung, len) in distances.into_iter().enumerate() {
+                    if len > 0. {
+                        add(rung, len, requested(rung as f64 / 4.)?);
+                    }
+                }
+            } else {
+                curled_obstacles(p, &mut curled);
+                local.push(None);
+                let len = perimeter(&p.pts, p.closed);
+                lengths.push(len);
+                add(0, len, requested(p.overhang)?);
             }
-            lengths.push(len);
-            extrude_time += len / speed;
         }
+        w.curled = curled;
+        w.layer_bridges.clear();
         let layer_time = extrude_time + travel_total / cfg.travel_speed;
         let target = if first_layer {
             0.0
@@ -4336,9 +4452,21 @@ pub fn generate_with_extras(
                 target
             }
         };
-        let mut speeds = speeds;
-        let cooled = apply_cooling(&ordered, &mut speeds, &lengths, cfg, target);
-        w.last_rate = limit_rate_slope(&ordered, &lengths, &mut speeds, cfg, height, w.last_rate);
+        let cooled = apply_cooling(
+            &cooling_paths,
+            &mut cooling_speeds,
+            &cooling_lengths,
+            cfg,
+            target,
+        );
+        let mut speeds = vec![0.0_f64; ordered.len()];
+        for ((i, rung), speed) in owners.into_iter().zip(cooling_speeds) {
+            speeds[i] = speeds[i].max(speed);
+            if let Some(profile) = &mut local[i] {
+                profile[rung] = speed;
+            }
+        }
+        planned_rate = limit_rate_slope(&ordered, &lengths, &mut speeds, cfg, height, planned_rate);
         if !cfg.before_layer_gcode.trim().is_empty() {
             let weight = format!("{:.3}", w.stats.volume_mm3 / 1000.0 * cfg.filament_density);
             let per_layer = [
@@ -4415,11 +4543,8 @@ pub fn generate_with_extras(
         {
             let _ = writeln!(w.out, "M104 S{}", cfg.nozzle_temp);
         }
-        let desired_fan = fan_pwm_for(printed, cfg, cooled);
-        if desired_fan != w.fan_pwm {
-            w.fan_pwm = desired_fan;
-            let _ = writeln!(w.out, "M106 S{desired_fan}");
-        }
+        w.layer_fan_pwm = fan_pwm_for(printed, cfg, cooled);
+        w.set_fan(w.layer_fan_pwm);
         if cfg.retract_layer_change {
             w.retract();
         }
@@ -4447,14 +4572,20 @@ pub fn generate_with_extras(
         w.drawn.clear();
         w.drawn_printed.clear();
         w.loops.clear();
-        w.curled = curled_obstacles(&ordered);
         w.layer_bead = 0.0;
         for i in 0..ordered.len() {
             let next = ordered.get(i + 1).map(|q| q.pts[0]);
-            w.extrude(&mut ordered[i], height, speeds[i], first_layer, next);
+            w.extrude(
+                &mut ordered[i],
+                height,
+                speeds[i],
+                first_layer,
+                next,
+                below.as_ref().zip(local[i].as_ref()),
+            )?;
         }
         w.restore_limits();
-        w.print_in_layer(in_layer, z);
+        w.print_in_layer(in_layer, z)?;
         w.moves.layers.push(PlannedLayerMoves {
             index: printed,
             print_z: z,
@@ -4505,6 +4636,10 @@ pub fn generate_with_extras(
     w.stats.filament_mm = w.stats.volume_mm3 / area;
     w.stats.filament_g = w.stats.volume_mm3 / 1000.0 * cfg.filament_density;
     w.stats.est_seconds = w.time.finish();
+    Ok(w)
+}
+
+fn finish(w: Writer<'_>, cfg: &PrinterConfig) -> Result<Gcode, GcodeError> {
     let stats = w.stats.clone();
     let mut head = String::new();
     let _ = writeln!(
@@ -5114,6 +5249,15 @@ mod tests {
             Run::Line { .. } => None,
         })
         .collect()
+    }
+
+    #[test]
+    fn corners_on_a_circle_do_not_make_the_sides_arcs() {
+        assert!(arcs(&[(0., 0.), (40., 0.), (40., 12.), (0., 12.)]).is_empty());
+        let mut path = arc_points(0., 0.5, 10., 10);
+        path.push((-10., 0.));
+        assert_eq!(arcs(&path).len(), 1);
+        assert!((arcs(&path)[0] - 5.).abs() < 0.001);
     }
 
     #[test]

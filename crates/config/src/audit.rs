@@ -212,7 +212,7 @@ pub fn audit(cfg: &PrinterConfig) -> Vec<Finding> {
     if cfg.pressure_advance == 0.0 {
         off.push(Finding {
             severity: Severity::Off,
-            message: "pressure_advance is 0: every corner and speed change carries its own pressure error"
+            message: "pressure_advance is 0: HFW adds no pressure advance command; firmware state is unknown"
                 .to_owned(),
         });
     }

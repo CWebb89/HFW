@@ -1,8 +1,7 @@
 # HFW
 
-The slicing engine: mesh in, verified G-code out. Rust, 17 crates, ~73.5k lines,
-no third-party maths library. `docs/START-HERE.md` is the orientation; this file
-is the rules for working in the repository.
+The Rust slicing engine: mesh in, verified G-code out. Start with
+`docs/START-HERE.md` for orientation and `docs/ROADMAP.md` for priorities.
 
 `~/dev/NextLayer-rust` is the live application: it links this engine's **Rust API
 directly** (no process, no C ABI on that path). The frozen Qt application
@@ -14,7 +13,7 @@ reference. The application is the grader: nothing here is "done" because it comp
 - `crates/` — the engine. `mesh` (parse, weld, repair), `font` (TrueType
   outlines), `text` (outlines as extrude-ready prisms), `geometry` (integer
   nanometre points, exact predicates), `kernel` (float regions, indices, offsets),
-  `slicing`, `walls`, `infill`, `supports`, `toolpath`, `gcode` (writer and
+  `slicing`, `walls`, `infill`, `support`, `toolpath`, `gcode` (writer and
   independent verifier), `engine` (the pipeline), `plate` (the document, project files,
   arrange), `config` (presets, the settings surface), `capi` (the C ABI for the Qt
   application), `cli` (`hfw-cli`), `skeleton` (skeletal beads, used by the wall stage
@@ -33,7 +32,7 @@ reference. The application is the grader: nothing here is "done" because it comp
 
 - **The gate is the contract.** `fish scripts/test-hfw.fish` must end
   `ALL HFW ENGINE CHECKS PASSED.` It runs fmt, Clippy with `-D warnings`, the
-  tests, the release build and 88 end-to-end sections against the real binary.
+  tests, the release build and end-to-end checks against the real binary.
   A change that has not run it is not finished.
 - **Determinism is a feature.** The same input must produce byte-identical
   G-code, single-threaded and multi-threaded (`HFW_THREADS`). A change that
@@ -70,9 +69,10 @@ reference. The application is the grader: nothing here is "done" because it comp
   figure quoted against it; re-measure in the same commit or do not change it.
 - **A number in a document names the command that produced it.** If it cannot be
   re-measured, it does not belong in the document.
-- **Nearly zero dependencies.** Today only `mesh` (`zip`) and `gcode` (`regex`)
-  touch third-party crates. A new one is named and justified before the manifest
-  is edited, and it never replaces code we can write in ~30 lines.
+- **Keep dependencies minimal.** Direct dependencies include `i_overlay` in
+  `kernel`, `zip` in `mesh` and `regex` in `gcode`. Check the current manifests
+  with `cargo tree --offline --workspace --depth 1 --no-dedupe`. Name and justify any new
+  dependency before editing a manifest; don't add one for a small local helper.
 - **Never delete `~/dev/next-layer/upstream/build`** and never `cargo clean`
   without saying which project — here it costs a minute, there it costs hours.
 - **Do not add work to the application from here.** An interface change the
@@ -126,7 +126,9 @@ for questions the compiler output does not answer, not for replacing it.
 - `docs/STATUS.md` — what works, with numbers.
 - `docs/ROADMAP.md` — what is next and why that order.
 - `docs/DECISIONS.md` — why it is built this way, and how each choice reverses.
-- `docs/ENGINE-PARITY.md` — the capability checklist and how each item is measured.
+- `docs/RELIABILITY.md` — software fixes, scope and unproven claims.
+- `docs/FIRST-WORKFLOW.md` — adapter evidence and desktop acceptance checks.
+- `docs/ENGINE-PARITY.md` — historical capability checks, not a work order.
 - `docs/SETTINGS-LEDGER.md` — the settings inventory, generated.
 
 ## Conventions

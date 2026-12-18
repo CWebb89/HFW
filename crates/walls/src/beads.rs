@@ -67,7 +67,7 @@ impl Default for Cell {
 const MIN_BEAD: f64 = 3.0;
 
 /// Generates the walls of one layer as level sets of the distance to its boundary.
-pub(crate) fn generate(region: &Region, p: &Params) -> Output {
+pub(crate) fn generate(region: &Region, p: &Params, fill: &[Line]) -> Output {
     let t_all = std::time::Instant::now();
     let mut stats = Stats::default();
     let mut lines: Vec<Line> = Vec::new();
@@ -219,7 +219,7 @@ pub(crate) fn generate(region: &Region, p: &Params) -> Output {
 
     if p.gap_fill || lines.is_empty() {
         let t = std::time::Instant::now();
-        gap_fill(&rest, p, &mut lines, &mut stats);
+        gap_fill(&rest, p, fill, &mut lines, &mut stats);
         stats.ms_gap = t.elapsed().as_secs_f64() * 1e3;
     }
     stats.ms_total = t_all.elapsed().as_secs_f64() * 1e3;

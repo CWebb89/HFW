@@ -167,7 +167,15 @@ fn arc_is_clockwise(code: &str) -> bool {
 /// A start and end point that coincide describe a full circle, which is the one
 /// case where the chord says nothing about the sweep; it is counted as a whole
 /// turn in the commanded direction.
-fn arc_length(x0: f64, y0: f64, x1: f64, y1: f64, i: f64, j: f64, clockwise: bool) -> Option<f64> {
+pub(crate) fn arc_length(
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    i: f64,
+    j: f64,
+    clockwise: bool,
+) -> Option<f64> {
     let (cx, cy) = (x0 + i, y0 + j);
     let start_r = ((x0 - cx).powi(2) + (y0 - cy).powi(2)).sqrt();
     let end_r = ((x1 - cx).powi(2) + (y1 - cy).powi(2)).sqrt();
@@ -348,6 +356,7 @@ fn from_profile(line: &str, cfg: &PrinterConfig) -> bool {
 pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
     let mut r = VerifyReport::default();
     let area = cfg.filament_area();
+    let limit = crate::volumetric_limit(cfg);
     let mut volumetric = false;
     let (mut x, mut y, mut z) = (f64::NAN, f64::NAN, f64::NAN);
     let mut e = 0.0;
@@ -359,15 +368,14 @@ pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
     let mut height = f64::NAN;
     let mut max_extrusion_z = f64::NEG_INFINITY;
     let mut retract_state = 0.0;
+    let mut outstanding = 0.0_f64;
+    let mut firmware_retracted = false;
     let mut saw_heater_off = false;
     let mut saw_fan_on = false;
     let mut in_perimeter = false;
     let mut in_gap = false;
     let mut walls: Vec<((f64, f64), (f64, f64))> = Vec::new();
-    // A wipe retraces the bead it just laid, so it is not a travel crossing a printed
-    // perimeter: the writer marks it `;WIPE` and the move that follows the marker is
-    // skipped. Without this a profile with `wipe` on read as 1 992 crossings against 931,
-    // on a file whose travels had not moved at all.
+    let mut wipe_start = None;
     let mut wipe_next = false;
     let (mut low, mut high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     let half_x = if cfg.origin_center {
@@ -394,6 +402,7 @@ pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
             if tag == "LAYER_CHANGE" {
                 r.layers += 1;
                 walls.clear();
+                wipe_start = None;
             } else if let Some(kind) = tag.strip_prefix("TYPE:") {
                 in_perimeter = perimeter_type(kind.trim());
                 in_gap = gap_type(kind.trim());
@@ -421,11 +430,14 @@ pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
             continue;
         }
         match c.code {
+            "G10" | "G11" if c.params.is_empty() && (r.layers > 0 || !from_profile(line, cfg)) => {
+                firmware_retracted = c.code == "G10";
+            }
             "G90" => absolute_xyz = true,
             "G91" => absolute_xyz = false,
             "M200" => {
-                if get(&c, 'D').is_some_and(|d| d > 0.0) {
-                    volumetric = true;
+                if let Some(d) = get(&c, 'D') {
+                    volumetric = d > 0.0;
                 }
             }
             "M82" => relative_e = false,
@@ -505,9 +517,7 @@ pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
                 let extrusion = match get(&c, 'E') {
                     Some(v) => {
                         let delta = if relative_e { v } else { v - e };
-                        if !relative_e {
-                            e = v;
-                        }
+                        e = if relative_e { e + v } else { v };
                         Some(delta)
                     }
                     None => None,
@@ -656,8 +666,34 @@ pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
                     None => 0.0,
                 };
                 let speed = (feed / 60.0).max(1e-6);
+                let retraces = std::mem::take(&mut wipe_next);
+                if retraces
+                    && !(c.code == "G1"
+                        && extrusion.is_none()
+                        && distance > 1e-6
+                        && get(&c, 'Z').is_none()
+                        && wipe_start
+                            .is_some_and(|start| point_near((x, y), start, previous, 0.003)))
+                {
+                    push(
+                        &mut r,
+                        max_errors,
+                        format!("line {number}: wipe leaves the last printed segment"),
+                    );
+                }
+                if distance > 1e-6 || get(&c, 'Z').is_some() {
+                    wipe_start = None;
+                }
                 match extrusion {
                     Some(delta) if delta > 1e-9 && distance > 1e-6 => {
+                        if (outstanding > 0.0 || firmware_retracted)
+                            && (r.layers > 0 || !from_profile(line, cfg))
+                        {
+                            push(&mut r, max_errors, format!("line {number}: extrusion while retracted; restore filament before printing"));
+                        }
+                        if c.code == "G1" && get(&c, 'Z').is_none() {
+                            wipe_start = Some(previous);
+                        }
                         if !ready {
                             push(
                                 &mut r,
@@ -693,16 +729,12 @@ pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
                         r.filament_mm += if volumetric { delta / area } else { delta };
                         r.est_seconds += distance / speed;
                         let flow = volume / (distance / speed);
-                        // A zero ceiling is the reference slicers' spelling of "no
-                        // limit", so it is not a ceiling to exceed.
-                        if cfg.max_volumetric_speed > 0.0 && flow > cfg.max_volumetric_speed * 1.05
-                        {
+                        if limit > 0.0 && flow > limit * (1.0 + 1e-9) {
                             push(
                                 &mut r,
                                 max_errors,
                                 format!(
-                                    "line {number}: volumetric flow {flow:.1} mm3/s is above the limit {:.1}",
-                                    cfg.max_volumetric_speed
+                                    "line {number}: volumetric flow {flow:.6} mm3/s is above the limit {limit:.6}"
                                 ),
                             );
                         }
@@ -735,8 +767,23 @@ pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
                             high[i] = high[i].max(*value).max(from);
                         }
                     }
-                    Some(delta) if distance <= 1e-6 && !from_profile(line, cfg) => {
-                        retract_state += delta;
+                    Some(delta) if distance <= 1e-6 || delta < 0.0 => {
+                        let profile_move = from_profile(line, cfg);
+                        if profile_move && r.layers == 0 {
+                            continue;
+                        }
+                        let delta = if volumetric { delta / area } else { delta };
+                        let remaining = outstanding - delta;
+                        let extra = if outstanding > 0.0 && remaining <= 1e-5 {
+                            cfg.retract_restart_extra
+                        } else {
+                            0.0
+                        };
+                        outstanding = if remaining > 1e-5 { remaining } else { 0.0 };
+                        if profile_move {
+                            continue;
+                        }
+                        retract_state += delta - extra;
                         if delta.abs() > 10.0 {
                             push(
                                 &mut r,
@@ -749,7 +796,6 @@ pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
                     _ => {
                         if distance > 1e-6 {
                             r.est_seconds += distance / speed;
-                            let retraces = std::mem::take(&mut wipe_next);
                             if moved_xy && !retraces {
                                 // A move that begins on a printed segment has not crossed
                                 // it: after a wipe the nozzle sits in the middle of the bead
@@ -783,7 +829,7 @@ pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
         r.warnings
             .push("no M104 S0 found: the heater may stay on after the print".to_owned());
     }
-    if cfg.fan_speed > 0.0 && !saw_fan_on {
+    if cfg.cooling && cfg.fan_speed > 0.0 && !saw_fan_on {
         r.warnings
             .push("no fan-on command (M106 S>0) found".to_owned());
     }
@@ -793,7 +839,10 @@ pub fn verify(gcode: &str, cfg: &PrinterConfig) -> VerifyReport {
             r.first_extrusion_z, cfg.first_layer_height
         ));
     }
-    if retract_state.abs() > cfg.retract_len + 1e-6 {
+    if wipe_next {
+        r.errors.push("wipe marker without a move".to_owned());
+    }
+    if retract_state.abs() > cfg.retract_len + 1e-5 {
         r.errors.push(format!(
             "retraction does not balance: net {:.4} mm left over",
             retract_state

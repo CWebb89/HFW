@@ -1,5 +1,9 @@
 # Defect register
 
+For the scope and limits of software checks see the
+[reliability register](RELIABILITY.md). The [roadmap](ROADMAP.md) sets priority.
+Do not treat historical reproduction instructions as a print queue.
+
 One entry per defect that was found by something other than this repository's own gate —
 usually by the application, which is the grader. Each entry carries the symptom as it was
 seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
@@ -8,8 +12,26 @@ seen, the cause, what it was fixed with, and how to reproduce it. Newest first.
 
 | entry | state |
 |---|---|
-| The deck's top layer showed gaps between solid rows | fixed 2026-12-14 (skin-row overlap) |
-| The aligned seam slid along the curved hull side | fixed 2026-12-14 (vertical seam line) |
+| [Skin turns along an internal bridge](#skin-turns-along-an-internal-bridge) | skip untrimmed links along the bridge interior; preserve edge contact |
+| [Solid and internal bridge overlap](#solid-and-internal-bridge-overlap) | split mixed paths after selecting the bridge rows |
+| [Corner contact could erase a whole gap-fill strand](#corner-contact-could-erase-a-whole-gap-fill-strand) | retry wholly lost runs before simplification |
+| [R10 — Exported layer heights](#r10--exported-layer-heights) | model overrides reach both export formats; raft thickness preserved |
+| [R9 — CLI job reports](#r9--cli-job-reports) | totals independent of diagnostics; heights checked against extrusion moves |
+| [R8 — 3MF directory indexing](#r8--3mf-directory-indexing) | bounded before indexing; duplicate part names refused |
+| [R8 — Model copies and paint](#r8--model-copies-and-paint) | bounded placement and paint expansion; vertex ownership checked |
+| [R8 — 3MF archive limits](#r8--3mf-archive-limits) | bounded part expansion; damaged overrides no longer silently ignored |
+| [R7 — Support continuity](#r7--support-continuity) | software checks on synthetic roofs; removal not tested |
+| [R6 — Island travel](#r6--island-travel) | crossing-only retraction, lift sequence and preview corrected |
+| [R6 — Local wall commands](#r6--local-wall-commands) | speed, fan and arc fitting corrected |
+| [R5 — Pressure advance on import](#r5--pressure-advance-on-import) | resolved after inheritance; firmware state unknown |
+| [R4 — Cooling commands](#r4--cooling-commands) | corrected per path; file and preview checked, airflow unmeasured |
+| [R3 — Final motion limits](#r3--final-motion-limits) | corrected in generation and verification; commanded motion only |
+| [R2 — Shared wall and fill boundary](#r2--shared-wall-and-fill-boundary) | fixed in planning; straight rows checked in the file |
+| [R1 — Nonpositive bridge commands](#r1--nonpositive-bridge-commands) | fixed in generation; long-span tuning not assessed |
+| Crack closing changed wall widths on a clean circular tube | fixed; original matched coupons used closing off |
+| Filament restored after printing; wipes projected off the bead | writer and verifier corrected; physical effect unmeasured |
+| The deck's top layer showed gaps between solid rows | spacing changed, physical result open |
+| The aligned seam slid along the curved hull side | seam pin withdrawn, physical result open |
 | B-11 the shell band filled across the ring | fixed 2026-12-09 |
 | B-10 the sparse anchor applied to solid skin | fixed 2026-12-09 |
 | B-9 the vertical-shell band matched against a support | fixed 2026-12-09 |
@@ -31,26 +53,707 @@ open question.
 
 ---
 
+## Skin turns along an internal bridge
 
+**Symptom.** The laptop stand and foldable holder had short top-surface
+moves extruding alongside the middle of an internal bridge. These were
+not exact duplicate lines. The [headless comparison](FIRST-WORKFLOW.md#headless-comparison)
+verified the files even before the repair.
 
+**Cause and repair.** After the bridge split, the connector linked
+adjacent diagonal rows too short to trim. The link added material without
+covering new ground on the centered models. With the stand moved, similar
+links did cover a strip. Removing every nearby turn would be wrong.
+Keep the rows separate only for the narrow case described in
+[DECISION-58](DECISIONS.md#decision-58--keep-skin-turns-off-the-middle-of-internal-bridges).
 
+**Reproduce.** `cargo test --release -p hfw-toolpath untrimmed_skin_turns`
+checks the clipped rows in both orientations and keeps crossings, end
+contacts, offset turns and other objects separate from the rejection case.
+In the local comparison, the redundant links became travel moves. The
+bridge and diagonal extrusions remained, with no measurable loss of
+nominal coverage. The shifted stand retained its original file. The full
+`fish scripts/test-hfw.fish` gate passed. Travel marks and surface finish
+were not tested physically.
 
-## The deck's top layer showed gaps between solid rows (fixed 2026-12-14)
+## Solid and internal bridge overlap
+
+**Symptom.** A stepped support sliced through NextLayer-rust had solid
+infill and an internal bridge extruding along the same lane at the same
+height. Reopening the plate and verifying the file both succeeded.
+The extra pass was already in the plan, not a preview or writer error.
+
+**Cause and repair.** The midpoint between the first and last vertices
+classified an entire solid path. On a loop it could preserve an already
+bridged side or erase the opposite side. Split the path only where the
+selected bridge rows take over. Keep unbridged sides and the original
+flow. See [DECISION-57](DECISIONS.md#decision-57--share-solid-paths-with-internal-bridges).
+
+**Reproduce.** `cargo test --release -p hfw-infill bridge::tests`
+checks the owner of each expected lane across a step in both orientations,
+a bridge family that misses the part, a skipped short row and both loop
+directions. These are software checks, not a print trial.
+
+## Corner contact could erase a whole gap-fill strand
+
+**Symptom.** Moving a hollow frame by a few nanometres could leave one
+side without its middle pass. The same loss occurred inside a Benchy
+cabin wall. Checking only total filament or whether both placements
+agree misses a side that both placements omit.
+
+**Cause and repair.** Duplicate removal tested simplified vertices.
+Covering one endpoint of a straight line could leave only a single
+point. Retry wholly lost runs on the original samples, respecting
+accepted lanes and already planned skin. See [DECISION-56](DECISIONS.md#decision-56--retry-lost-gap-strands-before-simplifying-them).
+This is not a general guarantee of placement invariance.
+
+**Reproduce.** `cargo test --release -p hfw-walls --lib gap_strand_tests`
+checks the frame at both placements, a reversed duplicate, covered
+ends, an interior overlap and the solid-row control.
+
+## R10 — Exported layer heights
+
+**Reproduce.** With the release CLI:
+
+```sh
+target/release/hfw-cli fixtures/cube.stl --profile profiles/voron_klipper.cfg --first-layer-height 0.25 --layer-height 0.16 --json --gcode target/heights.gcode
+grep -m 8 -E '^; layer_height|^;HEIGHT:|^;Z:' target/heights.gcode
+python3 scripts/check-job-report.py target/release/hfw-cli
+```
+
+**Failure.** JSON and extrusion moves started at Z 0.25 and 0.41 mm, but the
+text header and binary print metadata reported the profile's 0.20 mm for both
+heights. A directory output using `{layer_height}` also named the wrong height.
+A valid 0.32 mm first layer failed verification against the old 0.20 mm setting.
+
+**Correction.** The CLI now applies the nominal model heights to the export
+profile. They are not inferred from a variable or shortened layer. The raft
+still uses the original profile's first-layer thickness. Verification checks
+the first physical extrusion: raft if present, otherwise model. Repeat the
+height flags with `--check-gcode`; the file cannot set its own expectation.
+
+**Checks.** The script above exercises both flags separately and together,
+decodes binary blocks independently, compares text and moves, and checks
+output naming, raft clearance, mismatched verification and invalid heights.
+Before/after cube exports with the supplied settings were byte-identical
+in both formats. For the tested overrides only the height header changed
+in the decoded text, including with a raft. `fish scripts/test-hfw.fish`
+ran and passed. No physical print was assessed.
+
+## R9 — CLI job reports
+
+**Failure.** Run the [first workflow](FIRST-WORKFLOW.md#reproduce-the-cli-control).
+Without `--out-dir`, JSON counted no layers, path length, volume or
+starts/stops despite 100 processed layers. The prose lost all 91 sparse
+infill paths. With or without SVGs, JSON mistook the brim raster pitch
+(about 0.067 mm) for the 0.20 mm layer height.
+
+**Correction.** Accumulate each planned layer once before optional file
+output. Report the same first and regular heights passed to the planner.
+Read `layers[].height` for actual thickness, including a shortened last
+layer. Planned path volume and starts/stops are not writer volume and
+retractions.
+
+**Two width limits.** In the same cube JSON, `settings.min_bead_width`
+remains the wall planner's 0.24 mm threshold from
+[`Params::new`](../crates/walls/src/params.rs). Profile intake does not
+replace it. The new `settings.printer.min_bead_width` shows the profile's
+0.20 mm limit used by [the writer](../crates/gcode/src/writer.rs) to
+clamp closed paths and trim open walls. Neither measures a printed bead.
+
+**Reproduce.** After `cargo build --release --locked -p hfw-cli`, run
+`python3 scripts/check-job-report.py target/release/hfw-cli`. Before the
+fix it failed on zero job layers. Now both summaries agree with layer
+records. The script checks actual extrusion Z against every planned layer
+for the profile and for `--first-layer-height 0.25 --layer-height 0.16`
+(125 layers). The overridden file's [header is a separate issue](RELIABILITY.md#r10--height-overrides-in-exported-metadata).
+
+**File check.** Repeat the first workflow export for each schedule with
+`HFW_THREADS=1` and `HFW_THREADS=4`, with and without `--out-dir`.
+Use distinct files, `--check-gcode` with the same profile and `cmp`
+against the corresponding pre-fix file. All eight verified and matched.
+
+**Gate.** `fish scripts/test-hfw.fish` ran and passed: 860 tests passed,
+13 skipped. Only Prusa returned for the thin-wall comparison. The corpus
+passed and the gate ended `ALL HFW ENGINE CHECKS PASSED.`
+
+## R8 — 3MF directory indexing
+
+**Failure.** With an empty note repeated in a copy of the cube project,
+the CLI accepted 4097 directory records as 4096 names and wrote verified
+G-code. The ZIP library had already built the index before HFW checked
+its size. A separate test opened an embedded archive when the outer
+directory failed. These were small reproductions, not exhaustion tests.
+
+**Correction.** [The directory reader](../crates/mesh/src/threemf/directory.rs)
+checks at most 4096 records and 4 MiB of central directory data, including
+names, extra fields and file comments. Both limits are inclusive. Reject
+duplicates in stored or decoded names. Index only the checked snapshot,
+then read the selected parts from the original stream. Apply the same
+directory limits to saves.
+
+**Scope.** Use single-disk ZIPs beginning with a ZIP signature, with a
+standard directory immediately followed by its end record and optional
+archive comment. ZIP64 directories, trailing junk, inconsistent counts,
+multiple matching end records and embedded end markers in directory
+records are refused. A non-ZIP metadata probe still returns no settings.
+These limits do not bound all memory used to open or slice a project.
+
+**Reproduce.** Run `cargo test --release -p hfw-mesh threemf` for the
+reader and writer boundaries, comments, duplicate names, malformed
+records and embedded archive. After `cargo build --release -p hfw-cli`,
+run `python3 scripts/check-3mf.py target/release/hfw-cli`. At both
+directory limits together, expect verified output. One record or one
+byte over, or with a duplicate name inside the limits, expect no new
+file on ordinary import and an unchanged existing file with `--plate`.
+
+**Normal export.** Run
+`HFW_THREADS=1 target/release/hfw-cli fixtures/cube-project.3mf --profile profiles/voron_klipper.cfg --gcode normal.gcode`.
+Repeat with `HFW_THREADS=4`, with and without `--plate`, and with the
+at-limit copy from the directory test. Keep distinct files and compare
+with `cmp`. Every export verified and matched the pre-change cube.
+
+**Gate.** `fish scripts/test-hfw.fish` ran and passed: 860 tests passed,
+13 skipped. Only Prusa returned for the thin-wall comparison. The corpus
+passed and the gate ended `ALL HFW ENGINE CHECKS PASSED.`
+
+## R8 — Model copies and paint
+
+**Failure.** The nesting check alone accepted a shallow repeated
+component tree with more occurrences than the new limit. Even empty
+leaves took work. In a separate malformed model, merging objects let a
+triangle use a vertex from the next object. The separate-object reader
+refused it. Paint counts were checked only after allocating and filling
+the channel: the cube test reported an extra state, but only after it had
+been expanded. These were small reproductions, not exhaustion tests.
+
+**Correction.** Check triangle indices inside the source object. Before
+placing any geometry, both model readers share a limit of 65,536 build
+items and component occurrences combined, counting every copy. The
+separate 256 MiB model allowance counts vertex and triangle data for
+every occurrence and source names copied for build items. Native saves
+count volumes as build items too. These limits are not a process memory
+ceiling. Keep paint runs encoded until the base mesh is known, then
+check each run against the remaining triangles before extending either
+channel. Missing channels stay empty.
+
+**Reproduce.** Run
+`cargo test --release -p hfw-mesh threemf` for the exact instance limit,
+one extra item, shared byte allowance, triangle ownership and ordinary
+transforms. Run `cargo test --release -p hfw-plate paint` for both
+channels, including an excessive second run, the largest count that
+fits in a machine word, short channels and a normal round trip.
+`python3 scripts/check-3mf.py target/release/hfw-cli` checks both import
+routes on the component case and `--plate` for native paint. Rejection
+must not create or replace G-code.
+
+**Normal export.** In a temporary copy of `fixtures/cube.3mf`, add a
+second build item referencing the cube as a translated component, with
+support paint on the original and seam paint on the copy in the native
+project part. Run
+`HFW_THREADS=1 target/release/hfw-cli --plate copies.3mf --profile profiles/voron_klipper.cfg --gcode copies.gcode`.
+Repeat with `HFW_THREADS=4` and without `--plate`, preserving each output.
+The plate report retained both paint channels. All files verified and
+`sha256sum` matched within each mode across threads and against the
+corresponding pre-change files. Only plate mode applies native paint.
+
+**Gate.** `fish scripts/test-hfw.fish` ran and passed: 853 tests passed,
+13 skipped. Only one reference returned for the thin-wall case.
+`ALL HFW ENGINE CHECKS PASSED.`
+
+## R8 — 3MF archive limits
+
+**Failure.** With an explicit profile, a damaged per-object settings part
+in a copy of `fixtures/cube-project.3mf` still produced verified G-code.
+The CLI treated an error reading overrides as no overrides. Separately,
+the readers collected expanded data without a local limit. Tiny archives
+with incorrect lengths returned data, a truncated ZIP appeared to have no
+settings, and a project just over the new metadata allowance exported.
+No crash or memory exhaustion was needed to reproduce these behaviours.
+
+**Correction.** [The archive reader](../crates/mesh/src/threemf/archive.rs)
+checks the entire index before expanding any part. The policy is at most
+4096 indexed entries and 256 MiB expanded, including at most 32 MiB under
+`Metadata/`. These are inclusive limits, not measurements of process
+memory. Each part read must also have its declared length and pass the
+ZIP reader's integrity check. The writer uses the same size policy so
+a saved plate is not too large to reopen. File-based plate reads no
+longer copy the compressed archive into memory first.
+
+**Reproduce.** Run `cargo test --release -p hfw-mesh threemf` for boundary
+arithmetic, combined size, short and long streams, truncation and the
+non-ZIP metadata probe. The large declared sizes use tiny payloads.
+Run `cargo test --release -p hfw-plate project` for native save/reopen
+and job comparisons. After `cargo build --release -p hfw-cli`, run
+`python3 scripts/check-3mf.py target/release/hfw-cli` for the real
+metadata boundary split over multiple parts. At the limit the CLI must
+write verified G-code. One byte over, or with damaged overrides, normal
+import must leave no file and `--plate` must preserve an existing file.
+
+**Normal export.** Run
+`HFW_THREADS=1 target/release/hfw-cli fixtures/cube-project.3mf --profile profiles/voron_klipper.cfg --gcode normal.gcode`.
+Repeat with `HFW_THREADS=4`, and with `--plate` before the input path,
+using distinct outputs. Each export verified and `cmp` found no change
+between thread counts or against the corresponding pre-fix export.
+
+**Gate.** `fish scripts/test-hfw.fish` ran and passed: 849 tests passed,
+13 skipped. Native project round trips and CLI boundary checks passed. The thin-wall comparison had only
+one reference. The gate ended `ALL HFW ENGINE CHECKS PASSED.`.
+
+**Scope.** Only parts actually read have their contents checked.
+[Directory indexing](#r8--3mf-directory-indexing) and
+[model copies and paint](#r8--model-copies-and-paint) now have separate
+limits. XML processing and downstream slicing have no overall memory cap.
+
+## R7 — Support continuity
+
+Reproduce with `cargo test --release -p hfw-gcode --test support_continuity`
+and `cargo test --release -p hfw-support`. The synthetic slabs are built in
+the tests; no saved jobs or printer are involved.
+
+**Failures in verified files.** With a roof starting at 2 mm, support
+stopped at 0.6 mm when the last model wall disappeared. A tree above a
+blocker started at 1 mm in air. With build-plate-only selected, a tree
+still started on the lower part. Changing from 0.2 to 0.1 mm layers at
+1 mm lost every column under a roof starting at 1.2 mm. After correcting
+the layer heights and rooting the masks, replay still found a detached
+sparse corner stroke at 0.6 mm.
+
+**Repair and final moves.** Plan support independently of wall presence.
+Shift contacts by actual scheduled heights, then trace columns and branches
+back to permitted bases. After fill, remove paths with no nominal bead
+contact below. The job exposes `stats.support_incomplete` for planning
+losses and `stats.detached_support_paths` for removed strokes. The CLI
+warns on either. Neither warning is a verifier error.
+
+The replay reads positive XY extrusions and their actual Z, checks that
+each connected group touches retained material below, verifies each export
+and compares the bytes from one and four threads. Both styles now:
+
+- Run from the bed through 1.8 mm despite the empty slices.
+- Start at 0.8 mm over the 0.6 mm part only when model landings are allowed.
+- Leave no floating support above the blocker and preserve the other stack
+  when only one of two roofs is blocked.
+- Stop at 1 mm below the 1.2 mm roof, leaving the requested 0.2 mm gap.
+
+Separate planner checks cover a painted contact, a lower clearance that
+previously erased the rest of the column, and an internal modifier boundary.
+Support settings must agree across modifiers. See [DECISION-52](DECISIONS.md#decision-52--support-needs-a-permitted-base).
+
+**Fixture and gate.** Run the following for each of `normal` and `tree`
+as `STYLE`, substituting `1` and `4` for `N` and a fresh output directory
+for `DIR`:
+
+```sh
+HFW_THREADS=N target/release/hfw-cli fixtures/overhang.stl \
+  --profile profiles/voron_klipper.cfg --support 1 --support-style STYLE \
+  --out-dir DIR/STYLE-N --gcode DIR/STYLE-N.gcode
+cmp DIR/STYLE-1.gcode DIR/STYLE-4.gcode
+```
+
+Both pairs verified and matched byte for byte within each style. The
+tree fixture still reports incomplete support; this check does **not**
+establish full coverage. `fish scripts/test-hfw.fish` ran and passed
+(845 passed, 13 skipped by nextest; `cargo nextest list --workspace
+--all-targets --release --run-ignored ignored-only` lists the diagnostics).
+
+**Limits.** Full schedules, nominal bead widths and straight moves on these
+cases. No guarantee of complete contact coverage, supported path starts,
+mechanical stability, underside finish or easy removal. A missing support
+warning calls for inspection, not automatic permission to print.
+
+## R6 — Island travel
+
+Reproduce with `cargo test --release -p hfw-gcode --test island_travel -- --nocapture --test-threads=1`.
+
+**Failures in verified files.** On two separated towers the first ramped
+transfer went to X23.443 Y21.443 at layer height, lifted there at F6000,
+then returned to layer height at the same XY. The configured Z speed was
+8 mm/s. Ordinary hops moved at the correct height but the preview showed
+the traverse at layer height and omitted the descent.
+
+In a separate planned layer, a detour between sparse strokes cleared a
+square but crossed an already printed open wall at X34. With retraction
+limited to crossings, the writer assumed every detour was clear. It sent
+neither a retract nor the requested ramped lift.
+
+**Repair and controls.** Check each routed leg against printed walls.
+The crossing case now retracts before departure and restores at the
+destination, including when the first sparse stroke reverses to start on
+material below. Removing the open wall leaves a clear detour with no
+retraction. Lift before crossing, stay up through waypoints and descend
+on the final ramp leg. The replay checks vertical speed on rounded moves
+and compares file positions with the preview, including ordinary hops.
+See [DECISION-51](DECISIONS.md#decision-51--routed-travel-and-lift).
+
+**Ordering unchanged.** On the towers with a 0.001 mm grid, switching
+avoidance on reduced same-layer gap trips from 18 to 6 and restores from
+29 to 21, but increased travel legs crossing printed walls from 13 to 18.
+These are different measures. No deposition started retracted. The tower
+exports verify and match byte for byte with one and four slicing threads
+per configuration, including wipe with firmware retraction. This does
+not measure stringing, clearance on a real part or visible marks.
+
+**Gate:** `fish scripts/test-hfw.fish` ran and passed (837 passed,
+13 ignored diagnostics; `ALL HFW ENGINE CHECKS PASSED.`). List skips
+with `cargo nextest list --workspace --all-targets --release --run-ignored ignored-only`.
+The thin-wall oracle had only one reference.
+
+## R6 — Local wall commands
+
+Run the same synthetic cases before and after the repair:
+
+```sh
+cargo test --release -p hfw-engine --lib wall_overhang
+cargo test --release -p hfw-toolpath --lib each_quarter_of_bead_width
+cargo test --release -p hfw-gcode --test local_overhang
+cargo test --release -p hfw-gcode --lib corners_on_a_circle
+```
+
+**Failure.** A cap crosses a 4 mm gap between piers on two sides. The
+engine test measured 0 mm over air with just the corners and 43.89 mm
+after adding three collinear vertices instead of the same 8 mm in both
+cases. In the file test the original wall verified but stayed at F2400
+and fan PWM 51 across the gap on layer index 3.
+
+**Repair and file check.** Measure local unsupported width, keeping one
+wall through entry, travel and seam selection. The engine test now measures
+8 mm within 0.1 mm either way. The file test replays modal feed and fan
+at X27.8, X30.5 and X32.2. Only the middle probe gets F600 and PWM 255;
+both neighbours and the next supported layer keep F2400 and PWM 51.
+The preview agrees on the spanning wall. It closes without an intervening
+travel or restart. Checks include extra vertices, reversed winding,
+independent controls and the master switch off. Each export verifies and
+is byte-identical with one and four slicing threads.
+
+**Supported control.** With arc fitting enabled, the layer above the gap
+lost a straight side: all four rectangle corners fitted a circle, so a
+single G2 replaced three edges. The verifier accepted that shape. The
+fitter now checks chord interiors too, including extensions of a good arc.
+The control keeps its straight wall. See [DECISION-50](DECISIONS.md#decision-50--local-wall-support-and-arc-tolerance).
+
+**Gate:** `fish scripts/test-hfw.fish` ran and passed (833 tests passed,
+13 ignored diagnostics; `ALL HFW ENGINE CHECKS PASSED.`). List the skips
+with `cargo nextest list --workspace --all-targets --release --run-ignored ignored-only`.
+This checks commands, not physical cooling, sag, or marks between islands.
+
+## R5 — Pressure advance on import
+
+**Reproduction** (POSIX shell, after `cargo build --release -p hfw-cli`):
+
+```sh
+d=$(mktemp -d)
+printf '%s\n' 'flavor = klipper' 'enable_pressure_advance = 0' 'pressure_advance = 0.05' > "$d/off.ini"
+target/release/hfw-cli fixtures/cube.stl --preset "$d/off.ini" \
+  --out-dir "$d/cube" --gcode "$d/cube.gcode" --intake-json "$d/intake.json"
+grep -E '^(SET_PRESSURE_ADVANCE|M900) ' "$d/cube.gcode"
+```
+
+**Before.** Intake reported every key applied and verification passed, but
+the file contained `SET_PRESSURE_ADVANCE ADVANCE=0.05`. Applying the
+switch first zeroed the amount only until the next assignment. Merging
+presets by sorted key put the switch first even if the file had it last.
+
+**Correction.** [Preset intake](../crates/config/src/dialect.rs) preserves
+the original key for [pressure advance parsing](../crates/config/src/parse.rs).
+Resolve the switch and amount once after all assignments (DECISION-49).
+An invalid permission such as `enable_pressure_advance = 0.3` is now
+unconverted, not an amount. `cargo test --release -p hfw-config pressure_advance`
+covers the failing orders, inherited values, first extruder, split spelling,
+invalid permission and bare numbers. Both valid keys remain applied when
+the switch suppresses the automatic command.
+
+**After.** The reproduction now has no matching command. The “Pressure
+advance follows the imported switch” section of `fish scripts/test-hfw.fish`
+checks the cube with Klipper and Marlin. Neither disable order emits a
+command. A bare amount or an inherited amount re-enabled by a child
+emits exactly one `SET_PRESSURE_ADVANCE ADVANCE=0.05` or `M900 K0.05`.
+The verified files were byte-identical across one and eight threads for
+each case. The gate **ran and passed**: 828 passed, 13 skipped (list with
+`cargo nextest list --release --workspace --all-targets --run-ignored ignored-only`).
+This does not check custom start commands, firmware state or print quality.
+
+## R4 — Cooling commands
+
+**Reproduction.** `cargo test --release -p hfw-gcode --test cooling` replays
+fan commands at each straight extrusion and compares the result with both
+the requested duty and the preview move. The adjacent wall sequence is
+symmetric so either travel direction exercises the same changes.
+
+**Before.** Neighbouring outer walls stayed at PWM 51 despite different
+overhangs. With dynamic cooling and ironing overrides inactive, a support
+interface requested off but got 51, and an internal bridge requested 153
+but got 204. In another case a bridge inherited ironing's zero instead of
+204. A plain bridge got 204 in the file but showed 51 in the preview.
+Restoring a layer wrote a command without updating the remembered duty,
+so the next layer could miss a needed change.
+
+**Correction.** [The writer](../crates/gcode/src/writer.rs) keeps the
+normal layer duty separate from the last command. It selects cooling on
+every path, not just when writing a new feature label (DECISION-48).
+Explicit zero is a setting. Disabling cooling wins over all path overrides.
+The internal bridge setting now has the same range check as the other
+optional duties.
+
+**After.** The adjacent walls take 51, 102, 255, 255, 102, 51. Tests also
+cover both bridge classes with the overhang control on and off, restoration
+on an ordinary wall and across a layer change, and invalid internal duties.
+`fish scripts/test-hfw.fish` **ran and passed**: 825 passed, 13 skipped
+(list with `cargo nextest list --release --workspace --all-targets --run-ignored ignored-only`).
+The gate's “Part fan follows each deposition” section slices
+`fixtures/overhang_span.stl` with supports, checks ordinary moves, support
+interface and both bridge types in the final file, and compares verified
+exports from one and eight threads. They were byte-identical.
+No physical test. Custom commands and firmware behaviour are outside this check.
+
+## R3 — Final motion limits
+
+**Reproduction.** Run `cargo test --release -p hfw-gcode --test motion_limits`.
+The tests replay the file's XY moves, extrusion and active feed, not the
+preview. The width-change case covers absolute and relative extrusion in
+both filament length and volume.
+
+**Before.** The internal bridge ran at the external speed of 40 mm/s instead
+of 24. A solid row crossing an open bridge and a top row overlapping it ran
+at 55 and 45 mm/s instead of 17. The writer only tried to remember bridges
+inside a perimeter-only branch, then tested a single vertex for contact.
+When a sparse row narrowed, smoothing raised the feed to 44.2 mm/s despite
+a 25 mm/s cap. Rounded commands reached 2.000420 mm³/s against a filament
+limit of 2. Editing a separate export from F1500 to F1515 raised flow from
+2 to 2.02 mm³/s. The verifier accepted it against a 12 mm³/s machine limit.
+
+**Correction.** [The writer](../crates/gcode/src/writer.rs) selects the
+bridge class before span adjustment and machine limits. It retains the
+printed segments of both bridge types. A solid or top path slows when
+any segment overlaps a bridge on the immediately adjacent layer below,
+using both bead widths. This is a whole-path cap, not local speed control.
+
+[Rate smoothing](../crates/gcode/src/writer/motion.rs) slows the approach to
+a lower flow instead of accelerating the following bead (DECISION-47).
+The first gate caught a difference between snapped and printed lengths on
+the tapered wall. Use the shorter duration for the ramp and printed distance
+for the flow limit. Apply the lower enabled material or machine limit after
+extrusion and coordinate rounding, including when smoothing is off. Track
+the feed actually written, including after travel. [Verification](../crates/gcode/src/verify.rs)
+reconstructs flow from the commands and allows only floating-point noise.
+
+**After.** The same tests check the requested bridge speeds, the external
+fallback, span and XY limits, unaffected rows, a gap between layers and
+disabled slowdown. The narrowing row stays within speed, flow and rate
+limits. The edited file fails with either limit alone or the lower of both,
+and passes with both disabled. No hardware test; these are command limits,
+not measured nozzle speeds or proof of better bridging.
+
+**Gate and real fixtures.** `fish scripts/test-hfw.fish` **ran and passed**:
+817 passed, 13 ignored (list with
+`cargo nextest list --release --workspace --all-targets --run-ignored ignored-only`),
+`ALL HFW ENGINE CHECKS PASSED.` The ordinary bridge coupon retains its
+37.2 mm/s target: round the span target to the nearest feed unit **before**
+applying hard limits, not down at every step.
+
+The following six pairs were byte-identical with one and four workers and
+passed standalone verification. The extra preset exercises both rate limits
+together with a lower filament ceiling, without changing the bundled profiles.
+
+```fish
+set d (mktemp -d target/r3-motion.XXXXXXXX)
+printf '%s\n' 'bridge_speed = 40' 'internal_bridge_speed = 24' 'over_bridge_speed = 17' \
+    'filament_max_volumetric_speed = 2' 'max_volumetric_extrusion_rate_slope_positive = 1' \
+    'max_volumetric_extrusion_rate_slope_negative = 1' >$d/limits.ini
+for profile in voron_klipper generic_marlin limits
+    set opts --profile profiles/$profile.cfg
+    if test $profile = limits
+        set opts --preset $d/limits.ini --preset-strict
+    end
+    for model in bridge30 taper_wall
+        set base $d/$profile-$model
+        for t in 1 4
+            env HFW_THREADS=$t target/release/hfw-cli fixtures/$model.stl $opts \
+                --layer-height 0.2 --out-dir $base-$t --gcode $base-$t.gcode
+        end
+        cmp $base-1.gcode $base-4.gcode
+        target/release/hfw-cli --check-gcode $base-1.gcode $opts
+    end
+end
+```
+
+## R2 — Shared wall and fill boundary
+
+**Reproduction.** Run
+`cargo test --release -p hfw-gcode --test wall_fill -- --nocapture --test-threads=1`.
+The tests build a flat plaque and a stepped stack of rectangular slabs in
+memory. Each varies one setting or the final thickness. They replay positive
+extrusion moves in the rounded Marlin file on the straight left face, away
+from corners and the step on the right. A printed turn replaces the last
+half-bead of each joined row: check the link reaches the wall, then project
+back along the diagonal to compare the original clipping point. Unjoined
+ends are measured directly.
+
+**Before.** All seven boundary cases failed, though nearby ordinary layers
+passed. The single first wall left the fill endpoint 0.671 mm short of the
+wall's inner edge. The topmost and exposed-ledge turns missed the wall.
+With a 0.6 mm first-layer width the fill reached 0.643 mm into the wall;
+with the extra wall on the step it reached 0.399 mm. Both should have been
+about 0.043 mm. On the thick first and short final layers the walls changed
+spacing but the rows stayed 0.357 mm apart.
+
+**Correction.** [The planner](../crates/engine/src/lib.rs) now resolves the
+scheduled thickness, width and wall count before either parallel pass.
+Walls, fill clipping and coverage metrics share that band. Solid spacing and
+automatic overlap use the scheduled thickness. The brim keeps its own
+previous width. No change to overlap policy or row joining.
+
+Reusing the roof's new wall count to classify the previous layer caused
+another failure during the repair. On a 10 mm square with two walls and
+a 72 mm² solid-area threshold, the one-wall roof was marked as an internal
+bridge over solid fill. [Infill](../crates/infill/src/lib.rs) now checks the
+layer below with **its own** settings. The eighth test checks both layers.
+
+**After.** The same command measured 0.042–0.043 mm overlap on the
+0.2 mm layers. Row spacing was 0.340 mm on the 0.28 mm first layer and
+0.374 mm on the 0.12 mm final layer. All eight exports passed independent
+verification and were byte-identical with one and four workers.
+`fish scripts/test-hfw.fish` **ran and passed**: 811 passed, 13 ignored
+(list with `cargo nextest list --release --workspace --all-targets --run-ignored ignored-only`),
+`ALL HFW ENGINE CHECKS PASSED.` These are checks of straight rows against
+regular walls, not of curved patterns, thin-feature repairs or printed adhesion.
+
+## R1 — Nonpositive bridge commands
+
+**Reproduction.** Run `cargo test --release -p hfw-gcode --test bridge_flow`.
+The test constructs straight diagonal strokes on the bundled profiles so even
+the longer cases fit the smaller bed. Before the fix,
+`nonpositive_bridge_flow_stops_export` reported these commands for **both**
+`Bridge` and `Internal bridge` (relative E, feed in mm/min):
+
+| Stroke | Voron Klipper | Generic Marlin |
+|---|---|---|
+| 255 mm | `E0.00000 F960` | `E0.00000 F720` |
+| 260 mm | `E-0.25796 F-377137` | `E-0.16431 F-473684` |
+
+**Cause and correction.** The linear adjustment uses the distance between
+stroke ends, not the longest unsupported gap. It could remove the entire
+bead, then turn the volumetric speed limit negative. The writer now rejects
+a nonpositive or nonfinite bridge section before calculating speed. At each
+move it also checks the rounded feed and the change in the emitted E value,
+including consecutive absolute positions. Failure returns `InvalidBridge`
+with the feature, stroke length and reason before the caller gets a file.
+No new flow floor, profile change or exemption for internal bridges.
+
+**Checks.** The test above replays final E and modal F for short and ordinary
+strokes, disabled flow compensation with and without speed compensation,
+and the last millimetre below the cutoff. At 254 mm extrusion is positive,
+but the independent verifier still rejects the implausibly thin strand.
+A positive calculation that rounds to zero also stops generation. The
+cutoff is not a recommended bridge length or proof of print quality.
+
+`fish scripts/test-hfw.fish` **ran and passed**: 803 passed, 13 skipped
+(the ignored cases listed by `cargo nextest list --release --workspace --all-targets --run-ignored ignored-only`),
+`ALL HFW ENGINE CHECKS PASSED.` Both profiles also passed independent
+verification on the following fixture, with byte-identical files across
+thread counts. Replay of the bridge moves in each file found positive E
+and feed for both feature labels. No hardware test.
+
+```fish
+for profile in voron_klipper generic_marlin
+    set base target/r1-bridge/bridge30-$profile
+    for t in 1 4
+        env HFW_THREADS=$t target/release/hfw-cli fixtures/bridge30.stl \
+            --profile profiles/$profile.cfg --layer-height 0.2 \
+            --out-dir $base-$t --gcode $base-$t.gcode
+    end
+    cmp $base-1.gcode $base-4.gcode
+end
+```
+
+---
+
+## Crack closing changed wall widths on a clean circular tube (fixed)
+
+**Symptom.** The Phase 2 seam coupon has a constant cross-section. Before
+the fix, default closing produced 5,638 width tags from 0.240 to 0.508 mm.
+The general motion verifier passed, but the coupon's outer-wall flow check
+failed. With closing disabled the file had one 0.400 mm tag.
+
+**Cause.** Slicing across the diagonal of a triangulated flat face splits a
+straight edge. Rounding the intersection to the slice lattice can leave a
+tiny bend. The grow/shrink operation at that bend could cut a notch in a
+clean outline, before wall generation. Ring count and total area alone
+did not catch the local damage.
+
+**Correction.** Remove redundant facet splits before miter closing
+(DECISION-46). The default and disabled cases now each produce one
+0.400 mm tag and pass the coupon flow audit. This is width agreement,
+not byte identity between settings or a physical surface measurement.
+Keep the original paired files unchanged.
+
+**Reproduce** with an existing Phase 2 evidence directory in `run` and
+a release build of `hfw-cli`. The diagnostic files below are not print jobs.
+
+```fish
+set s "$run/evidence/03-seam"
+set out (mktemp -d)
+for radius in 0.049 0
+    sed "s/^slice_closing_radius = 0\$/slice_closing_radius = $radius/" "$s/hfw.cfg" > "$out/test.cfg"
+    target/release/hfw-cli "$s/03-seam.stl" --profile "$out/test.cfg" --gcode "$out/$radius.txt"
+    awk -F: '/^;WIDTH:/{if(!n||$2<lo)lo=$2;if(!n||$2>hi)hi=$2;n++} END{print n,lo,hi}' "$out/$radius.txt"
+    .venv/bin/python -B -c 'import sys; from pathlib import Path; sys.path.insert(0, "scripts"); from print_coupons import audit; print(audit(Path(sys.argv[1]), "03-seam"))' "$out/$radius.txt"
+end
+```
+
+## Filament restored after printing; wipes projected off the bead
+
+**Symptom.** The archived Benchys start deposition while retracted. See
+`real-prints.md` for the exact deck move and the independent count. A delayed
+restore can starve the beginning of a path and push filament at the end. This
+does not isolate the cause of every surface defect.
+
+**Cause.** In `crates/gcode/src/writer.rs`, `Writer::extrude` restored filament
+before `travel`, which could retract again. The writer also assumed an initial
+retraction. Final balance and volume did not reveal the order. Wipes followed
+the last direction for the requested distance even beyond the segment, and
+routing still used the position before the wipe.
+
+**Correction.** Start without an invented retraction. Travel, finish any lift,
+restore at the destination, then deposit. A layer retract can stay active through
+travel; a final park retract need not be undone. The verifier tracks outstanding
+filament independently of net balance, including partial restores, absolute E,
+volumetric E and firmware retraction. A coordinate reset is not a restore.
+
+Wipe is optional. Bound it to the last straight extrusion on the same layer;
+skip arcs, spiral rises and unavailable or unrepresentable segments. Route the
+travel from the actual wipe endpoint. The verifier checks the marked move
+against the previous printed segment before accepting its crossing exemption.
+
+**Reproduce.** `cargo test --release -p hfw-gcode --test gcode restart_order`
+and `cargo test --release -p hfw-gcode --test gcode wipe`. With the archived
+inputs, `target/release/hfw-cli --check-gcode benchy-width.gcode --profile pla215.cfg`
+must fail with `extrusion while retracted`. See `real-prints.md` for the fresh
+slice check. A software pass is not a new print.
+
+**Gate trap.** With a layer retract no longer repeated for the following travel,
+the default cube anchor comparison made the same number of retractions with
+and without joins. The separate sparse travels were below the infill threshold.
+`fish scripts/test-hfw.fish` now checks the travels directly and exercises
+retraction at a 1 mm threshold: enabling joins reduces sparse moves from 1001
+to 91 and retractions from 1058 to 193. A 1 mm anchor cap restores 1001 moves.
+
+## The deck's top layer showed gaps between solid rows (open)
 
 **Symptom, from the owner's print of `~/print-test/benchy-width.gcode` (engine
 `cab7f1f`):** walls, bridges and the small stack looked right, but the deck top layer
 had dark gaps between its diagonal rows and their ends did not meet the walls. The
-same print showed the aligned seam column wandering on the +Y hull side and hairs
-from the un-dried profile, recorded in `docs/real-prints.md` (the seam fix is the next entry).
+same print showed a visible +Y seam and hairs. The files also contain the
+restart defect above.
 
-**Cause.** Solid skin rows were laid touching. Measured on the cube top layer with
+**Candidate contributor.** Solid skin rows were laid touching. Measured on the cube top layer with
 `scripts/oracle.py fixtures/cube.stl --density 1.0 --truth --keep`: this engine's
 seed rows ran at 0.398 mm pitch with a 0.400 mm width, OrcaSlicer's at 0.362 mm pitch
 with a 0.405 mm width, i.e. OrcaSlicer gives its solid rows the same groove overlap
 the wall model uses. The last commit (`f45b275`) had also zeroed the skin-to-shell
 lap, so the deck layer's top-surface path fell from 1573.8 to 1510.5 mm.
 
-**Fix.** `InfillParams::solid_spacing` lays solid rows at the wall's groove overlap
+**Change under test.** `InfillParams::solid_spacing` lays solid rows at the wall’s groove overlap
 (`width - D`), solid rows take the wall bead section in `section_area`, and the
 default shell lap is `D`. The vertical-shell band keeps the full-rectangle flow
 because it is a single bead across the band. See `DECISION-41` and
@@ -60,11 +763,10 @@ because it is a single bead across the band. See `DECISION-41` and
 8044.3 mm³ (+0.55 % of the model, between OrcaSlicer and PrusaSlicer); the 12-model
 panel cube 3310.9 (+1.1 % vs Orca) and sphere 4929.0 (+1.0 %); `scripts/corpus.py
 --check` PASS; `cargo test --release --workspace --all-targets` 770 passed, 13
-ignored. The re-sliced Benchy is `~/print-test/benchy-width2.gcode` (4 172.2 mm of
-filament, 48.9 min, 2 152 retractions, 1 083 crossings with the dry profile, verifies PASS) and
-is the next print to judge.
+ignored. The combined print was worse; neither the spacing change nor the
+profile was tested in isolation.
 
-## The aligned seam slid along the curved hull side (fixed 2026-12-14)
+## The aligned seam slid along the curved hull side (pin withdrawn)
 
 **Symptom:** the 2026-12-14 Benchy's +Y hull side looked rough while the −Y side was clean,
 and the seam was still too visible. Measured from `~/print-test/benchy-width.gcode`: the hull
@@ -74,17 +776,16 @@ hull narrowed, because `align_to_anchor` chose the loop vertex nearest one fixed
 **Cause:** a fixed point outside a curved loop does not define a fixed position along the
 perimeter; the nearest vertex slides as the cross-section grows and shrinks.
 
-**Fix (`DECISION-42`):** `align_to_anchor` now intersects each closed perimeter loop with the
-object's vertical seam line at the anchor's X on the +Y side and inserts a vertex there when
+**Withdrawn experiment (`DECISION-42`):** `align_to_anchor` intersected each closed loop with the
+object's vertical seam line at the anchor's X on the +Y side and inserted a vertex there when
 the edge crosses between vertices; a loop wholly to one side of the line keeps the
 nearest-vertex fallback. Measured on the re-sliced file: hull layers 0–60 all start at
 x = 175.000, with median layer-to-layer step 0.125 mm (the hull's own slope) instead of the
 slide and jump.
 
-**Dry profile:** `~/print-test/pla215-dry.cfg` was cleaned up (retract 0.8 / min-travel 0.6,
-`retract_before_wipe` 100, 2 mm wipe, z-hop 0.2; settings moved out of the end-G-code tail)
-and used for the re-sliced file. `cargo test --release --workspace --all-targets`: 770 passed,
-13 ignored; `scripts/corpus.py --check` PASS; verifier PASS.
+The experiment also changed the profile and skin. The old seam statistic
+compared different islands. See “The seam metric measured island order, not
+the seam” below. Do not infer that pinning or unpinning fixed the surface.
 
 ## An imported OrcaSlicer profile aborted on its own bridge width, and printed at the wrong bed temperature
 
@@ -139,7 +840,7 @@ polygon, extruder offsets — keep every field because they are read by their ow
 change exposed its neighbour: `enable_pressure_advance` is renamed onto this engine's one
 `pressure_advance` number, so an on word reaching the number reader set the advance **to 1.0**
 whenever the permission appeared after the value; it is now read as a permission (on keeps the number,
-off zeroes it).
+off zeroes it). [R5](#r5--pressure-advance-on-import) corrects the remaining order dependence.
 
 **Measured**, `hfw-cli fixtures/cube.stl --preset "<their filament preset>"`: **3 applied, 6 unconverted
 → 9 applied, 0 unconverted** (of 14 keys; the 4 remaining are `from`/`version`/`filament_settings_id`/
@@ -2493,7 +3194,7 @@ seam wander until `seam_stats` matches loops between layers.
 
 **Found 2026-12-14.** `~/print-test/benchy-width2.gcode` bundled the dry profile
 (retract 0.5 -> 0.8, min travel 1.5 -> 0.6, 2 mm wipe with `retract_before_wipe` 100:
-1 630 -> 2 152 retractions, 0 -> 2 024 wipes, every one at the seam), the solid-skin pitch
+1 630 -> 2 152 retractions, 0 -> 2 024 wipes across several feature types), the solid-skin pitch
 change (DECISION-41) and the seam pin (DECISION-42). The print came back worse than
 `benchy-width.gcode` in every respect: rough deck, visible seam, +Y side very bad. The
 revert plus `pla215.cfg` reproduces `benchy-width.gcode` byte-identical
