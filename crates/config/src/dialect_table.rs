@@ -374,7 +374,7 @@ pub const ENGINE_NAMES: &[&str] = &[
     "z_offset",
 ];
 
-/// Dialect spellings that mean an engine setting: Orca/Bambu name -> engine name (145).
+/// Dialect spellings that mean an engine setting: preset or panel name -> engine name (150).
 pub const RENAMES: &[(&str, &str)] = &[
     ("additional_fan_full_speed_layer", "full_fan_speed_layer"),
     (
@@ -452,8 +452,6 @@ pub const RENAMES: &[(&str, &str)] = &[
     ("initial_layer_speed", "first_layer_speed"),
     ("inner_wall_acceleration", "perimeter_acceleration"),
     ("inner_wall_line_width", "perimeter_extrusion_width"),
-    ("internal_bridge_angle", "bridge_angle"),
-    ("internal_bridge_flow", "bridge_flow_ratio"),
     (
         "internal_solid_infill_acceleration",
         "solid_infill_acceleration",
@@ -485,6 +483,21 @@ pub const RENAMES: &[(&str, &str)] = &[
         "only_one_perimeter_first_layer",
     ),
     ("ooze_prevention", "ooze_prevention"),
+    ("orca_bridge_density", "bridge_density"),
+    ("orca_bridge_line_width", "bridge_line_width"),
+    ("orca_internal_bridge_angle", "internal_bridge_angle"),
+    ("orca_internal_bridge_flow", "internal_bridge_flow"),
+    ("orca_max_bridge_length", "max_bridge_length"),
+    (
+        "orca_support_bottom_interface_spacing",
+        "support_bottom_interface_spacing",
+    ),
+    ("orca_support_expansion", "support_expansion"),
+    (
+        "orca_support_object_first_layer_gap",
+        "support_object_first_layer_gap",
+    ),
+    ("orca_thick_internal_bridges", "thick_internal_bridges"),
     ("outer_wall_acceleration", "external_perimeter_acceleration"),
     (
         "outer_wall_line_width",
@@ -538,10 +551,6 @@ pub const RENAMES: &[(&str, &str)] = &[
         "support_material_bottom_contact_distance",
     ),
     (
-        "support_expansion",
-        "support_material_first_layer_expansion",
-    ),
-    (
         "support_interface_bottom_layers",
         "support_material_bottom_interface_layers",
     ),
@@ -573,7 +582,6 @@ pub const RENAMES: &[(&str, &str)] = &[
         "textured_plate_temp_initial_layer",
         "first_layer_bed_temperature",
     ),
-    ("thick_internal_bridges", "thick_bridges"),
     ("top_shell_layers", "top_solid_layers"),
     ("top_shell_thickness", "top_solid_min_thickness"),
     ("top_surface_acceleration", "top_solid_infill_acceleration"),
@@ -904,7 +912,7 @@ pub const PARTIAL: &[(&str, &str)] = &[
     ),
 ];
 
-/// Key names this crate's own profiles use (326), accepted as-is.
+/// Key names this crate's own profiles use (332), accepted as-is.
 pub const NATIVE: &[&str] = &[
     "arc_fitting",
     "arc_fitting_tolerance",
@@ -1038,7 +1046,9 @@ pub const NATIVE: &[&str] = &[
     "inner_walls_first",
     "interface_shells",
     "internal_bridge_acceleration",
+    "internal_bridge_angle",
     "internal_bridge_fan_speed",
+    "internal_bridge_flow",
     "internal_bridge_speed",
     "ironing",
     "ironing_all_solid",
@@ -1161,10 +1171,12 @@ pub const NATIVE: &[&str] = &[
     "stuck_filament_detection",
     "support",
     "support_accel",
+    "support_bottom_interface_spacing",
     "support_branch_angle",
     "support_branch_diameter_angle",
     "support_branch_distance",
     "support_density",
+    "support_expansion",
     "support_interface_accel",
     "support_interface_density",
     "support_interface_fan_speed",
@@ -1186,6 +1198,7 @@ pub const NATIVE: &[&str] = &[
     "support_material_with_sheath",
     "support_max_branch_diameter",
     "support_min_area",
+    "support_object_first_layer_gap",
     "support_on_build_plate_only",
     "support_speed",
     "support_style",
@@ -1199,6 +1212,7 @@ pub const NATIVE: &[&str] = &[
     "support_z_gap",
     "template_custom_gcode",
     "thick_bridges",
+    "thick_internal_bridges",
     "thin_speed",
     "thin_walls",
     "thumbnails",
@@ -1234,7 +1248,7 @@ pub const NATIVE: &[&str] = &[
     "z_offset",
 ];
 
-/// Names Orca profiles carry that the engine has no setting for (116).
+/// Names Orca profiles carry that the engine has no setting for (115).
 /// They are dialect, not typos: recognised, reported, and not applied.
 pub const ORCA_ONLY: &[&str] = &[
     "accel_to_decel_enable",
@@ -1341,7 +1355,6 @@ pub const ORCA_ONLY: &[&str] = &[
     "support_filament",
     "support_interface_filament",
     "support_multi_bed_types",
-    "support_object_first_layer_gap",
     "temperature_vitrification",
     "textured_cool_plate_temp",
     "textured_cool_plate_temp_initial_layer",

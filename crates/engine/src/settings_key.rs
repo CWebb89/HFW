@@ -85,10 +85,12 @@ pub const PER_OBJECT_KEYS: &[&str] = &[
     "infill_overlap",
     "infill_pattern",
     "infill_width",
+    "internal_bridge_angle",
     "ironing",
     "ironing_spacing",
     "ironing_type",
     "line_width",
+    "max_bridge_length",
     "min_feature_size",
     "only_one_perimeter_first_layer",
     "outer_wall_width",
@@ -292,12 +294,21 @@ impl Settings {
                     number(value).ok_or_else(|| refused(NUMBER))?
             }
             "bridge_density" => {
-                self.infill_mut(refused)?.bridge.density =
-                    fraction(value).ok_or_else(|| refused(PERCENT))?
+                self.infill_mut(refused)?.bridge.density = raw_fraction(value)
+                    .filter(|density| (0.1..=1.25).contains(density))
+                    .ok_or_else(|| refused("a fraction from 0.1 to 1.25 or 10% to 125%"))?
             }
             "bridge_cross_hatch" => {
                 self.infill_mut(refused)?.bridge.cross_hatch =
                     boolean(value).ok_or_else(|| refused(ON_OFF))?
+            }
+            "internal_bridge_angle" => {
+                self.infill_mut(refused)?.bridge.internal_angle =
+                    hfw_config::parse_internal_bridge_angle(value).map_err(|_| {
+                        refused(
+                            "-1 to follow bridge_angle, 0 for automatic, or 1 to 180 whole degrees",
+                        )
+                    })?
             }
             "bridge_angle" => {
                 let angle = number(value).ok_or_else(|| refused(NUMBER))?;
@@ -305,8 +316,13 @@ impl Settings {
                     if angle >= 0.0 { Some(angle) } else { None }
             }
             "max_bridge_length" => {
-                let length = millimetres(value).ok_or_else(|| refused(LENGTH))?;
-                self.infill_mut(refused)?.bridge.max_length = length
+                let length = millimetres(value)
+                    .filter(|v| v.is_finite() && *v >= 0.0)
+                    .ok_or_else(|| refused("a nonnegative length in millimetres"))?;
+                self.infill_mut(refused)?.bridge.max_length = length;
+                if let Some(support) = &mut self.support {
+                    support.bridge_span = length;
+                }
             }
             "infill_anchor" => {
                 let anchor = millimetres(value).ok_or_else(|| refused(LENGTH))?;
@@ -332,12 +348,10 @@ impl Settings {
                         _ => boolean(&text).ok_or_else(|| refused(ON_OFF))?,
                     }
                 };
-                self.support = if on {
-                    let mut params = crate::SupportSettings::new(self.wall.w);
-                    params.painted_only = painted_only;
-                    Some(params)
+                if on {
+                    self.support_mut().painted_only = painted_only;
                 } else {
-                    None
+                    self.support = None;
                 }
             }
             "support_threshold_angle" => {
@@ -350,8 +364,10 @@ impl Settings {
                 self.support_mut().z_gap = millimetres(value).ok_or_else(|| refused(LENGTH))?
             }
             "support_interface_layers" => {
-                self.support_mut().interface_layers =
-                    count(value, 0).ok_or_else(|| refused("a whole number"))?
+                let depth = count(value, 0)
+                    .filter(|&n| u32::try_from(n).is_ok())
+                    .ok_or_else(|| refused("a non-negative whole number"))?;
+                self.support_mut().interface_layers = depth;
             }
             "support_density" => {
                 self.support_mut().density = fraction(value).ok_or_else(|| refused(PERCENT))?
@@ -460,6 +476,11 @@ impl Settings {
             "bridge_density" => percent(self.infill_or(&name)?.bridge.density),
             "bridge_cross_hatch" => flag(self.infill_or(&name)?.bridge.cross_hatch),
             "bridge_angle" => decimal(self.infill_or(&name)?.bridge.angle.unwrap_or(-1.0)),
+            "internal_bridge_angle" => self
+                .infill_or(&name)?
+                .bridge
+                .internal_angle
+                .map_or_else(|| "-1".to_owned(), |angle| angle.to_string()),
             "max_bridge_length" => decimal(self.infill_or(&name)?.bridge.max_length),
             "infill_anchor" => decimal(self.infill_or(&name)?.anchor),
             "infill_anchor_max" => decimal(self.infill_or(&name)?.anchor_max),
@@ -507,10 +528,21 @@ impl Settings {
             .ok_or_else(|| refused("an object with infill enabled"))
     }
 
+    fn new_support(&self) -> crate::SupportSettings {
+        let mut params = self
+            .profile_support
+            .unwrap_or_else(|| crate::SupportSettings::new(self.wall.w));
+        if let Some(infill) = &self.infill {
+            params.bridge_span = infill.bridge.max_length;
+        }
+        params
+    }
+
     fn support_mut(&mut self) -> &mut crate::SupportSettings {
-        let width = self.wall.w;
-        self.support
-            .get_or_insert_with(|| crate::SupportSettings::new(width))
+        if self.support.is_none() {
+            self.support = Some(self.new_support());
+        }
+        self.support.as_mut().expect("support was enabled")
     }
 }
 
@@ -582,14 +614,16 @@ fn boolean(value: &str) -> Option<bool> {
     }
 }
 
-fn fraction(value: &str) -> Option<f64> {
+fn raw_fraction(value: &str) -> Option<f64> {
     let text = value.trim();
     if let Some(percent) = text.strip_suffix('%') {
-        let value: f64 = percent.trim().parse().ok()?;
-        return Some((value / 100.0).clamp(0.0, 1.0));
+        return Some(number(percent)? / 100.0);
     }
-    let value: f64 = text.parse().ok()?;
-    Some(value.clamp(0.0, 1.0))
+    number(text)
+}
+
+fn fraction(value: &str) -> Option<f64> {
+    Some(raw_fraction(value)?.clamp(0.0, 1.0))
 }
 
 fn skin(value: &str) -> Option<SkinPattern> {
@@ -624,10 +658,12 @@ mod tests {
         ("infill_overlap", "12%", "0%"),
         ("infill_pattern", "gyroid", "rectilinear"),
         ("infill_width", "0.45", "0.3"),
+        ("internal_bridge_angle", "90", "-1"),
         ("ironing", "1", "0"),
         ("ironing_spacing", "0.12", "0.05"),
         ("ironing_type", "topmost_only", "all_solid"),
         ("line_width", "0.42", "0.5"),
+        ("max_bridge_length", "10.5", "0"),
         ("min_feature_size", "0.1", "0.4"),
         ("only_one_perimeter_first_layer", "1", "0"),
         ("outer_wall_width", "0.4", "0.5"),
@@ -672,6 +708,111 @@ mod tests {
         );
         for key in published {
             assert!(SAMPLE.iter().any(|(name, _, _)| name == key));
+        }
+    }
+
+    #[test]
+    fn object_support_starts_from_the_disabled_profile() {
+        let mut cfg = hfw_config::PrinterConfig::parse(
+            "support = 0\nsupport_width = 0.5\nsupport_xy_gap = 0.6\n\
+             support_expansion = 1.2\nsupport_interface_top_layers = 3\n\
+             support_interface_bottom_layers = -1\nsupport_bottom_interface_spacing = 2\n\
+             max_bridge_length = 12",
+        )
+        .unwrap();
+        let mut plate = Settings::default();
+        plate.apply_printer(&cfg);
+        let mut object = plate.clone();
+        object.apply_key("support", "1").unwrap();
+        assert!(plate.support.is_none());
+
+        cfg.support = true;
+        let mut enabled = Settings::default();
+        enabled.apply_printer(&cfg);
+        assert_eq!(object.support, enabled.support);
+
+        let mut custom = plate.clone();
+        custom.apply_key("max_bridge_length", "8").unwrap();
+        custom
+            .apply_key("support_interface_top_layers", "4")
+            .unwrap();
+        let mut expected = enabled.support.unwrap();
+        expected.bridge_span = 8.0;
+        expected.interface_layers = 4;
+        assert_eq!(custom.support, Some(expected));
+        assert_eq!(custom.support.unwrap().bottom_depth(), 4);
+    }
+
+    #[test]
+    fn bottom_interface_follows_object_depth_only_when_requested() {
+        for (bottom, expected, after_zero) in [("-1", 3, 0), ("0", 0, 0), ("1", 1, 1)] {
+            let cfg = hfw_config::PrinterConfig::parse(&format!(
+                "support = 1\nsupport_interface_bottom_layers = {bottom}"
+            ))
+            .unwrap();
+            let mut settings = Settings::new(0.4, 3);
+            settings.apply_printer(&cfg);
+            settings
+                .apply_key("support_interface_top_layers", "3")
+                .unwrap();
+            settings.apply_key("support", "1").unwrap();
+            assert_eq!(settings.support.as_ref().unwrap().bottom_depth(), expected);
+            settings
+                .apply_key("support_material_interface_layers", "0")
+                .unwrap();
+            assert_eq!(
+                settings.support.as_ref().unwrap().bottom_depth(),
+                after_zero
+            );
+        }
+    }
+
+    #[test]
+    fn bridge_limit_reaches_support_regardless_of_override_order() {
+        for (key, value) in [("support", "1"), ("support_density", "25%")] {
+            let mut settings = Settings::new(0.4, 3);
+            settings
+                .apply_key("orca_max_bridge_length", "10.5")
+                .unwrap();
+            assert!(settings.support.is_none());
+            settings.apply_key(key, value).unwrap();
+            assert_eq!(settings.support.as_ref().unwrap().bridge_span, 10.5);
+            for bad in ["-1", "NaN", "inf", "50%"] {
+                assert!(settings.apply_key("max_bridge_length", bad).is_err());
+            }
+            assert_eq!(settings.key_value("max_bridge_length").unwrap(), "10.5");
+            settings.apply_key("max_bridge_length", "0").unwrap();
+            assert_eq!(settings.support.as_ref().unwrap().bridge_span, 0.0);
+            assert_eq!(settings.key_value("orca_max_bridge_length").unwrap(), "0");
+        }
+    }
+
+    #[test]
+    fn object_internal_angle_keeps_the_external_angle() {
+        let mut settings = Settings::new(0.4, 3);
+        settings.apply_key("bridge_angle", "45").unwrap();
+        for value in ["90", "0", "-1"] {
+            settings
+                .apply_key("orca_internal_bridge_angle", value)
+                .unwrap();
+            assert_eq!(settings.key_value("internal_bridge_angle").unwrap(), value);
+            assert_eq!(settings.key_value("bridge_angle").unwrap(), "45");
+        }
+        assert!(settings.apply_key("internal_bridge_angle", "181").is_err());
+    }
+
+    #[test]
+    fn bridge_density_overrides_allow_overlap_without_clamping() {
+        let mut settings = Settings::new(0.4, 3);
+        for key in ["bridge_density", "orca_bridge_density"] {
+            settings.apply_key(key, "125%").unwrap();
+            assert_eq!(settings.key_value(key).unwrap(), "125%");
+            for invalid in ["0", "9%", "126%", "NaN"] {
+                assert!(settings.apply_key(key, invalid).is_err());
+            }
+            assert_eq!(settings.key_value("bridge_density").unwrap(), "125%");
+            settings.apply_key(key, "0.1").unwrap();
+            assert_eq!(settings.key_value(key).unwrap(), "10%");
         }
     }
 

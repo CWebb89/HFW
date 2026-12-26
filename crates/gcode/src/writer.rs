@@ -2195,27 +2195,16 @@ fn filament_speed_limit(feature: Feature, cfg: &PrinterConfig) -> f64 {
     }
 }
 
-/// Bridge extrusion height: one layer, or one nozzle diameter for thick bridges.
-fn bridge_height(cfg: &PrinterConfig, layer_height: f64) -> f64 {
-    if cfg.thick_bridges {
-        cfg.nozzle_diameter
-    } else {
-        layer_height
-    }
-}
-
-/// The height one bridge bead is printed at.
-///
-/// Both kinds are nozzle-tall, because both references squash an internal bridge exactly as they
-/// squash a span: measured off their own G-code, 0.1284 and 0.1256 mm3 per millimetre of an internal
-/// bridge line against a layer-height bead's 0.0800 (docs/BUGS.md, B-5). This was external-only for
-/// one day because the tag was wrong: it also fired on solid fill resting on a solid layer - the
-/// torus's shell band, the slab bottom above a bridge, the pillar tops - where squashing is real
-/// over-extrusion (+7.7 % torus, +8.2 % coupon). Once the classifier asks the layer below what it
-/// actually printed, the tag lands where the references put it and the bead may follow.
+/// Thick bridges use a nozzle-tall bead. Internal spans follow the shared
+/// switch unless the profile overrides them separately (docs/BUGS.md, B-5).
 fn bead_height(feature: Feature, cfg: &PrinterConfig, layer_height: f64) -> f64 {
-    if feature.is_bridge() {
-        bridge_height(cfg, layer_height)
+    let thick = match feature {
+        Feature::InternalBridge => cfg.thick_internal_bridges.unwrap_or(cfg.thick_bridges),
+        Feature::Bridge => cfg.thick_bridges,
+        _ => false,
+    };
+    if thick {
+        cfg.nozzle_diameter
     } else {
         layer_height
     }
@@ -2249,9 +2238,14 @@ fn commanded_delta(previous_e: f64, e_value: &str) -> f64 {
 /// every span, so the coefficient cannot be measured from them either; the
 /// ladder coupon in `fixtures/bridge_ladder.stl` gives four spans in one print
 /// for tuning it.
-fn bridge_flow_scale(cfg: &PrinterConfig, span: f64) -> f64 {
-    let over = (span - cfg.bridge_span_ref).max(0.0);
-    cfg.bridge_flow * (1.0 + cfg.bridge_span_flow * over)
+fn bridge_flow_scale(cfg: &PrinterConfig, path: &Path) -> f64 {
+    let base = if path.feature == Feature::InternalBridge {
+        cfg.internal_bridge_flow.unwrap_or(cfg.bridge_flow)
+    } else {
+        cfg.bridge_flow
+    };
+    let over = (path.span - cfg.bridge_span_ref).max(0.0);
+    base * (1.0 + cfg.bridge_span_flow * over)
 }
 
 fn bridge_speed(feature: Feature, cfg: &PrinterConfig) -> f64 {
@@ -2275,7 +2269,7 @@ fn bridge_speed_span(path: &Path, cfg: &PrinterConfig) -> f64 {
 fn bead_flow(path: &Path, cfg: &PrinterConfig) -> f64 {
     cfg.flow
         * if path.feature.is_bridge() {
-            bridge_flow_scale(cfg, path.span)
+            bridge_flow_scale(cfg, path)
         } else {
             path.flow
         }

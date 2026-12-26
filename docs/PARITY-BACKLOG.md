@@ -36,8 +36,8 @@ is the work a setting cannot express.
 
 ## Partial and missing settings
 
-The [ledger](SETTINGS-LEDGER.md) lists 374 settings. Of 363
-applicable rows, 303 are applied and 60 are partial or missing.
+The [ledger](SETTINGS-LEDGER.md) lists 375 settings. Of 364
+applicable rows, 304 are applied and 60 are partial or missing.
 The name-based toolchange filter groups 57 of the latter below.
 The other settings are:
 

@@ -368,6 +368,127 @@ test "$over" -eq 0
  or fail "$over bridge lines longer than the 10 mm cap"
 printf 'Verified: no bridge line longer than the 10 mm cap survives it.\n'
 
+section 'Maximum bridge length controls both bridge rows and skipped supports'
+printf '%s\n' 'support = 1' 'dont_support_bridges = 1' 'max_bridge_length = 0' >"$tmp/span-base.ini"
+printf '%s\n' 'inherits = span-base' 'orca_max_bridge_length = 10' >"$tmp/span-panel.ini"
+printf '%s\n' 'inherits = span-base' 'max_bridge_length = 10' >"$tmp/span-native.ini"
+printf '%s\n' 'inherits = span-panel' 'max_bridge_length = 0' >"$tmp/span-reset.ini"
+for variant in base panel native reset
+    set -l job "$tmp/span-$variant"
+    for t in 1 8
+        env HFW_THREADS=$t $bin fixtures/overhang_span.stl --preset "$job.ini" --preset-strict \
+            --out-dir "$job-$t" --gcode "$job-$t.gcode" >"$job-$t.log" 2>&1
+        or fail "bridge limit import failed: $variant on $t thread(s)"
+    end
+    cmp -s "$job-1.gcode" "$job-8.gcode"; or fail "bridge limit differs across threads: $variant"
+    $bin --check-gcode "$job-1.gcode" --preset "$job.ini" | grep -q 'verify RESULT PASS'
+    or fail "bridge limit verification failed: $variant"
+    awk -v variant="$variant" '
+        /^;TYPE:/ { kind = substr($0,7) }
+        /^G[01] X/ {
+            x = substr($2,2)+0; y = substr($3,2)+0
+            if ($4 ~ /^E/ && substr($4,2)+0 > 0) {
+                if (kind == "Support") support++
+                if ((x-px)^2 + (y-py)^2 > 100.01) span[kind]++
+            }
+            px = x; py = y
+        }
+        END {
+            if (variant == "base" || variant == "reset")
+                exit (support || !span["Bridge"] || !span["Internal bridge"])
+            exit (!support || span["Bridge"] || span["Internal bridge"] || !span["Internal solid infill"])
+        }
+    ' "$job-1.gcode"; or fail "wrong support or bridge spans: $variant"
+end
+cmp -s "$tmp/span-panel-1.gcode" "$tmp/span-native-1.gcode"; or fail 'maximum bridge length aliases disagree'
+cmp -s "$tmp/span-base-1.gcode" "$tmp/span-reset-1.gcode"; or fail 'zero did not restore unlimited spans'
+
+section 'Normal support expansion and first-layer expansion are independent'
+printf '%s\n' 'support = 1' 'support_expansion = 0' >"$tmp/grow-base.ini"
+printf '%s\n' 'inherits = grow-base' 'orca_support_expansion = 2' >"$tmp/grow-wide.ini"
+printf '%s\n' 'inherits = grow-wide' 'support_expansion = -1' >"$tmp/grow-narrow.ini"
+printf '%s\n' 'inherits = grow-wide' 'support_expansion = 0' >"$tmp/grow-reset.ini"
+printf '%s\n' 'inherits = grow-base' 'support_material_first_layer_expansion = 2' >"$tmp/grow-bed.ini"
+printf '%s\n' 'inherits = grow-wide' 'support_material_first_layer_expansion = 2' >"$tmp/grow-both.ini"
+for variant in base wide narrow reset bed both
+    set -l job "$tmp/grow-$variant"
+    for t in 1 8
+        env HFW_THREADS=$t $bin fixtures/overhang_span.stl --preset "$job.ini" --preset-strict \
+            --out-dir "$job-$t" --gcode "$job-$t.gcode" >"$job-$t.log" 2>&1
+        or fail "support expansion failed: $variant on $t thread(s)"
+    end
+    cmp -s "$job-1.gcode" "$job-8.gcode"; or fail "support expansion differs across threads: $variant"
+    $bin --check-gcode "$job-1.gcode" --preset "$job.ini" | grep -q 'verify RESULT PASS'
+    or fail "support expansion verification failed: $variant"
+    awk -v variant="$variant" '
+        /^;LAYER_CHANGE/ { layer++ }
+        /^;TYPE:/ { support = /^;TYPE:Support/ }
+        /^G1 X/ && support && $4 ~ /^E/ && substr($4,2)+0 > 0 {
+            y = substr($3,2)+0
+            if (!(layer in low) || y < low[layer]) low[layer] = y
+            if (!(layer in high) || y > high[layer]) high[layer] = y
+            last = layer
+        }
+        END {
+            if (last < 3) exit 1
+            offset = variant == "narrow" ? -1 : (variant == "wide" || variant == "both" ? 2 : 0)
+            for (k = 1; k <= last; k++) {
+                bed = k == 1 && (variant == "bed" || variant == "both") ? 2 : 0
+                error = high[k] - low[k] - (20 + 2 * (offset + bed))
+                if (error < -0.5 || error > 0.5) exit 1
+            }
+        }
+    ' "$job-1.gcode"; or fail "wrong support Y extent: $variant"
+end
+cmp -s "$tmp/grow-base-1.gcode" "$tmp/grow-reset-1.gcode"; or fail 'zero did not restore normal support'
+printf 'Verified: column offsets reach the interface and bed expansion stays on the bed.\n'
+
+section 'First-layer support clearance limits the foot without leaving floating columns'
+printf '%s\n' 'support = 1' 'support_xy_gap = 1.5' 'support_material_first_layer_expansion = 2' >"$tmp/foot-base.ini"
+printf '%s\n' 'inherits = foot-base' 'orca_support_object_first_layer_gap = 0' >"$tmp/foot-zero.ini"
+printf '%s\n' 'inherits = foot-zero' 'support_object_first_layer_gap = 0.75' >"$tmp/foot-mid.ini"
+printf '%s\n' 'inherits = foot-mid' 'orca_support_object_first_layer_gap = 3' >"$tmp/foot-wide.ini"
+printf '%s\n' 'inherits = foot-wide' 'support_object_first_layer_gap = -1' >"$tmp/foot-reset.ini"
+for variant in base zero mid wide reset
+    set -l job "$tmp/foot-$variant"
+    for t in 1 8
+        env HFW_THREADS=$t $bin fixtures/overhang_span.stl --preset "$job.ini" --preset-strict \
+            --out-dir "$job-$t" --gcode "$job-$t.gcode" >"$job-$t.log" 2>&1
+        or fail "first-layer clearance import failed: $variant on $t thread(s)"
+    end
+    cmp -s "$job-1.gcode" "$job-8.gcode"; or fail "first-layer clearance differs across threads: $variant"
+    $bin --check-gcode "$job-1.gcode" --preset "$job.ini" | grep -q 'verify RESULT PASS'
+    or fail "first-layer clearance verification failed: $variant"
+    if test "$variant" = wide
+        grep -q 'warning: incomplete support' "$job-1.log"; or fail 'missing warning for lost column roots'
+    else if grep -q 'warning: incomplete support' "$job-1.log"
+        fail "unexpected missing support: $variant"
+    end
+    awk -v variant="$variant" '
+        /^;LAYER_CHANGE/ { layer++ }
+        /^;TYPE:/ { support = /^;TYPE:Support/ }
+        /^G1 X/ && support && $4 ~ /^E/ && substr($4,2)+0 > 0 {
+            x = substr($2,2)+0; y = substr($3,2)+0
+            if (y <= 102 || y >= 118) next
+            if (!(layer in left) || x < left[layer]) left[layer] = x
+            if (!(layer in right) || x > right[layer]) right[layer] = x
+            last = layer
+        }
+        END {
+            if (last < 3) exit 1
+            for (k = 1; k <= last; k++) {
+                gap = variant == "wide" ? 3 : 1.5
+                if (k == 1 && variant == "zero") gap = 0
+                if (k == 1 && variant == "mid") gap = 0.75
+                l = left[k] - 90 - gap
+                r = 130 - right[k] - gap
+                if (l < 0 || r < 0 || l > 0.35 || r > 0.35) exit 1
+            }
+        }
+    ' "$job-1.gcode"; or fail "wrong support clearance between posts: $variant"
+end
+cmp -s "$tmp/foot-base-1.gcode" "$tmp/foot-reset-1.gcode"; or fail 'reset did not restore the shared support gap'
+
 section 'Supports stand under an overhang and under nothing else'
 $bin fixtures/overhang.stl --profile profiles/voron_klipper.cfg --support 1 \
     --out-dir "$tmp/sup" --gcode "$tmp/sup.gcode" >"$tmp/sup.log"
@@ -512,6 +633,8 @@ python3 tools/gen-alias-table.py --check
 or fail 'the alias table is stale'
 python3 tools/gen-settings-gaps.py --check
 or fail 'the gap breakdown is stale'
+python3 tools/gen-settings-inventory.py --check
+or fail 'the cross-slicer settings inventory is stale'
 
 section 'The settings surface is one document the panel can read'
 python3 -c 'import json; d = json.load(open("crates/config/assets/settings-surface.json")); assert d["surface"] == "hfw-settings"; assert len(d["settings"]) == d["counts"]["settings"]; assert all(row["status"] in d["statuses"] for row in d["settings"]); caps = d["capabilities"]; assert len(caps) >= 10 and len({c["id"] for c in caps}) == len(caps), "the parity backlog is malformed"; assert all(c["state"] in ("unbuilt", "built", "blocked", "excluded") and c["panel"] in ("unavailable", "available") and c["note"] and c["cost"] for c in caps), "a capability is missing its state or its cost"; assert all(c.get("blocked_on") for c in caps if c["state"] in ("blocked", "excluded")), "a blocked capability does not say what it waits on"; assert not {c["id"] for c in caps} & {row["name"] for row in d["settings"]}, "a capability is also a setting"; print("Verified: the surface describes", len(d["settings"]), "settings,", d["counts"]["applied"], "of them applied,", len(caps), "capabilities in the backlog.")'
@@ -743,6 +866,162 @@ set fastest (grep -E '^G1 .* F[0-9]+' "$tmp/flow.gcode" | sed -E 's/.* F([0-9]+)
 test $fastest -lt 8400
  or fail "a 2 mm3/s filament cap left feeds at $fastest mm/min"
 printf 'Verified: the envelope is written only when asked for, the filament caps slow the print, and the firmware switches reach the header.\n'
+
+section 'Bridge width follows the final nozzle and the panel override; density changes row spacing'
+printf '%s\n' 'bridge_line_width = 0.6' 'nozzle_diameter = 0.48' >"$tmp/width-mm.ini"
+printf '%s\n' 'orca_bridge_line_width = 125%' 'nozzle_diameter = 0.48' >"$tmp/width-panel.ini"
+printf '%s\n' 'inherits = width-mm' 'orca_bridge_line_width = 0' >"$tmp/width-zero.ini"
+printf '%s\n' 'bridge_density = 100%' >"$tmp/density-full.ini"
+printf '%s\n' 'inherits = density-full' 'orca_bridge_density = 50%' >"$tmp/density-panel.ini"
+printf '%s\n' 'bridge_density = 0.5' >"$tmp/density-half.ini"
+for variant in width-mm width-panel width-zero density-full density-panel density-half
+    set -l job "$tmp/$variant"
+    for t in 1 8
+        env HFW_THREADS=$t $bin fixtures/bridge.stl --preset "$job.ini" --preset-strict \
+            --out-dir "$job-$t" --gcode "$job-$t.gcode" >"$job-$t.log" 2>&1
+        or fail "bridge setting import failed: $variant on $t thread(s)"
+    end
+    cmp -s "$job-1.gcode" "$job-8.gcode"; or fail "bridge setting differs across threads: $variant"
+    $bin --check-gcode "$job-1.gcode" --preset "$job.ini" | grep -q 'verify RESULT PASS'
+    or fail "bridge setting verification failed: $variant"
+    set -l pitch 0.6
+    switch $variant
+        case width-zero density-full
+            set pitch 0.4
+        case density-panel density-half
+            set pitch 0.8
+    end
+    awk -v pitch="$pitch" '
+        /^;TYPE:/ { bridge = ($0 == ";TYPE:Bridge"); n = 0 }
+        bridge && /^G1 X.* E/ {
+            y = substr($3, 2) + 0
+            if (++n == 1) {
+                if ($4 !~ /^E[0-9.]+$/ || substr($4, 2) + 0 <= 0) exit 1
+                print $4
+            }
+            if (n == 2) {
+                d = last_y - y
+                if (d < 0) d = -d
+                ok = (d > pitch - 0.001 && d < pitch + 0.001)
+                exit
+            }
+            last_y = y
+        }
+        END { exit !ok }
+    ' "$job-1.gcode" >"$job-extrusion"; or fail "wrong bridge row spacing: $variant"
+end
+cmp -s "$tmp/width-mm-1.gcode" "$tmp/width-panel-1.gcode"; or fail 'bridge percentage differs from millimetres'
+
+cmp -s "$tmp/density-half-1.gcode" "$tmp/density-panel-1.gcode"; or fail 'bridge density percentage differs from fraction'
+cmp -s "$tmp/density-full-extrusion" "$tmp/density-panel-extrusion"; or fail 'bridge density changed extrusion per span'
+
+section 'Internal bridge angle leaves exposed spans alone'
+printf '%s\n' 'bridge_angle = 0' >"$tmp/angle-base.ini"
+printf '%s\n' 'inherits = angle-base' 'orca_internal_bridge_angle = 90' >"$tmp/angle-panel.ini"
+printf '%s\n' 'internal_bridge_angle = 90' 'bridge_angle = 0' >"$tmp/angle-native.ini"
+printf '%s\n' 'inherits = angle-panel' 'internal_bridge_angle = -1' >"$tmp/angle-reset.ini"
+for variant in base panel native reset
+    set -l job "$tmp/angle-$variant"
+    for t in 1 8
+        env HFW_THREADS=$t $bin fixtures/overhang_span.stl --preset "$job.ini" --preset-strict \
+            --out-dir "$job-$t" --gcode "$job-$t.gcode" >"$job-$t.log" 2>&1
+        or fail "internal angle import failed: $variant on $t thread(s)"
+    end
+    cmp -s "$job-1.gcode" "$job-8.gcode"; or fail "internal angle differs across threads: $variant"
+    $bin --check-gcode "$job-1.gcode" --preset "$job.ini" | grep -q 'verify RESULT PASS'
+    or fail "internal angle verification failed: $variant"
+    awk -v variant="$variant" '
+        BEGIN { turn = (variant == "panel" || variant == "native") }
+        /^;TYPE:/ { kind = substr($0,7) }
+        /^G[01] X/ {
+            x = substr($2,2)+0; y = substr($3,2)+0
+            if ($4 ~ /^E/ && substr($4,2)+0 > 0 && (kind == "Bridge" || kind == "Internal bridge")) {
+                seen[kind]++
+                vertical = (turn && kind == "Internal bridge")
+                if (vertical ? (x != px || y == py) : (y != py || x == px)) bad++
+            }
+            px = x; py = y
+        }
+        END { exit (bad || !seen["Bridge"] || !seen["Internal bridge"]) }
+    ' "$job-1.gcode"; or fail "wrong bridge direction: $variant"
+end
+cmp -s "$tmp/angle-panel-1.gcode" "$tmp/angle-native-1.gcode"; or fail 'internal angle aliases disagree'
+cmp -s "$tmp/angle-base-1.gcode" "$tmp/angle-reset-1.gcode"; or fail 'internal angle reset changed the base job'
+
+section 'Internal bridge flow changes only extrusion over sparse fill'
+printf '%s\n' 'bridge_flow = 0.9' >"$tmp/iflow-base.ini"
+printf '%s\n' 'inherits = iflow-base' 'orca_internal_bridge_flow = 80%' >"$tmp/iflow-panel.ini"
+printf '%s\n' 'internal_bridge_flow = 0.8' 'bridge_flow = 0.9' >"$tmp/iflow-native.ini"
+printf '%s\n' 'inherits = iflow-panel' 'internal_bridge_flow = -1' >"$tmp/iflow-reset.ini"
+for variant in base panel native reset
+    set -l job "$tmp/iflow-$variant"
+    for t in 1 8
+        env HFW_THREADS=$t $bin fixtures/overhang_span.stl --preset "$job.ini" --preset-strict \
+            --out-dir "$job-$t" --gcode "$job-$t.gcode" >"$job-$t.log" 2>&1
+        or fail "internal flow import failed: $variant on $t thread(s)"
+    end
+    cmp -s "$job-1.gcode" "$job-8.gcode"; or fail "internal flow differs across threads: $variant"
+    $bin --check-gcode "$job-1.gcode" --preset "$job.ini" | grep -q 'verify RESULT PASS'
+    or fail "internal flow verification failed: $variant"
+end
+cmp -s "$tmp/iflow-panel-1.gcode" "$tmp/iflow-native-1.gcode"; or fail 'internal flow aliases disagree'
+cmp -s "$tmp/iflow-base-1.gcode" "$tmp/iflow-reset-1.gcode"; or fail 'internal flow reset changed the base job'
+function check_bridge_extrusion --argument-names base changed outer_scale inner_scale
+    awk -v outer="$outer_scale" -v inner="$inner_scale" '
+        /^;TYPE:/ { kind = substr($0,7) }
+        /^G1 X/ && $4 ~ /^E/ && (kind == "Bridge" || kind == "Internal bridge") {
+            e = substr($4,2)+0
+            if (NR == FNR) {
+                move[++n] = kind $2 $3
+                amount[n] = e
+                next
+            }
+            if (move[++i] != (kind $2 $3) || e <= 0) bad++
+            if (kind == "Bridge") {
+                exposed++
+                scale = outer
+            } else {
+                internal++
+                scale = inner
+            }
+            if (scale == 1) {
+                if (e != amount[i]) bad++
+            } else if (scale == 2) {
+                delta = int(e * 100000 + 0.5) - 2 * int(amount[i] * 100000 + 0.5)
+                if (delta < -1 || delta > 1) bad++
+            } else {
+                delta = e - amount[i] * scale
+                if (delta < -0.00001 || delta > 0.00001) bad++
+            }
+        }
+        END { exit (bad || !internal || !exposed || i != n) }
+    ' "$base" "$changed"
+end
+check_bridge_extrusion "$tmp/iflow-base-1.gcode" "$tmp/iflow-panel-1.gcode" 1 (math --scale=15 0.8 / 0.9)
+or fail 'wrong extrusion for bridge class'
+
+section 'Internal bridge thickness is independent of exposed bridge thickness'
+printf '%s\n' 'layer_height = 0.2' 'nozzle_diameter = 0.4' 'thick_bridges = 0' >"$tmp/thick-thin.ini"
+printf '%s\n' 'inherits = thick-thin' 'orca_thick_internal_bridges = 1' >"$tmp/thick-inside.ini"
+printf '%s\n' 'inherits = thick-inside' 'thick_bridges = 1' 'thick_internal_bridges = 0' >"$tmp/thick-outside.ini"
+printf '%s\n' 'inherits = thick-outside' 'orca_thick_internal_bridges = -1' >"$tmp/thick-both.ini"
+for variant in thin inside outside both
+    set -l job "$tmp/thick-$variant"
+    for t in 1 8
+        env HFW_THREADS=$t $bin fixtures/overhang_span.stl --preset "$job.ini" --preset-strict \
+            --out-dir "$job-$t" --gcode "$job-$t.gcode" >"$job-$t.log" 2>&1
+        or fail "bridge thickness import failed: $variant on $t thread(s)"
+    end
+    cmp -s "$job-1.gcode" "$job-8.gcode"; or fail "bridge thickness differs across threads: $variant"
+    $bin --check-gcode "$job-1.gcode" --preset "$job.ini" | grep -q 'verify RESULT PASS'
+    or fail "bridge thickness verification failed: $variant"
+end
+check_bridge_extrusion "$tmp/thick-thin-1.gcode" "$tmp/thick-inside-1.gcode" 1 2
+or fail 'internal thickness changed exposed spans or missed internal spans'
+check_bridge_extrusion "$tmp/thick-thin-1.gcode" "$tmp/thick-outside-1.gcode" 2 1
+or fail 'explicit thin internal bridges did not override the shared thickness'
+check_bridge_extrusion "$tmp/thick-thin-1.gcode" "$tmp/thick-both-1.gcode" 2 2
+or fail 'reset did not restore the shared thickness'
 
 section 'Pressure advance follows the imported switch, not key order'
 for flavor in klipper marlin
@@ -1082,6 +1361,111 @@ grep -q ';TYPE:Support interface' "$tmp/sup.gcode"; or fail 'no interface was la
 set loops (grep -c ';TYPE:Support interface' "$tmp/sup.gcode")
 set support_type (grep -c ';TYPE:Support$' "$tmp/sup.gcode")
 printf 'Verified: grid support with its own first-layer density, %s interface passes and %s body passes (sheath included).\n' $loops $support_type
+
+section 'Bottom support pitch reaches both base layers but not the roof'
+printf '%s\n' 'support = 1' 'support_material_bottom_interface_layers = 2' 'support_material_interface_spacing = 1' >"$tmp/pitch-shared.ini"
+printf '%s\n' 'inherits = pitch-shared' 'orca_support_bottom_interface_spacing = 2' >"$tmp/pitch-wide.ini"
+printf '%s\n' 'inherits = pitch-wide' 'support_bottom_interface_spacing = 0' >"$tmp/pitch-solid.ini"
+printf '%s\n' 'inherits = pitch-wide' 'support_bottom_interface_spacing = -1' >"$tmp/pitch-reset.ini"
+printf '%s\n' 'inherits = pitch-wide' 'support_material_bottom_interface_layers = 0' >"$tmp/pitch-off.ini"
+printf '%s\n' 'inherits = pitch-wide' 'support_interface_bottom_layers = -1' 'support_material_interface_layers = 3' >"$tmp/pitch-follow.ini"
+printf '%s\n' 'inherits = pitch-follow' 'support_interface_top_layers = 0' >"$tmp/pitch-none.ini"
+printf '%s\n' 'inherits = pitch-none' 'support_material_bottom_interface_layers = 2' >"$tmp/pitch-base.ini"
+for variant in shared wide solid reset off follow none base
+    set -l job "$tmp/pitch-$variant"
+    for t in 1 8
+        env HFW_THREADS=$t $bin fixtures/overhang_span.stl --preset "$job.ini" --preset-strict \
+            --out-dir "$job-$t" --gcode "$job-$t.gcode" >"$job-$t.log" 2>&1
+        or fail "bottom pitch import failed: $variant on $t thread(s)"
+    end
+    cmp -s "$job-1.gcode" "$job-8.gcode"; or fail "bottom pitch differs across threads: $variant"
+    $bin --check-gcode "$job-1.gcode" --preset "$job.ini" | grep -q 'verify RESULT PASS'
+    or fail "bottom pitch verification failed: $variant"
+    printf '%s' '
+import math, statistics, sys
+from collections import defaultdict
+rows = defaultdict(list)
+body = set()
+layer = 0
+kind = ""
+for line in open(sys.argv[1]):
+    if line.startswith(";LAYER_CHANGE"):
+        layer += 1
+    if line.startswith(";TYPE:"):
+        kind = line[6:].strip()
+    if not line.startswith("G1 X"):
+        continue
+    fields = line.split()
+    if len(fields) < 4 or not fields[3].startswith("E") or float(fields[3][1:]) <= 0:
+        continue
+    if kind == "Support":
+        body.add(layer)
+    if kind == "Support interface":
+        x, y = (float(f[1:]) for f in fields[1:3])
+        rows[layer].append((x - y if layer % 2 else x + y) / math.sqrt(2))
+variant = sys.argv[2]
+bottom, top = {"off": (0, 2), "follow": (3, 3), "none": (0, 0), "base": (2, 0)}.get(variant, (2, 2))
+pitch = {"wide": 2, "solid": 0.4, "follow": 2, "base": 2}.get(variant, 1)
+expected = {k: pitch for k in range(1, 1 + bottom)}
+expected.update({k: 1 for k in range(60 - top, 60)})
+if rows.keys() != expected.keys() or body != set(range(1 + bottom, 60 - top)):
+    sys.exit(f"unexpected interface or body layers: {sorted(rows)}, {sorted(body)}")
+for k, pitch in expected.items():
+    offsets = sorted(rows[k])
+    measured = statistics.median(b - a for a, b in zip(offsets, offsets[1:]))
+    if abs(measured - pitch) > 0.02:
+        sys.exit(f"layer {k}: measured {measured}, expected {pitch}")
+' | python3 - "$job-1.gcode" "$variant"
+    or fail "wrong support pitch or interface layers: $variant"
+end
+cmp -s "$tmp/pitch-shared-1.gcode" "$tmp/pitch-reset-1.gcode"; or fail 'bottom pitch reset changed the shared job'
+
+section 'Enabling support on one object preserves the profile interfaces'
+printf '%s\n' 'inherits = pitch-follow' 'support = 0' >"$tmp/object-off.ini"
+printf '1 support = 1\n' >"$tmp/enable-first.txt"
+printf '2 support = 0\n' >"$tmp/disable-second.txt"
+for variant in profile object
+    set -l preset "$tmp/pitch-follow.ini"
+    set -l overrides "$tmp/disable-second.txt"
+    if test "$variant" = object
+        set preset "$tmp/object-off.ini"
+        set overrides "$tmp/enable-first.txt"
+    end
+    set -l job "$tmp/support-$variant"
+    for t in 1 8
+        env HFW_THREADS=$t $bin fixtures/overhang_span.stl fixtures/overhang_span.stl \
+            --preset "$preset" --preset-strict --object-settings "$overrides" \
+            --gcode "$job-$t.gcode" >"$job-$t.log" 2>&1
+        or fail "per-object support slice failed: $variant on $t thread(s)"
+    end
+    cmp -s "$job-1.gcode" "$job-8.gcode"; or fail "per-object support differs across threads: $variant"
+    $bin --check-gcode "$job-1.gcode" --preset "$preset" | grep -q 'verify RESULT PASS'
+    or fail "per-object support verification failed: $variant"
+end
+cmp -s "$tmp/support-profile-1.gcode" "$tmp/support-object-1.gcode"
+or fail 'enabling only the first object did not match disabling only the second'
+printf '%s' '
+import sys
+kind = ""
+heights = set()
+for line in open(sys.argv[1]):
+    if line.startswith(";Z:"):
+        z = float(line[3:])
+    if line.startswith(";TYPE:"):
+        kind = line[6:].strip()
+    if kind not in ("Support", "Support interface") or not line.startswith("G1 X"):
+        continue
+    fields = line.split()
+    if len(fields) < 4 or not fields[3].startswith("E") or float(fields[3][1:]) <= 0:
+        continue
+    if float(fields[1][1:]) >= 110:
+        sys.exit("support leaked onto the second span")
+    if kind == "Support interface":
+        heights.add(z)
+if heights != {0.2, 0.4, 0.6, 11.4, 11.6, 11.8}:
+    sys.exit(f"unexpected object interface heights: {sorted(heights)}")
+' | python3 - "$tmp/support-object-1.gcode"
+or fail 'wrong support placement or depth on the two spans'
 
 section 'Support spacing is millimetres, not a density'
 cat "$tmp/base.cfg" >"$tmp/space.cfg"

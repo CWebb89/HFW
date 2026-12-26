@@ -138,11 +138,23 @@ def main() -> int:
     )
     native = native_keys(tool)
     mapped = {source for source, _ in applied} | {source for source, _ in partial}
-    rename_pairs = sorted(
-        (source, target)
+    panel = {
+        "orca_bridge_density": "bridge_density",
+        "orca_bridge_line_width": "bridge_line_width",
+        "orca_internal_bridge_angle": "internal_bridge_angle",
+        "orca_internal_bridge_flow": "internal_bridge_flow",
+        "orca_thick_internal_bridges": "thick_internal_bridges",
+        "orca_support_bottom_interface_spacing": "support_bottom_interface_spacing",
+        "orca_support_object_first_layer_gap": "support_object_first_layer_gap",
+        "orca_support_expansion": "support_expansion",
+        "orca_max_bridge_length": "max_bridge_length",
+    }
+    accepted = {
+        source: target
         for source, target in renames(tool).items()
         if target in known and source not in mapped
-    )
+    }
+    rename_pairs = sorted((accepted | panel).items())
     orca_only = sorted(
         key for key in (external.orca_names() or set())
         if key not in known and key not in set(native) and key not in dict(rename_pairs)
@@ -164,7 +176,7 @@ def main() -> int:
     out.append("];")
     out.append("")
     out.append(
-        f"/// Dialect spellings that mean an engine setting: Orca/Bambu name -> engine"
+        f"/// Dialect spellings that mean an engine setting: preset or panel name -> engine"
         f" name ({len(rename_pairs)})."
     )
     out.append("pub const RENAMES: &[(&str, &str)] = &[")

@@ -57,6 +57,8 @@ pub struct SupportParams {
     pub interface_loops: usize,
     /// Closed loop around the body outline, one bead wide.
     pub sheath: bool,
+    /// Signed horizontal offset of normal support columns in millimetres.
+    pub expansion: f64,
     /// How far the support footprint grows on the first layer, in millimetres.
     pub first_layer_expansion: f64,
     /// Layers from the bed that are supported whether they overhang or not.
@@ -70,6 +72,10 @@ pub struct SupportParams {
     pub painted_only: bool,
     /// Dense layers where a column meets whatever it stands on.
     pub bottom_interface_layers: usize,
+    /// Follow the final top depth, including object overrides, for normal column bases.
+    pub bottom_follows_top: bool,
+    /// Bottom raster density; absent follows the shared interface density.
+    pub bottom_interface_density: Option<f64>,
     /// Steepest lean of a branch at the tip, in degrees.
     pub tree_angle_slow: f64,
     /// How densely tips are sampled at the contact surface, in percent of the
@@ -97,6 +103,8 @@ pub struct SupportParams {
     pub threshold_angle: f64,
     /// Clearance between support and part, horizontally, in millimetres.
     pub xy_gap: f64,
+    /// Horizontal gap on the bed in millimetres; absent follows xy_gap.
+    pub first_layer_xy_gap: Option<f64>,
     /// Clearance between the support top and the surface it holds, in mm.
     pub z_gap: f64,
     /// Dense layers immediately under the contact surface.
@@ -138,10 +146,13 @@ impl SupportParams {
             interface_pattern: None,
             interface_loops: 0,
             sheath: false,
+            expansion: 0.0,
             first_layer_expansion: 0.0,
             enforce_layers: 0,
             painted_only: false,
             bottom_interface_layers: 0,
+            bottom_follows_top: false,
+            bottom_interface_density: None,
             tree_angle_slow: 40.0,
             tree_top_rate: 30.0,
             tree_double_wall: false,
@@ -152,6 +163,7 @@ impl SupportParams {
             bridge_span: 0.0,
             threshold_angle: 60.0,
             xy_gap: 0.35,
+            first_layer_xy_gap: None,
             z_gap: 0.2,
             interface_layers: 2,
             density: 0.15,
@@ -168,12 +180,33 @@ impl SupportParams {
         }
     }
 
+    /// Dense layers at a column base after applying the top-depth fallback.
+    pub fn bottom_depth(&self) -> usize {
+        if self.bottom_follows_top {
+            self.interface_layers
+        } else {
+            self.bottom_interface_layers
+        }
+    }
+
+    fn clearance(&self, layer: usize) -> f64 {
+        let gap = if layer == 0 {
+            self.first_layer_xy_gap.unwrap_or(self.xy_gap)
+        } else {
+            self.xy_gap
+        };
+        gap + 0.5 * self.width
+    }
+
     fn validate(&self) -> bool {
         let unit = |v: f64| v.is_finite() && v >= 0.0;
         self.threshold_angle.is_finite()
             && self.threshold_angle > 0.0
             && self.threshold_angle < 90.0
             && unit(self.xy_gap)
+            && self
+                .first_layer_xy_gap
+                .is_none_or(|gap| (0.0..=10.0).contains(&gap))
             && unit(self.z_gap)
             && unit(self.min_area)
             && unit(self.first_layer_density)
@@ -184,6 +217,9 @@ impl SupportParams {
             && self.interface_density.is_finite()
             && self.interface_density > 0.0
             && self.interface_density <= 1.0
+            && self
+                .bottom_interface_density
+                .is_none_or(|d| d > 0.0 && d <= 1.0)
             && self.width.is_finite()
             && self.width > 0.0
             && self.interface_width.is_finite()
@@ -193,7 +229,8 @@ impl SupportParams {
             && self.branch_angle < 80.0
             && self.branch_distance.is_finite()
             && self.branch_distance > 0.0
-            && unit(self.first_layer_expansion)
+            && (-10.0..=10.0).contains(&self.expansion)
+            && (0.0..=10.0).contains(&self.first_layer_expansion)
             && unit(self.closing_radius)
             && unit(self.bottom_contact_distance)
             && self.bridge_span.is_finite()
@@ -334,6 +371,12 @@ impl Supports {
                 incomplete: !regions.is_empty(),
             };
         }
+        let cells = |mm: f64| (mm.max(0.0) / grid.grid.h).ceil();
+        let margin = cells(p.expansion) + cells(p.first_layer_expansion);
+        let padded =
+            (p.style == Style::Normal && margin > 0.0).then(|| cache.padded(margin * grid.grid.h));
+        let cache = padded.as_ref().unwrap_or(cache);
+        let grid = *cache.grid();
         let paint = paint.filter(|paint| !paint.is_empty());
         let mut z = 0.0;
         let tops: Vec<_> = (0..regions.len())
@@ -442,9 +485,6 @@ fn seed_masks(
             *seed = onto;
         }
     }
-    if p.first_layer_expansion > 0.0 && n > 0 && !p.painted_only {
-        seeds[0] = dilate(&seeds[0], &grid.grid, p.first_layer_expansion, words);
-    }
     let mut lowered = vec![vec![0u64; words]; n];
     let mut incomplete = false;
     for (k, seed) in seeds.iter().enumerate().skip(1) {
@@ -472,21 +512,38 @@ fn columns(
     let words = cache.words();
     let n = seeds.len();
     let zero = vec![0u64; words];
-    let clearance = p.xy_gap + 0.5 * p.width;
     let mut body = vec![vec![0u64; words]; n];
     let mut incomplete = false;
     let mut run = vec![0u64; words];
     for k in (0..n).rev() {
-        run.iter_mut().zip(&seeds[k]).for_each(|(r, s)| *r |= *s);
+        let seed = &seeds[k];
+        if p.expansion == 0.0 || seed.iter().all(|&w| w == 0) {
+            or_into(&mut run, seed);
+        } else if p.expansion > 0.0 {
+            or_into(&mut run, &dilate(seed, &grid.grid, p.expansion, words));
+        } else {
+            let outside: Vec<_> = seed.iter().map(|w| !w).collect();
+            let edge = dilate(&outside, &grid.grid, -p.expansion, words);
+            for (r, e) in run.iter_mut().zip(edge) {
+                *r |= !e;
+            }
+        }
         let own = cache.own_bits(k);
-        let mut blocked = dilate(&own, &grid.grid, clearance, words);
+        let mut blocked = dilate(&own, &grid.grid, p.clearance(k), words);
         if let Some(painted) = forbidden.and_then(|layers| layers.get(k)) {
             incomplete |= seeds[k].iter().zip(painted).any(|(s, b)| s & b != 0);
             or_into(&mut blocked, painted);
         }
-        let layer: Vec<u64> = run.iter().zip(&blocked).map(|(r, b)| r & !b).collect();
-        run.clone_from(&layer);
-        body[k] = layer;
+        for (word, mask) in run.iter_mut().zip(&blocked) {
+            *word &= !mask;
+        }
+        if k == 0 && p.first_layer_expansion > 0.0 && run.iter().any(|&w| w != 0) {
+            run = dilate(&run, &grid.grid, p.first_layer_expansion, words);
+            for (word, mask) in run.iter_mut().zip(blocked) {
+                *word &= !mask;
+            }
+        }
+        body[k].clone_from(&run);
     }
 
     for k in 1..n {
@@ -510,7 +567,7 @@ fn columns(
         top.push(layer.iter().zip(above).map(|(b, a)| b & !a).collect());
     }
     for (k, slot) in interface.iter_mut().enumerate() {
-        for t in top.iter().skip(k).take(p.interface_layers.max(1)) {
+        for t in top.iter().skip(k).take(p.interface_layers) {
             or_into(slot, t);
         }
         for (dense, mask) in slot.iter_mut().zip(&body[k]) {
@@ -599,14 +656,23 @@ fn fill_columns(
         p.density
     };
     let mut dense = interface_k.clone();
-    if p.bottom_interface_layers > 0 && k < p.bottom_interface_layers {
-        let empty = vec![0u64; body_k.len()];
-        let prev: &[u64] = match k.checked_sub(1).and_then(|i| body.get(i)) {
-            Some(layer) => layer,
-            None => &empty,
-        };
-        for i in 0..dense.len().min(prev.len()) {
-            dense[i] |= body_k[i] & !prev[i];
+    let mut bottom = Vec::new();
+    let bottom_density = p.bottom_interface_density.unwrap_or(p.interface_density);
+    let depth = p.bottom_depth();
+    if depth > 0 {
+        for (i, (&word, top)) in body_k.iter().zip(&mut dense).enumerate() {
+            let continuous = if k < depth {
+                0
+            } else {
+                body[k - depth..k]
+                    .iter()
+                    .fold(word, |mask, layer| mask & layer[i])
+            };
+            let base = word & !continuous & !*top;
+            *top |= base;
+            if bottom_density != p.interface_density {
+                bottom.push(base);
+            }
         }
     }
     let mut out = Vec::new();
@@ -622,22 +688,34 @@ fn fill_columns(
     if p.sheath && body_k.iter().any(|w| *w != 0) {
         out.extend(outline(grid, body_k, p.width, Kind::Support, 1));
     }
-    if dense.iter().any(|w| *w != 0) {
-        for angle in interface_angles {
-            out.extend(fill_from_mask(
-                grid,
-                &dense,
-                interface_width,
-                interface_width / p.interface_density,
-                *angle,
-                Kind::SupportInterface,
-                step,
-            ));
-        }
-    }
     let mut solid = body_k.clone();
     for (c, i) in solid.iter_mut().zip(&dense) {
         *c &= !*i;
+    }
+    for (mask, density) in [
+        (
+            if bottom.is_empty() {
+                dense.as_slice()
+            } else {
+                interface_k.as_slice()
+            },
+            p.interface_density,
+        ),
+        (bottom.as_slice(), bottom_density),
+    ] {
+        if mask.iter().any(|w| *w != 0) {
+            for angle in interface_angles {
+                out.extend(fill_from_mask(
+                    grid,
+                    mask,
+                    interface_width,
+                    interface_width / density,
+                    *angle,
+                    Kind::SupportInterface,
+                    step,
+                ));
+            }
+        }
     }
     if solid.iter().any(|w| *w != 0) {
         for angle in angles {
@@ -673,7 +751,6 @@ fn build_tree(
     let g = grid.grid;
     let words = cache.words();
     let n = seeds.len();
-    let clearance = p.xy_gap + 0.5 * p.width;
     let tip_r = 0.5 * p.tip_diameter.max(p.width);
     let max_r = 0.5
         * p.max_branch_diameter.max(p.tip_diameter)
@@ -685,7 +762,7 @@ fn build_tree(
     let mut active: Vec<Node> = Vec::new();
     for k in (0..n).rev() {
         let own = cache.own_bits(k);
-        let mut blocked = dilate(&own, &g, clearance, words);
+        let mut blocked = dilate(&own, &g, p.clearance(k), words);
         if let Some(painted) = forbidden.and_then(|layers| layers.get(k)) {
             or_into(&mut blocked, painted);
         }
@@ -1450,6 +1527,35 @@ mod tests {
     }
 
     #[test]
+    fn bottom_interface_starts_after_the_gap_and_never_replaces_the_top() {
+        let mut regions = vec![square(0., 0., 12., 12.); 3];
+        regions.extend(vec![Region::default(); 7]);
+        regions.push(square(0., 0., 12., 12.));
+        let cache = MaskCache::new(&regions, 0.2, 12);
+        let mut p = SupportParams {
+            bottom_contact_distance: 0.4,
+            bottom_interface_layers: 2,
+            bottom_interface_density: Some(0.2),
+            interface_layers: 1,
+            ..SupportParams::new(0.4)
+        };
+        let m = Supports::build(&regions, &cache, &p, &flat(&regions, 0.2));
+        assert!(m.fill(4, &p).is_empty());
+        for k in [5, 6] {
+            let lines = m.fill(k, &p);
+            assert!(!lines.is_empty());
+            assert!(lines.iter().all(|l| l.kind == Kind::SupportInterface));
+            assert!(lines.len() < m.fill(8, &p).len());
+        }
+        let middle = m.fill(7, &p);
+        assert!(!middle.is_empty() && middle.iter().all(|l| l.kind == Kind::Support));
+        let top = m.fill(8, &p);
+        assert!(top.iter().all(|l| l.kind == Kind::SupportInterface));
+        p.bottom_interface_layers = 5;
+        assert_eq!(m.fill(8, &p).len(), top.len());
+    }
+
+    #[test]
     fn painted_contact_uses_the_facet_height_and_the_next_safe_top() {
         let regions = post_and_table(7, 2, 4.0, 20.0);
         let cache = MaskCache::new(&regions, 0.2, 12);
@@ -1638,6 +1744,23 @@ mod tests {
     }
 
     #[test]
+    fn expanded_columns_clear_the_part_and_widen_only_once() {
+        let regions = post_and_table(20, 10, 4.0, 30.0);
+        let cache = MaskCache::new(&regions, 0.2, 12);
+        let p = SupportParams {
+            expansion: 2.0,
+            first_layer_expansion: 1.0,
+            ..SupportParams::new(0.4)
+        };
+        let m = Supports::build(&regions, &cache, &p, &flat(&regions, 0.2));
+        for (k, layer) in columns(&m).0.iter().take(19).enumerate() {
+            assert!(!cell(layer, &m.grid, 4.2, 10.0));
+            assert!(cell(layer, &m.grid, 31.5, 10.0));
+            assert_eq!(cell(layer, &m.grid, 32.5, 10.0), k == 0);
+        }
+    }
+
+    #[test]
     fn a_cantilever_seeds_support_under_its_overhang_only() {
         let regions = post_and_table(20, 10, 4.0, 30.0);
         let cache = MaskCache::new(&regions, 0.2, 12);
@@ -1753,6 +1876,47 @@ mod tests {
     }
 
     #[test]
+    fn first_layer_clearance_removes_unrooted_columns_and_tree_branches() {
+        let regions = post_and_table(20, 10, 8.0, 30.0);
+        let cache = MaskCache::new(&regions, 0.2, 12);
+        let heights = flat(&regions, 0.2);
+        for style in [Style::Normal, Style::Tree] {
+            let mut p = SupportParams {
+                style,
+                on_build_plate_only: true,
+                ..SupportParams::new(0.4)
+            };
+            let control = Supports::build(&regions, &cache, &p, &heights);
+            p.first_layer_xy_gap = Some(8.0);
+            let wide = Supports::build(&regions, &cache, &p, &heights);
+            assert!(wide.incomplete());
+            assert!(wide.has_body(0) && wide.has_body(18));
+            match style {
+                Style::Normal => {
+                    assert!(cell(&columns(&control).0[0], &control.grid, 12.0, 10.0));
+                    for layer in columns(&wide).0 {
+                        assert!(!cell(layer, &wide.grid, 12.0, 10.0));
+                    }
+                }
+                Style::Tree => {
+                    let blocked = dilate(&cache.own_bits(0), &wide.grid.grid, 8.2, cache.words());
+                    let clear =
+                        |node: &Node| free(&blocked, &wide.grid.grid, node.x, node.y, node.r);
+                    assert!(!tree(&control).layers[0].iter().all(clear));
+                    assert!(tree(&wide).layers[0].iter().all(clear));
+                    for pair in tree(&wide).layers.windows(2) {
+                        for node in &pair[1] {
+                            assert!(pair[0].iter().any(|base| {
+                                (node.x - base.x).hypot(node.y - base.y) < node.r + base.r
+                            }));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_tree_never_grows_through_the_part() {
         let regions = post_and_table(20, 10, 8.0, 30.0);
         let cache = MaskCache::new(&regions, 0.2, 12);
@@ -1797,6 +1961,27 @@ mod tests {
                     carried,
                     "a branch at layer {k} has nothing under it to print on"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn zero_top_depth_keeps_the_contact_as_plain_support() {
+        let regions = post_and_table(20, 10, 8.0, 30.0);
+        let cache = MaskCache::new(&regions, 0.2, 12);
+        for style in [Style::Normal, Style::Tree] {
+            let p = SupportParams {
+                style,
+                interface_layers: 0,
+                bottom_follows_top: true,
+                interface_loops: 2,
+                ..SupportParams::new(0.4)
+            };
+            let m = Supports::build(&regions, &cache, &p, &flat(&regions, 0.2));
+            for k in [0, 18] {
+                let lines = m.fill(k, &p);
+                assert!(!lines.is_empty());
+                assert!(lines.iter().all(|line| line.kind == Kind::Support));
             }
         }
     }

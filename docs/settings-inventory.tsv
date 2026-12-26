@@ -1,0 +1,1356 @@
+key	intake	native	sources	tab	page	section	type	scope	object	ledger	counterpart	panel_match	review	state
+accel_to_decel_enable	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_accel_to_decel_enable	prefix	-	recognised
+accel_to_decel_factor	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_accel_to_decel_factor	prefix	-	recognised
+activate_air_filtration	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+activate_air_filtration_during_print	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+activate_air_filtration_on_completion	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+activate_chamber_temp_control	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+adaptive_bed_mesh_margin	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+adaptive_infill_gradient	unknown	-	orca	-	-	-	-	-	-	-	orca_adaptive_infill_gradient	prefix	-	unknown
+adaptive_infill_interior_density	unknown	-	orca	-	-	-	-	-	-	-	orca_adaptive_infill_interior_density	prefix	-	unknown
+adaptive_infill_mode	unknown	-	orca	-	-	-	-	-	-	-	orca_adaptive_infill_mode	prefix	-	unknown
+adaptive_layer_height	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+adaptive_pressure_advance	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+adaptive_pressure_advance_bridges	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+adaptive_pressure_advance_model	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+adaptive_pressure_advance_overhangs	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+additional_cooling_fan_speed	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+additional_fan_full_speed_layer	mapped	full_fan_speed_layer	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+align_infill_direction_to_model	unknown	-	orca	-	-	-	-	-	-	-	orca_align_infill_direction_to_model	prefix	-	unknown
+alternate_extra_wall	unknown	-	orca	-	-	-	-	-	-	-	orca_alternate_extra_wall	prefix	-	unknown
+arc_fitting	mapped	arc_fitting	app,surface,native,dialect,prusa	process	Quality	Precision	EnumWrapper	Print	false	applied	-	exact	-	mapped
+arc_fitting_tolerance	mapped	arc_fitting_tolerance	native	-	-	-	-	-	-	-	-	none	-	mapped
+autoemit_temperature_commands	mapped	autoemit_temperature_commands	app,surface,native,dialect,prusa	printer	Machine G-code	Machine start G-code	bool	Printer	false	applied	-	exact	-	mapped
+automatic_extrusion_widths	mapped	automatic_extrusion_widths	app,surface,native,dialect,prusa	process	Quality	Line width	bool	Print	false	applied	-	exact	-	mapped
+automatic_infill_combination	mapped	automatic_infill_combination	app,surface,native,dialect,prusa	process	Strength	Advanced	bool	Print	true	applied	-	exact	-	mapped
+automatic_infill_combination_max_layer_height	mapped	automatic_infill_combination_max_layer_height	app,surface,native,dialect,prusa	process	Strength	Advanced	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+auxiliary_fan	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+avoid_crossing_curled_overhangs	mapped	avoid_crossing_curled_overhangs	app,surface,native,dialect,prusa	process	Quality	Overhangs	bool	Print	false	applied	-	exact	-	mapped
+avoid_crossing_perimeters	partial	avoid_crossing_perimeters	app,surface,native,dialect,prusa	process	Quality	Walls and surfaces	bool	Print	false	partial	-	exact	-	partial
+avoid_crossing_perimeters_max_detour	mapped	avoid_crossing_perimeters_max_detour	app,surface,native,dialect,prusa	process	Quality	Walls and surfaces	double	Print	false	applied	-	exact	-	mapped
+bbl_calib_mark_logo	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+bed_custom_model	mapped	bed_custom_model	app,surface,native,dialect,orca	printer	Basic information	Printable space	str	Printer	false	applied	-	exact	-	mapped
+bed_custom_texture	mapped	bed_custom_texture	app,surface,native,dialect,orca	printer	Basic information	Printable space	str	Printer	false	applied	-	exact	-	mapped
+bed_exclude_area	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+bed_exclude_volume_mode	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+bed_exclude_volumes	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+bed_mesh_max	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+bed_mesh_min	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+bed_mesh_probe_distance	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+bed_model	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+bed_shape	mapped	bed_shape	app,surface,native,dialect,prusa	printer	Basic information	Printable space	vec<Vec2d>	Printer	false	applied	-	exact	-	mapped
+bed_temp	mapped	bed_temp	native	-	-	-	-	-	-	-	-	shared	-	mapped
+bed_temperature	mapped	bed_temp	app,surface,dialect,profile,prusa	filament	Filament	Bed temperature	int	Filament	false	applied	-	exact	-	mapped
+bed_temperature_extruder	recognised	-	app,surface,dialect,prusa	process	Multimaterial	Filament for Features	int	Print	false	missing	-	exact	-	recognised
+bed_temperature_formula	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+bed_temperature_initial_layer	mapped	first_layer_bed_temp	rename,profile	-	-	-	-	-	-	-	-	shared	-	mapped
+bed_texture	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+bed_x	mapped	bed_x	native	-	-	-	-	-	-	-	-	none	-	mapped
+bed_y	mapped	bed_y	native	-	-	-	-	-	-	-	-	none	-	mapped
+before_layer_change_gcode	mapped	before_layer_gcode	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+before_layer_gcode	mapped	before_layer_gcode	app,surface,native,dialect,prusa	printer	Machine G-code	Before layer change G-code	str	Printer	false	applied	-	exact	-	mapped
+belt_frame_tilt_angle	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+belt_frame_tilt_decouple	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+belt_printer	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+belt_printer_infinite_y	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+belt_purge_tower_object	unknown	-	orca	-	-	-	-	-	-	-	orca_belt_purge_tower_object	prefix	-	unknown
+belt_purge_tower_width	unknown	-	orca	-	-	-	-	-	-	-	orca_belt_purge_tower_width	prefix	-	unknown
+belt_slice_rotation	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+belt_slice_rotation_angle	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+belt_support_floor_offset	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+best_object_pos	unknown	-	orca	-	-	-	-	-	-	-	orca_best_object_pos	prefix	-	unknown
+between_objects_gcode	mapped	between_objects_gcode	app,surface,native,dialect,prusa	printer	Machine G-code	Printing by object G-code	str	Printer	false	applied	-	exact	-	mapped
+binary_gcode	mapped	binary_gcode	app,surface,native,dialect,prusa	printer	Basic information	Advanced	bool	Printer	false	applied	-	exact	-	mapped
+blacklist	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+bottom_color_penetration_layers	unknown	-	orca	-	-	-	-	-	-	-	orca_bottom_color_penetration_layers	prefix	-	unknown
+bottom_fill_pattern	mapped	bottom_fill_pattern	app,surface,native,dialect,prusa	process	Strength	Top/bottom shells	EnumWrapper	Print	true	applied	-	exact	-	mapped
+bottom_layer_direction	unknown	-	orca	-	-	-	-	-	-	-	orca_bottom_layer_direction	prefix	-	unknown
+bottom_layers	mapped	bottom_layers	native	-	-	-	-	-	-	-	-	shared	-	mapped
+bottom_shell_layers	mapped	bottom_layers	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+bottom_shell_thickness	mapped	bottom_solid_min_thickness	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+bottom_solid_infill_flow_ratio	unknown	-	orca	-	-	-	-	-	-	-	orca_bottom_solid_infill_flow_ratio	prefix	-	unknown
+bottom_solid_layers	mapped	bottom_layers	app,surface,dialect,prusa	process	Strength	Top/bottom shells	int	Print	true	applied	-	exact	-	mapped
+bottom_solid_min_thickness	mapped	bottom_solid_min_thickness	app,surface,native,dialect,prusa	process	Strength	Top/bottom shells	double	Print	false	applied	-	exact	-	mapped
+bottom_surface_density	unknown	-	orca	-	-	-	-	-	-	-	orca_bottom_surface_density	prefix	-	unknown
+bottom_surface_filament_id	unknown	-	orca	-	-	-	-	-	-	-	orca_bottom_surface_filament_id	prefix	-	unknown
+bottom_surface_fill_order	unknown	-	orca	-	-	-	-	-	-	-	orca_bottom_surface_fill_order	prefix	-	unknown
+bottom_surface_pattern	mapped	bottom_fill_pattern	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+bridge_acceleration	mapped	bridge_acceleration	app,surface,native,dialect,profile,orca,prusa	process	Speed	Acceleration	double	Print	false	applied	-	exact	-	mapped
+bridge_angle	mapped	bridge_angle	app,surface,native,dialect,orca,prusa	process	Strength	Advanced	double	Print	true	applied	-	exact	-	mapped
+bridge_cross_hatch	mapped	bridge_cross_hatch	native	-	-	-	-	-	-	-	-	none	-	mapped
+bridge_density	mapped	bridge_density	native,orca	-	-	-	-	-	-	-	orca_bridge_density	prefix	-	mapped
+bridge_fan_speed	mapped	bridge_fan_speed	app,surface,native,dialect,prusa	filament	Cooling	Part cooling fan	int	Filament	false	applied	-	exact	-	mapped
+bridge_flow	mapped	bridge_flow	native,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+bridge_flow_ratio	mapped	bridge_flow	app,surface,dialect,prusa	process	Quality	Bridging	double	Print	false	applied	-	exact	-	mapped
+bridge_infill_acceleration	mapped	bridge_acceleration	rename	-	-	-	-	-	-	-	-	shared	-	mapped
+bridge_line_width	mapped	bridge_line_width	native,orca	-	-	-	-	-	-	-	orca_bridge_line_width	prefix	-	mapped
+bridge_no_support	mapped	dont_support_bridges	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+bridge_span_flow	mapped	bridge_span_flow	native	-	-	-	-	-	-	-	-	none	-	mapped
+bridge_span_ref	mapped	bridge_span_ref	native	-	-	-	-	-	-	-	-	none	-	mapped
+bridge_span_speed	mapped	bridge_span_speed	native	-	-	-	-	-	-	-	-	none	-	mapped
+bridge_speed	mapped	bridge_speed	app,surface,native,dialect,profile,orca,prusa	process	Speed	Bridge	double	Print	false	applied	-	exact	-	mapped
+brim_ears_detection_length	unknown	-	orca	-	-	-	-	-	-	-	orca_brim_ears_detection_length	prefix	-	unknown
+brim_ears_max_angle	unknown	-	orca	-	-	-	-	-	-	-	orca_brim_ears_max_angle	prefix	-	unknown
+brim_ears_outer_only	unknown	-	orca	-	-	-	-	-	-	-	orca_brim_ears_outer_only	prefix	-	unknown
+brim_flow_ratio	unknown	-	orca	-	-	-	-	-	-	-	orca_brim_flow_ratio	prefix	-	unknown
+brim_gap	mapped	brim_gap	native	-	-	-	-	-	-	-	-	none	-	mapped
+brim_loops	mapped	brim_loops	native	-	-	-	-	-	-	-	-	none	-	mapped
+brim_object_gap	mapped	brim_separation	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+brim_separation	mapped	brim_separation	app,surface,native,dialect,prusa	process	Others	Brim	double	Print	false	applied	-	exact	-	mapped
+brim_type	mapped	brim_type	app,surface,native,dialect,profile,orca,prusa	process	Others	Brim	EnumWrapper	Print	false	applied	-	exact	-	mapped
+brim_use_efc_outline	unknown	-	orca	-	-	-	-	-	-	-	orca_brim_use_efc_outline	prefix	-	unknown
+brim_width	partial	brim_width	app,surface,native,dialect,profile,orca,prusa	process	Others	Brim	double	Print	false	applied	-	exact	ledger	partial
+build_plate_tilt_x	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+build_plate_tilt_y	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+calib_flowrate_topinfill_special_order	unknown	-	orca	-	-	-	-	-	-	-	orca_calib_flowrate_topinfill_special_order	prefix	-	unknown
+center_of_surface_pattern	unknown	-	orca	-	-	-	-	-	-	-	orca_center_of_surface_pattern	prefix	-	unknown
+chamber_minimal_temperature	mapped	chamber_minimal_temperature	app,surface,native,dialect,orca,prusa	filament	Filament	Print chamber temperature	int	Filament	false	applied	-	exact	-	mapped
+chamber_temp	mapped	chamber_temp	native	-	-	-	-	-	-	-	-	none	-	mapped
+chamber_temperature	mapped	chamber_temperature	app,surface,native,dialect,profile,orca,prusa	filament	Filament	Print chamber temperature	int	Filament	false	applied	-	exact	-	mapped
+chamber_temperatures	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+change_extrusion_role_gcode	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+change_filament_gcode	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+close_additional_fan_first_x_layers	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+close_fan_the_first_x_layers	mapped	fan_start_layer	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+color_change_gcode	mapped	color_change_gcode	app,surface,native,dialect,prusa	printer	Machine G-code	Change filament G-code	str	Printer	false	applied	-	exact	-	mapped
+colorprint_heights	unknown	-	prusa	-	-	-	-	-	-	-	-	none	-	unknown
+combine_brims	unknown	-	orca	-	-	-	-	-	-	-	orca_combine_brims	prefix	-	unknown
+compatible_prints	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+compatible_prints_condition	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+complete_objects	mapped	complete_objects	app,surface,native,dialect,prusa	process	Others	Special mode	bool	Print	false	applied	-	exact	-	mapped
+complete_print_exhaust_fan_speed	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+cool_plate_temp	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+cool_plate_temp_initial_layer	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+cooling	mapped	cooling	app,surface,native,dialect,prusa	filament	Cooling	Part cooling fan	bool	Engine	false	applied	-	exact	scope	mapped
+cooling_filter_enabled	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+cooling_perimeter_transition_distance	mapped	cooling_perimeter_transition_distance	app,surface,native,dialect,prusa	filament	Cooling	Part cooling fan	double	Engine	false	applied	-	exact	scope	mapped
+cooling_slowdown_logic	mapped	cooling_slowdown_logic	app,surface,native,dialect,prusa	filament	Cooling	Part cooling fan	EnumWrapper	Engine	false	applied	-	exact	scope	mapped
+cooling_tube_length	recognised	-	app,surface,dialect,orca,prusa	printer	Multimaterial	Single extruder multi-material setup	double	Printer	false	missing	-	exact	-	recognised
+cooling_tube_retraction	recognised	-	app,surface,dialect,orca,prusa	printer	Multimaterial	Single extruder multi-material setup	double	Printer	false	missing	-	exact	-	recognised
+counterbore_hole_bridging	unknown	-	orca	-	-	-	-	-	-	-	orca_counterbore_hole_bridging	prefix	-	unknown
+curr_bed_type	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+custom_parameters_filament	mapped	custom_parameters_filament	app,surface,native,dialect,prusa	filament	Advanced	Plugin Configuration	str	Filament	false	applied	-	exact	-	mapped
+custom_parameters_print	mapped	custom_parameters_print	app,surface,native,dialect,prusa	process	Others	Plugin Configuration	str	Print	false	applied	-	exact	-	mapped
+custom_parameters_printer	mapped	custom_parameters_printer	app,surface,native,dialect,prusa	printer	Notes	Notes	str	Printer	false	applied	-	exact	-	mapped
+default_accel	mapped	default_accel	native	-	-	-	-	-	-	-	-	shared	-	mapped
+default_acceleration	mapped	default_accel	app,surface,dialect,profile,orca,prusa	process	Speed	Acceleration	double	Print	false	applied	-	exact	-	mapped
+default_filament_colour	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+default_jerk	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_default_jerk	prefix	-	recognised
+default_junction_deviation	unknown	-	orca	-	-	-	-	-	-	-	orca_default_junction_deviation	prefix	-	unknown
+default_material	mapped	default_material	app,surface,native,dialect	process	Multimaterial	Filament for Features	str	Print	false	applied	-	exact	-	mapped
+default_materials	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+default_print	mapped	default_print	app,surface,native,dialect	printer	Basic information	Advanced	str	Printer	false	applied	-	exact	-	mapped
+default_tool_print	mapped	default_tool_print	app,surface,native,dialect	process	Multimaterial	Filament for Features	str	Print	false	applied	-	exact	-	mapped
+deretract_speed	mapped	deretract_speed	app,surface,native,dialect,prusa	printer	Extruder	Retraction	double	Print	false	applied	-	exact	scope	mapped
+deretraction_speed	mapped	deretract_speed	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+detect_narrow_internal_solid_infill	unknown	-	orca	-	-	-	-	-	-	-	orca_detect_narrow_internal_solid_infill	prefix	-	unknown
+detect_overhang_wall	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+detect_thin_wall	mapped	thin_walls	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+different_settings_to_system	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+disable_fan_first_layers	mapped	fan_start_layer	app,surface,dialect,profile,prusa	filament	Cooling	Cooling for specific layer	int	Filament	false	applied	-	exact	-	mapped
+disable_m73	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+dont_filter_internal_bridges	unknown	-	orca	-	-	-	-	-	-	-	orca_dont_filter_internal_bridges	prefix	-	unknown
+dont_slow_down_outer_wall	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+dont_support_bridges	mapped	dont_support_bridges	app,surface,native,dialect,prusa	process	Support	Advanced	bool	Print	false	applied	-	exact	-	mapped
+draft_shield	mapped	draft_shield	app,surface,native,dialect,profile,orca,prusa	process	Others	Skirt	EnumWrapper	Print	false	applied	-	exact	-	mapped
+draft_shield_height	mapped	draft_shield_height	native	-	-	-	-	-	-	-	-	none	-	mapped
+duplicate_distance	unknown	-	prusa	-	-	-	-	-	-	-	-	none	-	unknown
+during_print_exhaust_fan_speed	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+dynamic_fan_speeds	mapped	dynamic_fan_speeds	native	-	-	-	-	-	-	-	-	shared	-	mapped
+dynamic_overhang_speeds	mapped	dynamic_overhang_speeds	native	-	-	-	-	-	-	-	-	shared	-	mapped
+elefant_foot_compensation	mapped	elefant_foot_compensation	app,surface,native,dialect,profile,orca,prusa	process	Quality	Precision	double	Printer	true	applied	-	exact	scope	mapped
+elefant_foot_compensation_layers	unknown	-	orca	-	-	-	-	-	-	-	orca_elefant_foot_compensation_layers	prefix	-	unknown
+elefant_foot_layers_density	unknown	-	orca	-	-	-	-	-	-	-	orca_elefant_foot_layers_density	prefix	-	unknown
+emit_machine_limits_to_gcode	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+emit_print_stats	mapped	emit_print_stats	native	-	-	-	-	-	-	-	-	none	-	mapped
+enable_arc_fitting	mapped	arc_fitting	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+enable_belt_purge_tower	unknown	-	orca	-	-	-	-	-	-	-	orca_enable_belt_purge_tower	prefix	-	unknown
+enable_dynamic_fan_speeds	mapped	dynamic_fan_speeds	app,surface,dialect,prusa	filament	Cooling	Part cooling fan	bool	Filament	false	applied	-	exact	-	mapped
+enable_dynamic_overhang_speeds	mapped	dynamic_overhang_speeds	app,surface,dialect,prusa	process	Speed	Overhang speed	bool	Print	false	applied	-	exact	-	mapped
+enable_extra_bridge_layer	unknown	-	orca	-	-	-	-	-	-	-	orca_enable_extra_bridge_layer	prefix	-	unknown
+enable_filament_dynamic_map	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+enable_filament_ramming	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+enable_long_retraction_when_cut	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+enable_mixed_color_sublayer	unknown	-	orca	-	-	-	-	-	-	-	orca_enable_mixed_color_sublayer	prefix	-	unknown
+enable_overhang_bridge_fan	mapped	enable_overhang_bridge_fan	app,surface,native,dialect,profile,orca	filament	Cooling	Part cooling fan	bool	Filament	false	applied	-	exact	-	mapped
+enable_overhang_speed	mapped	dynamic_overhang_speeds	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+enable_power_loss_recovery	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+enable_pre_heating	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+enable_pressure_advance	mapped	pressure_advance	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+enable_pressure_advance_during_ramming	recognised	-	app,surface,dialect	printer	Multimaterial	Single extruder multi-material setup	bool	Printer	false	missing	-	exact	-	recognised
+enable_prime_tower	recognised	-	rename,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+enable_support	mapped	support	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+enable_tower_interface_cooldown_during_tower	unknown	-	orca	-	-	-	-	-	-	-	orca_enable_tower_interface_cooldown_during_tower	prefix	-	unknown
+enable_tower_interface_features	unknown	-	orca	-	-	-	-	-	-	-	orca_enable_tower_interface_features	prefix	-	unknown
+enable_wrapping_detection	unknown	-	orca	-	-	-	-	-	-	-	orca_enable_wrapping_detection	prefix	-	unknown
+end_filament_gcode	mapped	end_filament_gcode	app,surface,native,dialect,prusa	filament	Advanced	Filament end G-code	str	Filament	false	applied	-	exact	-	mapped
+end_gcode	mapped	end_gcode	app,surface,dialect,prusa	printer	Machine G-code	Machine end G-code	str	Printer	false	applied	-	exact	-	mapped
+enforce_support_layers	mapped	support_material_enforce_layers	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+eng_plate_temp	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+eng_plate_temp_initial_layer	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+ensure_vertical_shell_thickness	mapped	ensure_vertical_shell_thickness	app,surface,native,dialect,orca,prusa	process	Strength	Advanced	EnumWrapper	Print	true	applied	-	exact	-	mapped
+ensure_vertical_wall_thickness	mapped	ensure_vertical_shell_thickness	rename	-	-	-	-	-	-	-	-	shared	-	mapped
+exclude_object	mapped	exclude_object	app,surface,native,profile,orca	process	Others	G-code output	engine	Engine	false	applied	-	exact	scope	mapped
+exclude_object_tolerance	unknown	-	orca	-	-	-	-	-	-	-	orca_exclude_object_tolerance	prefix	-	unknown
+external_perimeter_acceleration	mapped	outer_wall_accel	app,surface,dialect,prusa	process	Speed	Acceleration	double	Print	false	applied	-	exact	-	mapped
+external_perimeter_extrusion_width	mapped	outer_wall_width	app,surface,dialect,prusa	process	Quality	Line width	FloatOrPercentage	Print	true	applied	-	exact	-	mapped
+external_perimeter_speed	mapped	outer_wall_speed	app,surface,dialect,profile,prusa	process	Speed	Other layers speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+external_perimeters_first	partial	external_perimeters_first	app,surface,native,dialect,prusa	process	Quality	Walls and surfaces	bool	Print	false	applied	-	exact	ledger	partial
+extra_brim_width	unknown	-	orca	-	-	-	-	-	-	-	orca_extra_brim_width	prefix	-	unknown
+extra_loading_move	recognised	-	app,surface,dialect,orca,prusa	printer	Multimaterial	Single extruder multi-material setup	double	Printer	false	missing	-	exact	-	recognised
+extra_perimeters	mapped	extra_perimeters	app,surface,native,dialect,prusa	process	Quality	Walls and surfaces	bool	Print	true	applied	-	exact	-	mapped
+extra_perimeters_on_overhangs	mapped	extra_perimeters_on_overhangs	app,surface,native,dialect,orca,prusa	process	Quality	Overhangs	bool	Print	true	applied	-	exact	-	mapped
+extra_solid_infills	unknown	-	orca	-	-	-	-	-	-	-	orca_extra_solid_infills	prefix	-	unknown
+extruder	recognised	-	surface,dialect	-	-	-	int	Object	false	n/a	-	none	-	n/a
+extruder_ams_count	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+extruder_bed_exclude_volumes	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+extruder_clearance_dist_to_rod	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+extruder_clearance_height	recognised	-	app,surface,dialect,prusa	printer	Basic information	Extruder Clearance	double	Printer	false	missing	-	exact	-	recognised
+extruder_clearance_height_to_lid	recognised	-	rename,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+extruder_clearance_height_to_rod	recognised	-	rename,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+extruder_clearance_radius	mapped	extruder_clearance_radius	app,surface,native,dialect,profile,orca,prusa	printer	Basic information	Extruder Clearance	double	Printer	false	applied	-	exact	-	mapped
+extruder_colour	recognised	-	surface,dialect,profile,orca,prusa	-	-	-	vec<str>	Project	false	n/a	-	none	-	n/a
+extruder_max_nozzle_count	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+extruder_nozzle_stats	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+extruder_offset	recognised	-	app,surface,rename,dialect,profile,orca,prusa	printer	Extruder	Position	vec<Vec2d>	Printer	false	missing	-	exact	-	recognised
+extruder_printable_area	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+extruder_printable_height	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+extruder_type	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+extrusion_axis	unknown	-	prusa	-	-	-	-	-	-	-	-	none	-	unknown
+extrusion_multiplier	mapped	flow	app,surface,dialect,prusa	filament	Filament	Flow ratio and Pressure Advance	double	Filament	false	applied	-	exact	-	mapped
+extrusion_rate_smoothing_external_perimeter_only	unknown	-	orca	-	-	-	-	-	-	-	orca_extrusion_rate_smoothing_external_perimeter_only	prefix	-	unknown
+extrusion_width	mapped	line_width	app,surface,dialect,prusa	process	Quality	Line width	FloatOrPercentage	Print	true	applied	-	exact	-	mapped
+family	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+fan_always_on	mapped	fan_always_on	app,surface,native,dialect,prusa	filament	Cooling	Part cooling fan	bool	Filament	false	applied	-	exact	-	mapped
+fan_below_layer_time	mapped	fan_below_layer_time	app,surface,native,dialect,prusa	filament	Cooling	Part cooling fan	int	Filament	false	applied	-	exact	-	mapped
+fan_cooling_layer_time	mapped	fan_below_layer_time	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+fan_direction	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+fan_kickstart	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+fan_max_speed	mapped	fan_speed	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+fan_min_speed	mapped	min_fan_speed	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+fan_speed	mapped	fan_speed	native	-	-	-	-	-	-	-	-	shared	-	mapped
+fan_speedup_overhangs	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+fan_speedup_time	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+fan_start_layer	mapped	fan_start_layer	native	-	-	-	-	-	-	-	-	shared	-	mapped
+farthest_point_timelapse	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_abrasive	mapped	filament_abrasive	app,surface,native,dialect,prusa	filament	Filament	Basic information	bool	Filament	false	applied	-	exact	-	mapped
+filament_adaptive_volumetric_speed	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_adhesiveness_category	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+filament_change_extrusion_role_gcode	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_change_length	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_change_length_nc	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_change_time	recognised	-	app,surface,dialect	printer	Basic information	Advanced	double	Printer	false	missing	-	exact	-	recognised
+filament_color	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+filament_colour	mapped	filament_colour	app,surface,native,dialect,orca,prusa	filament	Filament	Basic information	str	Filament	false	applied	-	exact	-	mapped
+filament_cooling_before_tower	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_cooling_final_speed	recognised	-	app,surface,dialect,profile,orca,prusa	filament	Multimaterial	Tool change parameters with single extruder MM printers	double	Filament	false	missing	-	exact	-	recognised
+filament_cooling_initial_speed	recognised	-	app,surface,dialect,profile,orca,prusa	filament	Multimaterial	Tool change parameters with single extruder MM printers	double	Filament	false	missing	-	exact	-	recognised
+filament_cooling_moves	recognised	-	app,surface,dialect,profile,orca,prusa	filament	Multimaterial	Tool change parameters with single extruder MM printers	int	Filament	false	missing	-	exact	-	recognised
+filament_cost	mapped	filament_cost	app,surface,native,dialect,profile,orca,prusa	filament	Filament	Basic information	double	Filament	false	applied	-	exact	-	mapped
+filament_density	mapped	filament_density	app,surface,native,dialect,profile,orca,prusa	filament	Filament	Basic information	double	Filament	false	applied	-	exact	-	mapped
+filament_deretraction_speed	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+filament_dev_ams_drying_ams_limitations	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_dev_ams_drying_heat_distortion_temperature	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_dev_ams_drying_temperature	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_dev_ams_drying_time	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_dev_chamber_drying_bed_temperature	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_dev_chamber_drying_time	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_dev_drying_cooling_temperature	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_dev_drying_softening_temperature	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_diameter	mapped	filament_diameter	app,surface,native,dialect,profile,orca,prusa	filament	Filament	Basic information	double	Filament	false	applied	-	exact	-	mapped
+filament_end_gcode	mapped	end_filament_gcode	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+filament_extruder_compatibility	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_extruder_variant	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+filament_flow_ratio	mapped	flow	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+filament_flush_speed	recognised	-	surface,dialect,prusa	-	-	-	double	Engine	false	n/a	-	none	-	n/a
+filament_flush_temp	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_flush_temp_fast	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_flush_volume	recognised	-	surface,dialect,prusa	-	-	-	double	Engine	false	n/a	-	none	-	n/a
+filament_flush_volumetric_speed	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_ids	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_infill_max_crossing_speed	mapped	filament_infill_max_crossing_speed	app,surface,native,dialect,prusa	filament	Filament	Volumetric speed limitation	double	Filament	false	applied	-	exact	-	mapped
+filament_infill_max_speed	mapped	filament_infill_max_speed	app,surface,native,dialect,prusa	filament	Filament	Volumetric speed limitation	double	Filament	false	applied	-	exact	-	mapped
+filament_ironing_flow	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_ironing_inset	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_ironing_spacing	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_ironing_speed	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_is_mixed	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_is_support	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+filament_list	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+filament_load_time	recognised	-	dialect,profile,prusa	-	-	-	-	-	-	-	-	none	-	recognised
+filament_loading_speed	recognised	-	app,surface,dialect,profile,orca,prusa	filament	Multimaterial	Tool change parameters with single extruder MM printers	double	Filament	false	missing	-	exact	-	recognised
+filament_loading_speed_start	recognised	-	app,surface,dialect,profile,orca,prusa	filament	Multimaterial	Tool change parameters with single extruder MM printers	double	Filament	false	missing	-	exact	-	recognised
+filament_long_retractions_when_cut	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+filament_map	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_map_2	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_map_mode	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_max_volumetric_speed	mapped	filament_max_volumetric_speed	app,surface,native,dialect,profile,orca,prusa	filament	Filament	Volumetric speed limitation	double	Filament	false	applied	-	exact	-	mapped
+filament_minimal_purge_on_wipe_tower	recognised	-	app,surface,dialect,profile,orca,prusa	filament	Multimaterial	Wipe tower parameters	double	Filament	false	missing	-	exact	-	recognised
+filament_mixed_components	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_mixed_gradient	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_mixed_gradient_curve	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_mixed_gradient_per_part	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_mixed_gradient_range	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_mixed_sublayer_ratios	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_multitool_ramming	recognised	-	app,surface,dialect,profile,orca,prusa	filament	Multimaterial	Tool change parameters with single extruder MM printers	bool	Filament	false	missing	-	exact	-	recognised
+filament_multitool_ramming_flow	recognised	-	app,surface,dialect,profile,orca,prusa	filament	Multimaterial	Tool change parameters with single extruder MM printers	double	Filament	false	missing	-	exact	-	recognised
+filament_multitool_ramming_volume	recognised	-	app,surface,dialect,profile,orca,prusa	filament	Multimaterial	Tool change parameters with single extruder MM printers	double	Filament	false	missing	-	exact	-	recognised
+filament_notes	mapped	filament_notes	app,surface,native,dialect,profile,orca,prusa	filament	Notes	Notes	str	Filament	false	applied	-	exact	-	mapped
+filament_nozzle_map	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_pre_cooling_temperature	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_pre_cooling_temperature_nc	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_preheat_temperature_delta	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_prime_volume	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_prime_volume_nc	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_printable	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_purge_multiplier	recognised	-	app,surface,dialect,prusa	filament	Multimaterial	Prime volume	Percentage	Filament	false	missing	-	exact	-	recognised
+filament_ramming_initial_delay	recognised	-	app,surface,dialect	filament	Multimaterial	Tool change parameters with single extruder MM printers	double	Filament	false	missing	-	exact	-	recognised
+filament_ramming_parameters	recognised	-	app,surface,dialect,orca,prusa	filament	Multimaterial	Tool change parameters with single extruder MM printers	str	Filament	false	missing	-	exact	-	recognised
+filament_ramming_temperature_delta	recognised	-	app,surface,dialect	filament	Multimaterial	Tool change parameters with single extruder MM printers	int	Filament	false	missing	-	exact	-	recognised
+filament_ramming_travel_time	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_ramming_travel_time_nc	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_ramming_volumetric_speed	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_ramming_volumetric_speed_nc	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_retract_before_wipe	partial	retract_before_wipe	rename,profile	-	-	-	-	-	-	-	-	shared	-	partial
+filament_retract_layer_change	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+filament_retract_length_nc	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_retract_lift_above	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+filament_retract_lift_below	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+filament_retract_lift_enforce	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+filament_retract_restart_extra	mapped	retract_restart_extra	rename,profile	-	-	-	-	-	-	-	-	shared	-	mapped
+filament_retract_when_changing_layer	mapped	retract_layer_change	rename,profile	-	-	-	-	-	-	-	-	shared	-	mapped
+filament_retraction_distances_when_cut	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+filament_retraction_length	mapped	retract_len	rename,profile	-	-	-	-	-	-	-	-	shared	-	mapped
+filament_retraction_minimum_travel	mapped	retract_min_travel	rename,profile	-	-	-	-	-	-	-	-	shared	-	mapped
+filament_retraction_speed	mapped	retract_speed	rename,profile	-	-	-	-	-	-	-	-	shared	-	mapped
+filament_scarf_gap	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+filament_scarf_height	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+filament_scarf_length	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+filament_scarf_seam_type	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+filament_seam_gap_distance	unknown	-	prusa	-	-	-	-	-	-	-	-	none	-	unknown
+filament_self_index	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_shrink	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+filament_shrinkage_compensation_xy	mapped	shrinkage_xy	app,surface,dialect,prusa	filament	Filament	Basic information	Percentage	Filament	false	applied	-	exact	-	mapped
+filament_shrinkage_compensation_z	mapped	shrinkage_z	app,surface,dialect,profile,orca,prusa	filament	Filament	Basic information	Percentage	Filament	false	applied	-	exact	-	mapped
+filament_soluble	mapped	filament_soluble	app,surface,native,dialect,profile,orca,prusa	filament	Filament	Basic information	bool	Filament	false	applied	-	exact	-	mapped
+filament_spool_weight	mapped	filament_spool_weight	app,surface,native,dialect,profile,prusa	filament	Filament	Basic information	double	Filament	false	applied	-	exact	-	mapped
+filament_stamping_distance	recognised	-	app,surface,dialect,profile,orca,prusa	filament	Multimaterial	Tool change parameters with single extruder MM printers	double	Filament	false	missing	-	exact	-	recognised
+filament_stamping_loading_speed	recognised	-	app,surface,dialect,profile,orca,prusa	filament	Multimaterial	Tool change parameters with single extruder MM printers	double	Filament	false	missing	-	exact	-	recognised
+filament_start_gcode	mapped	start_filament_gcode	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+filament_toolchange_delay	recognised	-	app,surface,dialect,profile,orca,prusa	filament	Multimaterial	Tool change parameters with single extruder MM printers	double	Filament	false	missing	-	exact	-	recognised
+filament_tower_interface_pre_extrusion_dist	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_tower_interface_pre_extrusion_length	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_tower_interface_print_temp	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_tower_interface_purge_volume	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_tower_ironing_area	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_type	mapped	filament_type	app,surface,native,dialect,profile,orca,prusa	filament	Filament	Basic information	str	Filament	false	applied	-	exact	-	mapped
+filament_unload_time	recognised	-	dialect,profile,prusa	-	-	-	-	-	-	-	-	none	-	recognised
+filament_unloading_speed	recognised	-	app,surface,dialect,profile,orca,prusa	filament	Multimaterial	Tool change parameters with single extruder MM printers	double	Filament	false	missing	-	exact	-	recognised
+filament_unloading_speed_start	recognised	-	app,surface,dialect,profile,orca,prusa	filament	Multimaterial	Tool change parameters with single extruder MM printers	double	Filament	false	missing	-	exact	-	recognised
+filament_vendor	mapped	filament_vendor	app,surface,native,dialect,orca	filament	Filament	Basic information	str	Filament	false	applied	-	exact	-	mapped
+filament_volume_map	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filament_wipe	mapped	wipe	rename,profile	-	-	-	-	-	-	-	-	shared	-	mapped
+filament_wipe_distance	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+filament_z_hop	mapped	z_hop	rename,profile	-	-	-	-	-	-	-	-	shared	-	mapped
+filament_z_hop_types	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+file_start_gcode	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+filename_format	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+fill_angle	mapped	fill_angle	app,surface,native,dialect,prusa	process	Strength	Infill	double	Print	true	applied	-	exact	-	mapped
+fill_density	mapped	infill_density	app,surface,dialect,prusa	process	Strength	Infill	Percentage	Print	true	applied	-	exact	-	mapped
+fill_multiline	unknown	-	orca	-	-	-	-	-	-	-	orca_fill_multiline	prefix	-	unknown
+fill_pattern	partial	infill_pattern	app,surface,dialect,prusa	process	Strength	Infill	EnumWrapper	Print	false	partial	-	exact	-	partial
+filter_out_gap_fill	unknown	-	orca	-	-	-	-	-	-	-	orca_filter_out_gap_fill	prefix	-	unknown
+first_layer_acceleration	mapped	initial_layer_accel	app,surface,dialect,prusa	process	Speed	Acceleration	double	Print	false	applied	-	exact	-	mapped
+first_layer_acceleration_over_raft	mapped	first_layer_acceleration_over_raft	app,surface,native,dialect,prusa	process	Speed	Acceleration	double	Print	false	applied	-	exact	-	mapped
+first_layer_bed_temp	mapped	first_layer_bed_temp	native	-	-	-	-	-	-	-	-	shared	-	mapped
+first_layer_bed_temperature	mapped	first_layer_bed_temp	app,surface,dialect,prusa	filament	Filament	Bed temperature	int	Filament	false	applied	-	exact	-	mapped
+first_layer_external_perimeter_speed	mapped	first_layer_outer_speed	app,surface,dialect	process	Speed	First layer speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+first_layer_extrusion_width	mapped	first_layer_width	app,surface,dialect,prusa	process	Quality	Line width	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+first_layer_flow_ratio	unknown	-	orca	-	-	-	-	-	-	-	orca_first_layer_flow_ratio	prefix	-	unknown
+first_layer_gap_fill_speed	mapped	first_layer_thin_speed	app,surface,dialect	process	Speed	First layer speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+first_layer_height	mapped	first_layer_height	app,surface,native,dialect,prusa	process	Quality	Layer height	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+first_layer_infill_speed	mapped	first_layer_infill_speed	app,surface,native,dialect,prusa	process	Speed	First layer speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+first_layer_inner_speed	mapped	first_layer_inner_speed	native	-	-	-	-	-	-	-	-	none	-	mapped
+first_layer_outer_speed	mapped	first_layer_outer_speed	native	-	-	-	-	-	-	-	-	shared	-	mapped
+first_layer_perimeter_speed	partial	first_layer_perimeter_speed	app,surface,native,dialect	process	Speed	First layer speed	FloatOrPercentage	Print	false	applied	-	exact	ledger	partial
+first_layer_print_sequence	unknown	-	orca	-	-	-	-	-	-	-	orca_first_layer_print_sequence	prefix	-	unknown
+first_layer_solid_infill_speed	mapped	first_layer_solid_speed	app,surface,dialect	process	Speed	First layer speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+first_layer_solid_speed	mapped	first_layer_solid_speed	native	-	-	-	-	-	-	-	-	shared	-	mapped
+first_layer_speed	mapped	first_layer_speed	app,surface,native,dialect,prusa	process	Speed	First layer speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+first_layer_speed_over_raft	mapped	first_layer_speed_over_raft	app,surface,native,dialect,prusa	process	Speed	First layer speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+first_layer_support_material_speed	mapped	first_layer_support_speed	app,surface,dialect	process	Speed	First layer speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+first_layer_support_speed	mapped	first_layer_support_speed	native	-	-	-	-	-	-	-	-	shared	-	mapped
+first_layer_temperature	mapped	first_nozzle_temp	app,surface,dialect,prusa	filament	Filament	Print temperature	int	Filament	false	applied	-	exact	-	mapped
+first_layer_thin_speed	mapped	first_layer_thin_speed	native	-	-	-	-	-	-	-	-	shared	-	mapped
+first_layer_top_solid_infill_speed	mapped	first_layer_top_solid_speed	app,surface,dialect	process	Speed	First layer speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+first_layer_top_solid_speed	mapped	first_layer_top_solid_speed	native	-	-	-	-	-	-	-	-	shared	-	mapped
+first_layer_width	mapped	first_layer_width	native	-	-	-	-	-	-	-	-	shared	-	mapped
+first_nozzle_temp	mapped	first_nozzle_temp	native	-	-	-	-	-	-	-	-	shared	-	mapped
+first_x_layer_fan_speed	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+flavor	mapped	flavor	native	-	-	-	-	-	-	-	-	shared	-	mapped
+flow	mapped	flow	native	-	-	-	-	-	-	-	-	shared	-	mapped
+flush_into_infill	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+flush_into_objects	recognised	-	rename,orca	-	-	-	-	-	-	-	-	none	-	recognised
+flush_into_support	unknown	-	orca	-	-	-	-	-	-	-	orca_flush_into_support	prefix	-	unknown
+flush_multiplier	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+flush_multiplier_fast	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+flush_volumes_matrix	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+flush_volumes_vector	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+force_update	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+from	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+full_fan_speed_layer	mapped	full_fan_speed_layer	app,surface,native,dialect,profile,orca,prusa	filament	Cooling	Cooling for specific layer	int	Filament	false	applied	-	exact	-	mapped
+fuzzy_skin	mapped	fuzzy_skin	app,surface,native,dialect,orca,prusa	process	Others	Fuzzy skin	EnumWrapper	Print	false	applied	-	exact	-	mapped
+fuzzy_skin_first_layer	unknown	-	orca	-	-	-	-	-	-	-	orca_fuzzy_skin_first_layer	prefix	-	unknown
+fuzzy_skin_layers_between_ripple_offset	unknown	-	orca	-	-	-	-	-	-	-	orca_fuzzy_skin_layers_between_ripple_offset	prefix	-	unknown
+fuzzy_skin_mode	unknown	-	orca	-	-	-	-	-	-	-	orca_fuzzy_skin_mode	prefix	-	unknown
+fuzzy_skin_noise_type	unknown	-	orca	-	-	-	-	-	-	-	orca_fuzzy_skin_noise_type	prefix	-	unknown
+fuzzy_skin_octaves	unknown	-	orca	-	-	-	-	-	-	-	orca_fuzzy_skin_octaves	prefix	-	unknown
+fuzzy_skin_persistence	unknown	-	orca	-	-	-	-	-	-	-	orca_fuzzy_skin_persistence	prefix	-	unknown
+fuzzy_skin_point_dist	mapped	fuzzy_skin_point_dist	app,surface,native,dialect,prusa	process	Others	Fuzzy skin	double	Print	false	applied	-	exact	-	mapped
+fuzzy_skin_point_distance	mapped	fuzzy_skin_point_dist	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+fuzzy_skin_ripple_offset	unknown	-	orca	-	-	-	-	-	-	-	orca_fuzzy_skin_ripple_offset	prefix	-	unknown
+fuzzy_skin_ripples_per_layer	unknown	-	orca	-	-	-	-	-	-	-	orca_fuzzy_skin_ripples_per_layer	prefix	-	unknown
+fuzzy_skin_scale	unknown	-	orca	-	-	-	-	-	-	-	orca_fuzzy_skin_scale	prefix	-	unknown
+fuzzy_skin_thickness	mapped	fuzzy_skin_thickness	app,surface,native,dialect,orca,prusa	process	Others	Fuzzy skin	double	Print	false	applied	-	exact	-	mapped
+gantry_height	mapped	gantry_height	app,surface,native	process	Others	Special mode	engine	Engine	false	applied	-	exact	scope	mapped
+gap_fill_enabled	mapped	gap_fill_enabled	app,surface,native,dialect,prusa	process	Strength	Infill	bool	Print	true	applied	-	exact	-	mapped
+gap_fill_flow_ratio	unknown	-	orca	-	-	-	-	-	-	-	orca_gap_fill_flow_ratio	prefix	-	unknown
+gap_fill_speed	mapped	thin_speed	app,surface,dialect,prusa	process	Speed	Other layers speed	double	Print	false	applied	-	exact	-	mapped
+gap_fill_target	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+gap_infill_speed	mapped	thin_speed	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+gcode_add_line_number	unknown	-	orca	-	-	-	-	-	-	-	orca_gcode_add_line_number	prefix	-	unknown
+gcode_comments	mapped	gcode_comments	app,surface,native,dialect,orca,prusa	process	Others	G-code output	bool	Print	false	applied	-	exact	-	mapped
+gcode_flavor	mapped	flavor	app,surface,dialect,profile,orca,prusa	printer	Basic information	Advanced	EnumWrapper	Printer	false	applied	-	exact	-	mapped
+gcode_label_objects	mapped	gcode_label_objects	app,surface,native,dialect,orca,prusa	process	Others	G-code output	EnumWrapper	Print	false	applied	-	exact	-	mapped
+gcode_remap_x	unknown	-	orca	-	-	-	-	-	-	-	orca_gcode_remap_x	prefix	-	unknown
+gcode_remap_y	unknown	-	orca	-	-	-	-	-	-	-	orca_gcode_remap_y	prefix	-	unknown
+gcode_remap_z	unknown	-	orca	-	-	-	-	-	-	-	orca_gcode_remap_z	prefix	-	unknown
+gcode_resolution	mapped	gcode_resolution	app,surface,native,dialect,prusa	process	Quality	Precision	double	Print	false	applied	-	exact	-	mapped
+gcode_skip_config_block	unknown	-	orca	-	-	-	-	-	-	-	orca_gcode_skip_config_block	prefix	-	unknown
+gcode_substitutions	mapped	gcode_substitutions	app,surface,native,dialect,prusa	process	Others	G-code output	vec<str>	Print	false	applied	-	exact	-	mapped
+grab_length	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+gyroid_optimized	unknown	-	orca	-	-	-	-	-	-	-	orca_gyroid_optimized	prefix	-	unknown
+has_filament_switcher	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+has_scarf_joint_seam	unknown	-	orca	-	-	-	-	-	-	-	orca_has_scarf_joint_seam	prefix	-	unknown
+head_wrap_detect_zone	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+high_current_on_filament_swap	recognised	-	app,surface,dialect,orca,prusa	printer	Multimaterial	Single extruder multi-material setup	bool	Printer	false	missing	-	exact	-	recognised
+high_precision_gcode	unknown	-	orca	-	-	-	-	-	-	-	orca_high_precision_gcode	prefix	-	unknown
+hole_to_polyhole	unknown	-	orca	-	-	-	-	-	-	-	orca_hole_to_polyhole	prefix	-	unknown
+hole_to_polyhole_max_edges	unknown	-	orca	-	-	-	-	-	-	-	orca_hole_to_polyhole_max_edges	prefix	-	unknown
+hole_to_polyhole_threshold	unknown	-	orca	-	-	-	-	-	-	-	orca_hole_to_polyhole_threshold	prefix	-	unknown
+hole_to_polyhole_twisted	unknown	-	orca	-	-	-	-	-	-	-	orca_hole_to_polyhole_twisted	prefix	-	unknown
+host_type	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+hot_plate_temp	mapped	bed_temp	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+hot_plate_temp_initial_layer	mapped	first_layer_bed_temp	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+hotend_cooling_rate	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+hotend_heating_rate	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+hotend_model	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+idle_temp	mapped	idle_temp	native	-	-	-	-	-	-	-	-	shared	-	mapped
+idle_temperature	mapped	idle_temp	app,surface,dialect,profile,orca,prusa	filament	Filament	Basic information	optional<int>	Filament	false	applied	-	exact	-	mapped
+imex_carriage_margin	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+imex_firmware_managed_zones	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+imex_gantry_count	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+imex_head_filament_map	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+imex_mode_active_tools	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+imex_mode_gcodes	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+imex_mode_names	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+imex_nozzle_clearance_x	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+imex_nozzle_clearance_y	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+imex_parallel_mode	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+imex_tool_layout	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+imex_tools_per_gantry	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+imex_viz_theme	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+impact_strength_z	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+independent_support_layer_height	mapped	support_material_synchronize_layers	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+infill_acceleration	mapped	infill_accel	app,surface,dialect,prusa	process	Speed	Acceleration	double	Print	false	applied	-	exact	-	mapped
+infill_anchor	mapped	infill_anchor	app,surface,native,dialect,orca,prusa	process	Strength	Infill	FloatOrPercentage	Print	true	applied	-	exact	-	mapped
+infill_anchor_max	mapped	infill_anchor_max	app,surface,native,dialect,orca,prusa	process	Strength	Infill	FloatOrPercentage	Print	true	applied	-	exact	-	mapped
+infill_combination	mapped	automatic_infill_combination	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+infill_combination_max_layer_height	mapped	infill_combination_max_layer_height	app,surface,native,profile,orca	process	Strength	Advanced	engine	Engine	true	applied	-	exact	scope	mapped
+infill_complete_top	unknown	-	orca	-	-	-	-	-	-	-	orca_infill_complete_top	prefix	-	unknown
+infill_density	mapped	infill_density	native	-	-	-	-	-	-	-	-	shared	-	mapped
+infill_direction	mapped	fill_angle	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+infill_every_layers	mapped	infill_every_layers	app,surface,native,dialect,prusa	process	Strength	Advanced	int	Print	true	applied	-	exact	-	mapped
+infill_extruder	recognised	-	app,surface,dialect,prusa	process	Multimaterial	Filament for Features	int	Print	false	missing	-	exact	-	recognised
+infill_extrusion_width	mapped	infill_width	app,surface,dialect,prusa	process	Quality	Line width	FloatOrPercentage	Print	true	applied	-	exact	-	mapped
+infill_first	mapped	infill_first	app,surface,native,dialect,prusa	process	Quality	Walls and surfaces	bool	Print	false	applied	-	exact	-	mapped
+infill_jerk	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_infill_jerk	prefix	-	recognised
+infill_lock_depth	unknown	-	orca	-	-	-	-	-	-	-	orca_infill_lock_depth	prefix	-	unknown
+infill_overhang_angle	unknown	-	orca	-	-	-	-	-	-	-	orca_infill_overhang_angle	prefix	-	unknown
+infill_overlap	mapped	infill_overlap	app,surface,native,dialect,prusa	process	Strength	Infill	FloatOrPercentage	Print	true	applied	-	exact	-	mapped
+infill_pattern	mapped	infill_pattern	native	-	-	-	-	-	-	-	-	shared	-	mapped
+infill_retract_min_travel	mapped	infill_retract_min_travel	native	-	-	-	-	-	-	-	-	none	-	mapped
+infill_shift_step	unknown	-	orca	-	-	-	-	-	-	-	orca_infill_shift_step	prefix	-	unknown
+infill_speed	mapped	infill_speed	app,surface,native,dialect,prusa	process	Speed	Other layers speed	double	Print	false	applied	-	exact	-	mapped
+infill_wall_overlap	mapped	infill_overlap	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+infill_width	mapped	infill_width	native	-	-	-	-	-	-	-	-	shared	-	mapped
+inherits_group	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+initial_layer_accel	mapped	initial_layer_accel	native	-	-	-	-	-	-	-	-	shared	-	mapped
+initial_layer_acceleration	mapped	initial_layer_accel	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+initial_layer_fan_speed	mapped	initial_layer_fan_speed	app,surface,native,dialect,orca	filament	Cooling	Cooling for specific layer	int	Filament	false	applied	-	exact	-	mapped
+initial_layer_infill_speed	mapped	first_layer_infill_speed	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+initial_layer_jerk	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_initial_layer_jerk	prefix	-	recognised
+initial_layer_line_width	mapped	first_layer_width	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+initial_layer_min_bead_width	unknown	-	orca	-	-	-	-	-	-	-	orca_initial_layer_min_bead_width	prefix	-	unknown
+initial_layer_print_height	mapped	first_layer_height	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+initial_layer_speed	mapped	first_layer_speed	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+initial_layer_travel_acceleration	unknown	-	orca	-	-	-	-	-	-	-	orca_initial_layer_travel_acceleration	prefix	-	unknown
+initial_layer_travel_jerk	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_initial_layer_travel_jerk	prefix	-	recognised
+initial_layer_travel_speed	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_initial_layer_travel_speed	prefix	-	recognised
+inner_wall_accel	mapped	inner_wall_accel	native	-	-	-	-	-	-	-	-	none	-	mapped
+inner_wall_acceleration	mapped	perimeter_accel	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+inner_wall_filament_id	unknown	-	orca	-	-	-	-	-	-	-	orca_inner_wall_filament_id	prefix	-	unknown
+inner_wall_flow_ratio	unknown	-	orca	-	-	-	-	-	-	-	orca_inner_wall_flow_ratio	prefix	-	unknown
+inner_wall_jerk	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_inner_wall_jerk	prefix	-	recognised
+inner_wall_line_width	mapped	wall_width	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+inner_wall_speed	mapped	inner_wall_speed	native,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+inner_walls_first	mapped	inner_walls_first	native	-	-	-	-	-	-	-	-	none	-	mapped
+input_shaping_damp_x	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+input_shaping_damp_y	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+input_shaping_emit	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+input_shaping_freq_x	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+input_shaping_freq_y	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+input_shaping_type	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+interface_shells	mapped	interface_shells	app,surface,native,dialect,profile,orca,prusa	process	Multimaterial	Advanced	bool	Print	false	applied	-	exact	-	mapped
+interlocking_beam	recognised	-	app,surface,dialect,orca,prusa	process	Multimaterial	Advanced	bool	Print	false	missing	-	exact	-	recognised
+interlocking_beam_layer_count	recognised	-	app,surface,dialect,orca,prusa	process	Multimaterial	Advanced	int	Print	false	missing	-	exact	-	recognised
+interlocking_beam_width	recognised	-	app,surface,dialect,orca,prusa	process	Multimaterial	Advanced	double	Print	false	missing	-	exact	-	recognised
+interlocking_boundary_avoidance	recognised	-	app,surface,dialect,orca,prusa	process	Multimaterial	Advanced	int	Print	false	missing	-	exact	-	recognised
+interlocking_depth	recognised	-	app,surface,dialect,orca,prusa	process	Multimaterial	Advanced	int	Print	false	missing	-	exact	-	recognised
+interlocking_orientation	recognised	-	app,surface,dialect,orca,prusa	process	Multimaterial	Advanced	double	Print	false	missing	-	exact	-	recognised
+internal_bridge_acceleration	mapped	internal_bridge_acceleration	app,surface,native,profile	process	Speed	Acceleration	engine	Engine	false	applied	-	exact	scope	mapped
+internal_bridge_angle	mapped	internal_bridge_angle	native,orca	-	-	-	-	-	-	-	orca_internal_bridge_angle	prefix	-	mapped
+internal_bridge_density	unknown	-	orca	-	-	-	-	-	-	-	orca_internal_bridge_density	prefix	-	unknown
+internal_bridge_fan_speed	partial	internal_bridge_fan_speed	app,surface,native,dialect,profile,orca	filament	Cooling	Part cooling fan	int	Filament	false	applied	-	exact	ledger	partial
+internal_bridge_flow	mapped	internal_bridge_flow	native,orca	-	-	-	-	-	-	-	orca_internal_bridge_flow	prefix	-	mapped
+internal_bridge_speed	mapped	internal_bridge_speed	app,surface,native,profile,orca	process	Speed	Bridge	engine	Engine	false	applied	-	exact	scope	mapped
+internal_solid_filament_id	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+internal_solid_infill_acceleration	mapped	solid_accel	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+internal_solid_infill_flow_ratio	unknown	-	orca	-	-	-	-	-	-	-	orca_internal_solid_infill_flow_ratio	prefix	-	unknown
+internal_solid_infill_line_width	mapped	solid_infill_width	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+internal_solid_infill_pattern	unknown	-	orca	-	-	-	-	-	-	-	orca_internal_solid_infill_pattern	prefix	-	unknown
+internal_solid_infill_speed	mapped	solid_speed	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+ironing	mapped	ironing	app,surface,native,dialect,prusa	process	Quality	Ironing	bool	Print	true	applied	-	exact	-	mapped
+ironing_all_solid	mapped	ironing_all_solid	native	-	-	-	-	-	-	-	-	none	-	mapped
+ironing_angle	unknown	-	orca	-	-	-	-	-	-	-	orca_ironing_angle	prefix	-	unknown
+ironing_angle_fixed	unknown	-	orca	-	-	-	-	-	-	-	orca_ironing_angle_fixed	prefix	-	unknown
+ironing_fan_speed	mapped	ironing_fan_speed	app,surface,native,dialect,profile,orca	filament	Cooling	Part cooling fan	int	Filament	false	applied	-	exact	-	mapped
+ironing_flow	mapped	ironing_flow	native,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+ironing_flowrate	mapped	ironing_flow	app,surface,dialect,prusa	process	Quality	Ironing	Percentage	Print	false	applied	-	exact	-	mapped
+ironing_inset	unknown	-	orca	-	-	-	-	-	-	-	orca_ironing_inset	prefix	-	unknown
+ironing_pattern	unknown	-	orca	-	-	-	-	-	-	-	orca_ironing_pattern	prefix	-	unknown
+ironing_spacing	mapped	ironing_spacing	app,surface,native,dialect,profile,orca,prusa	process	Quality	Ironing	double	Print	true	applied	-	exact	-	mapped
+ironing_speed	mapped	ironing_speed	app,surface,native,dialect,profile,orca,prusa	process	Speed	Other layers speed	double	Print	false	applied	-	exact	-	mapped
+ironing_type	partial	ironing_type	app,surface,native,dialect,profile,orca,prusa	process	Quality	Ironing	EnumWrapper	Print	true	applied	-	exact	ledger	partial
+is_imex	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+is_infill_first	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+lateral_lattice_angle_1	unknown	-	orca	-	-	-	-	-	-	-	orca_lateral_lattice_angle_1	prefix	-	unknown
+lateral_lattice_angle_2	unknown	-	orca	-	-	-	-	-	-	-	orca_lateral_lattice_angle_2	prefix	-	unknown
+layer_change_gcode	mapped	layer_gcode	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+layer_gcode	mapped	layer_gcode	app,surface,native,dialect,prusa	printer	Machine G-code	Layer change G-code	str	Printer	false	applied	-	exact	-	mapped
+layer_height	mapped	layer_height	app,surface,native,dialect,profile,orca,prusa	process	Quality	Layer height	double	Print	false	applied	-	exact	-	mapped
+layer_height_profile	mapped	layer_height_profile	native	-	-	-	-	-	-	-	-	none	-	mapped
+leading_brim_length	unknown	-	orca	-	-	-	-	-	-	-	orca_leading_brim_length	prefix	-	unknown
+lightning_overhang_angle	unknown	-	orca	-	-	-	-	-	-	-	orca_lightning_overhang_angle	prefix	-	unknown
+lightning_prune_angle	unknown	-	orca	-	-	-	-	-	-	-	orca_lightning_prune_angle	prefix	-	unknown
+lightning_straightening_angle	unknown	-	orca	-	-	-	-	-	-	-	orca_lightning_straightening_angle	prefix	-	unknown
+line_width	mapped	line_width	native,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+long_retractions_when_cut	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+long_retractions_when_ec	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+machine_bed_mass_Y	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+machine_end_gcode	mapped	end_gcode	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+machine_hotend_change_time	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+machine_limits_usage	mapped	machine_limits_usage	app,surface,native,dialect,prusa	printer	Motion ability	Acceleration limitation	EnumWrapper	Printer	false	applied	-	exact	-	mapped
+machine_list	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+machine_load_filament_time	recognised	-	rename,orca	-	-	-	-	-	-	-	-	none	-	recognised
+machine_max_accel_e	mapped	machine_max_accel_e	native	-	-	-	-	-	-	-	-	shared	-	mapped
+machine_max_accel_x	mapped	machine_max_accel_x	native	-	-	-	-	-	-	-	-	shared	-	mapped
+machine_max_accel_y	mapped	machine_max_accel_y	native	-	-	-	-	-	-	-	-	shared	-	mapped
+machine_max_accel_z	mapped	machine_max_accel_z	native	-	-	-	-	-	-	-	-	shared	-	mapped
+machine_max_acceleration_e	mapped	machine_max_accel_e	app,surface,dialect,profile,orca,prusa	printer	Motion ability	Acceleration limitation	vec<double>	Printer	false	applied	-	exact	-	mapped
+machine_max_acceleration_extruding	mapped	machine_max_acceleration_extruding	app,surface,native,dialect,profile,orca,prusa	printer	Motion ability	Acceleration limitation	vec<double>	Printer	false	applied	-	exact	-	mapped
+machine_max_acceleration_retracting	mapped	machine_max_acceleration_retracting	app,surface,native,dialect,profile,orca,prusa	printer	Motion ability	Acceleration limitation	vec<double>	Printer	false	applied	-	exact	-	mapped
+machine_max_acceleration_travel	mapped	machine_max_acceleration_travel	app,surface,native,dialect,profile,orca,prusa	printer	Motion ability	Acceleration limitation	vec<double>	Printer	false	applied	-	exact	-	mapped
+machine_max_acceleration_x	mapped	machine_max_accel_x	app,surface,dialect,profile,orca,prusa	printer	Motion ability	Acceleration limitation	vec<double>	Printer	false	applied	-	exact	-	mapped
+machine_max_acceleration_y	mapped	machine_max_accel_y	app,surface,dialect,profile,orca,prusa	printer	Motion ability	Acceleration limitation	vec<double>	Printer	false	applied	-	exact	-	mapped
+machine_max_acceleration_z	mapped	machine_max_accel_z	app,surface,dialect,profile,orca,prusa	printer	Motion ability	Acceleration limitation	vec<double>	Printer	false	applied	-	exact	-	mapped
+machine_max_feedrate_e	mapped	machine_max_feedrate_e	app,surface,native,dialect,prusa	printer	Motion ability	Speed limitation	vec<double>	Printer	false	applied	-	exact	-	mapped
+machine_max_feedrate_x	mapped	machine_max_feedrate_x	app,surface,native,dialect,prusa	printer	Motion ability	Speed limitation	vec<double>	Printer	false	applied	-	exact	-	mapped
+machine_max_feedrate_y	mapped	machine_max_feedrate_y	app,surface,native,dialect,prusa	printer	Motion ability	Speed limitation	vec<double>	Printer	false	applied	-	exact	-	mapped
+machine_max_feedrate_z	mapped	machine_max_feedrate_z	app,surface,native,dialect,prusa	printer	Motion ability	Speed limitation	vec<double>	Printer	false	applied	-	exact	-	mapped
+machine_max_force_Y	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+machine_max_jerk_e	partial	machine_max_jerk_e	app,surface,native,dialect,profile,orca,prusa	printer	Motion ability	Jerk limitation	vec<double>	Printer	false	applied	-	exact	ledger	partial
+machine_max_jerk_x	partial	machine_max_jerk_x	app,surface,native,dialect,profile,orca,prusa	printer	Motion ability	Jerk limitation	vec<double>	Printer	false	applied	-	exact	ledger	partial
+machine_max_jerk_y	partial	machine_max_jerk_y	app,surface,native,dialect,profile,orca,prusa	printer	Motion ability	Jerk limitation	vec<double>	Printer	false	applied	-	exact	ledger	partial
+machine_max_jerk_z	partial	machine_max_jerk_z	app,surface,native,dialect,profile,orca,prusa	printer	Motion ability	Jerk limitation	vec<double>	Printer	false	applied	-	exact	ledger	partial
+machine_max_junction_deviation	mapped	machine_max_junction_deviation	app,surface,native,dialect,orca,prusa	printer	Motion ability	Jerk limitation	vec<double>	Printer	false	applied	-	exact	-	mapped
+machine_max_printed_mass	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+machine_max_speed_e	mapped	machine_max_feedrate_e	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+machine_max_speed_x	mapped	machine_max_feedrate_x	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+machine_max_speed_y	mapped	machine_max_feedrate_y	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+machine_max_speed_z	mapped	machine_max_feedrate_z	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+machine_min_extruding_rate	mapped	machine_min_extruding_rate	app,surface,native,dialect,profile,orca,prusa	printer	Motion ability	Jerk limitation	vec<double>	Printer	false	applied	-	exact	-	mapped
+machine_min_travel_rate	mapped	machine_min_travel_rate	app,surface,native,dialect,profile,orca,prusa	printer	Motion ability	Jerk limitation	vec<double>	Printer	false	applied	-	exact	-	mapped
+machine_model_list	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+machine_pause_gcode	mapped	pause_print_gcode	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+machine_prepare_compensation_time	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+machine_start_gcode	mapped	start_gcode	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+machine_tech	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+machine_tool_change_time	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+machine_unload_filament_time	recognised	-	rename,orca	-	-	-	-	-	-	-	-	none	-	recognised
+make_overhang_printable	unknown	-	orca	-	-	-	-	-	-	-	orca_make_overhang_printable	prefix	-	unknown
+make_overhang_printable_angle	unknown	-	orca	-	-	-	-	-	-	-	orca_make_overhang_printable_angle	prefix	-	unknown
+make_overhang_printable_hole_size	unknown	-	orca	-	-	-	-	-	-	-	orca_make_overhang_printable_hole_size	prefix	-	unknown
+manual_filament_change	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+master_extruder_id	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+material_density	mapped	filament_density	rename	-	-	-	-	-	-	-	-	shared	-	mapped
+max_bridge_length	mapped	max_bridge_length	native,orca	-	-	-	-	-	-	-	orca_max_bridge_length	prefix	-	mapped
+max_fan_speed	mapped	fan_speed	app,surface,dialect,prusa	filament	Cooling	Part cooling fan	int	Filament	false	applied	-	exact	-	mapped
+max_layer_height	mapped	max_layer_height	app,surface,native,dialect,profile,orca,prusa	printer	Extruder	Layer height limits	double	Print	false	applied	-	exact	scope	mapped
+max_print_height	mapped	max_z	app,surface,dialect,prusa	printer	Basic information	Printable space	double	Printer	false	applied	-	exact	-	mapped
+max_print_speed	mapped	max_speed	app,surface,dialect,prusa	process	Speed	Other layers speed	double	Print	false	applied	-	exact	-	mapped
+max_resonance_avoidance_speed	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+max_speed	mapped	max_speed	native	-	-	-	-	-	-	-	-	shared	-	mapped
+max_travel_detour_distance	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+max_volumetric_extrusion_rate_slope	unknown	-	orca	-	-	-	-	-	-	-	orca_max_volumetric_extrusion_rate_slope	prefix	-	unknown
+max_volumetric_extrusion_rate_slope_negative	mapped	max_volumetric_extrusion_rate_slope_negative	app,surface,native,dialect,prusa	process	Speed	Advanced	double	Print	false	applied	-	exact	-	mapped
+max_volumetric_extrusion_rate_slope_positive	mapped	max_volumetric_extrusion_rate_slope_positive	app,surface,native,dialect,prusa	process	Speed	Advanced	double	Print	false	applied	-	exact	-	mapped
+max_volumetric_extrusion_rate_slope_segment_length	unknown	-	orca	-	-	-	-	-	-	-	orca_max_volumetric_extrusion_rate_slope_segment_length	prefix	-	unknown
+max_volumetric_speed	mapped	max_volumetric_speed	app,surface,native,dialect,prusa	process	Speed	Advanced	double	Print	false	applied	-	exact	-	mapped
+max_z	mapped	max_z	native	-	-	-	-	-	-	-	-	shared	-	mapped
+min_bead_width	mapped	min_bead_width	app,surface,native,dialect,orca,prusa	process	Quality	Wall generator	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+min_fan_speed	mapped	min_fan_speed	app,surface,native,dialect,prusa	filament	Cooling	Part cooling fan	int	Filament	false	applied	-	exact	-	mapped
+min_feature_size	mapped	min_feature_size	app,surface,native,dialect,orca,prusa	process	Quality	Wall generator	FloatOrPercentage	Print	true	applied	-	exact	-	mapped
+min_layer_height	mapped	min_layer_height	app,surface,native,dialect,profile,orca,prusa	printer	Extruder	Layer height limits	double	Print	false	applied	-	exact	scope	mapped
+min_layer_time	mapped	min_layer_time	native	-	-	-	-	-	-	-	-	shared	-	mapped
+min_length_factor	unknown	-	orca	-	-	-	-	-	-	-	orca_min_length_factor	prefix	-	unknown
+min_print_speed	partial	min_print_speed	app,surface,native,dialect,prusa	filament	Cooling	Part cooling fan	double	Filament	false	applied	-	exact	ledger	partial
+min_resonance_avoidance_speed	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+min_skirt_length	mapped	min_skirt_length	app,surface,native,dialect,profile,orca,prusa	process	Others	Skirt	double	Print	false	applied	-	exact	-	mapped
+min_speed_factor	mapped	min_speed_factor	native	-	-	-	-	-	-	-	-	none	-	mapped
+min_width_top_surface	unknown	-	orca	-	-	-	-	-	-	-	orca_min_width_top_surface	prefix	-	unknown
+minimum_sparse_infill_area	mapped	solid_infill_below_area	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+mmu_segmented_region_interlocking_depth	recognised	-	app,surface,dialect,orca,prusa	process	Multimaterial	Advanced	double	Print	false	n/a	-	exact	-	n/a
+mmu_segmented_region_max_width	recognised	-	app,surface,dialect,orca,prusa	process	Multimaterial	Advanced	double	Print	false	n/a	-	exact	-	n/a
+model_id	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+multimaterial_purging	recognised	-	app,surface,dialect,prusa	printer	Multimaterial	Single extruder multi-material setup	double	Printer	false	missing	-	exact	-	recognised
+name	mapped	name	native,orca	-	-	-	-	-	-	-	-	none	-	mapped
+notes	mapped	notes	app,surface,native,dialect,orca,prusa	process	Others	Notes	str	Print	false	applied	-	exact	-	mapped
+nozzle_diameter	mapped	nozzle_diameter	app,surface,native,dialect,profile,orca,prusa	printer	Extruder	Basic information	vec<double>	Tool	false	applied	-	exact	-	mapped
+nozzle_flush_dataset	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+nozzle_height	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+nozzle_high_flow	unknown	-	prusa	-	-	-	-	-	-	-	-	none	-	unknown
+nozzle_hrc	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+nozzle_temp	mapped	nozzle_temp	native	-	-	-	-	-	-	-	-	shared	-	mapped
+nozzle_temperature	mapped	nozzle_temp	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+nozzle_temperature_initial_layer	mapped	first_nozzle_temp	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+nozzle_temperature_range_high	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+nozzle_temperature_range_low	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+nozzle_type	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+nozzle_volume	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+nozzle_volume_type	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+only_one_perimeter_first_layer	mapped	only_one_perimeter_first_layer	app,surface,native,dialect,prusa	process	Quality	Walls and surfaces	bool	Print	true	applied	-	exact	-	mapped
+only_one_wall_first_layer	mapped	only_one_perimeter_first_layer	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+only_one_wall_top	unknown	-	orca	-	-	-	-	-	-	-	orca_only_one_wall_top	prefix	-	unknown
+only_retract_when_crossing_perimeters	mapped	only_retract_when_crossing_perimeters	app,surface,native,dialect,prusa	printer	Extruder	Retraction	bool	Print	false	applied	-	exact	scope	mapped
+ooze_prevention	recognised	-	app,surface,rename,dialect,profile,orca,prusa	process	Multimaterial	Ooze prevention	bool	Print	false	missing	-	exact	-	recognised
+orca_accel_to_decel_enable	unknown	-	app	process	Speed	Acceleration	bool	Print	-	-	accel_to_decel_enable	exact	-	unknown
+orca_accel_to_decel_factor	unknown	-	app	process	Speed	Acceleration	FloatOrPercentage	Print	-	-	accel_to_decel_factor	exact	-	unknown
+orca_adaptive_infill_gradient	unknown	-	app	process	Strength	Infill	EnumWrapper	Print	-	-	adaptive_infill_gradient	exact	-	unknown
+orca_adaptive_infill_interior_density	unknown	-	app	process	Strength	Infill	FloatOrPercentage	Print	-	-	adaptive_infill_interior_density	exact	-	unknown
+orca_adaptive_infill_mode	unknown	-	app	process	Strength	Infill	EnumWrapper	Print	-	-	adaptive_infill_mode	exact	-	unknown
+orca_align_infill_direction_to_model	unknown	-	app	process	Strength	Advanced	int	Print	-	-	align_infill_direction_to_model	exact	-	unknown
+orca_alternate_extra_wall	unknown	-	app	process	Strength	Walls	bool	Print	-	-	alternate_extra_wall	exact	-	unknown
+orca_belt_purge_tower_object	unknown	-	app	process	Multimaterial	Prime tower	int	Print	-	-	belt_purge_tower_object	exact	-	unknown
+orca_belt_purge_tower_width	unknown	-	app	process	Multimaterial	Prime tower	int	Print	-	-	belt_purge_tower_width	exact	-	unknown
+orca_best_object_pos	unknown	-	app	process	Others	Special mode	EnumWrapper	Print	-	-	best_object_pos	exact	-	unknown
+orca_bottom_color_penetration_layers	unknown	-	app	process	Strength	Top/bottom shells	int	Print	-	-	bottom_color_penetration_layers	exact	-	unknown
+orca_bottom_layer_direction	unknown	-	app	process	Strength	Top/bottom shells	int	Print	-	-	bottom_layer_direction	exact	-	unknown
+orca_bottom_solid_infill_flow_ratio	unknown	-	app	process	Quality	Walls and surfaces	int	Print	-	-	bottom_solid_infill_flow_ratio	exact	-	unknown
+orca_bottom_surface_density	unknown	-	app	process	Strength	Top/bottom shells	FloatOrPercentage	Print	-	-	bottom_surface_density	exact	-	unknown
+orca_bottom_surface_filament_id	unknown	-	app	process	Multimaterial	Filament for Features	bool	Print	-	-	bottom_surface_filament_id	exact	-	unknown
+orca_bottom_surface_fill_order	unknown	-	app	process	Strength	Top/bottom shells	EnumWrapper	Print	-	-	bottom_surface_fill_order	exact	-	unknown
+orca_bridge_density	mapped	bridge_density	app,rename	process	Quality	Bridging	FloatOrPercentage	Print	-	-	bridge_density	exact	-	mapped
+orca_bridge_line_width	mapped	bridge_line_width	app,rename	process	Quality	Line width	FloatOrPercentage	Print	-	-	bridge_line_width	exact	-	mapped
+orca_brim_ears_detection_length	unknown	-	app	process	Others	Brim	int	Print	-	-	brim_ears_detection_length	exact	-	unknown
+orca_brim_ears_max_angle	unknown	-	app	process	Others	Brim	int	Print	-	-	brim_ears_max_angle	exact	-	unknown
+orca_brim_ears_outer_only	unknown	-	app	process	Others	Brim	bool	Print	-	-	brim_ears_outer_only	exact	-	unknown
+orca_brim_flow_ratio	unknown	-	app	process	Others	Brim	int	Print	-	-	brim_flow_ratio	exact	-	unknown
+orca_brim_use_efc_outline	unknown	-	app	process	Others	Brim	bool	Print	-	-	brim_use_efc_outline	exact	-	unknown
+orca_calib_flowrate_topinfill_special_order	unknown	-	app	process	Others	Special mode	int	Print	-	-	calib_flowrate_topinfill_special_order	exact	-	unknown
+orca_center_of_surface_pattern	unknown	-	app	process	Strength	Top/bottom shells	EnumWrapper	Print	-	-	center_of_surface_pattern	exact	-	unknown
+orca_combine_brims	unknown	-	app	process	Others	Brim	bool	Print	-	-	combine_brims	exact	-	unknown
+orca_counterbore_hole_bridging	unknown	-	app	process	Quality	Bridging	EnumWrapper	Print	-	-	counterbore_hole_bridging	exact	-	unknown
+orca_default_jerk	unknown	-	app	process	Speed	Jerk(XY)	int	Print	-	-	default_jerk	exact	-	unknown
+orca_default_junction_deviation	unknown	-	app	process	Speed	Junction Deviation	int	Print	-	-	default_junction_deviation	exact	-	unknown
+orca_detect_narrow_internal_solid_infill	unknown	-	app	process	Strength	Advanced	bool	Print	-	-	detect_narrow_internal_solid_infill	exact	-	unknown
+orca_dont_filter_internal_bridges	unknown	-	app	process	Quality	Bridging	EnumWrapper	Print	-	-	dont_filter_internal_bridges	exact	-	unknown
+orca_elefant_foot_compensation_layers	unknown	-	app	process	Quality	Precision	int	Print	-	-	elefant_foot_compensation_layers	exact	-	unknown
+orca_elefant_foot_layers_density	unknown	-	app	process	Quality	Precision	FloatOrPercentage	Print	-	-	elefant_foot_layers_density	exact	-	unknown
+orca_enable_belt_purge_tower	unknown	-	app	process	Multimaterial	Prime tower	bool	Print	-	-	enable_belt_purge_tower	exact	-	unknown
+orca_enable_extra_bridge_layer	unknown	-	app	process	Quality	Bridging	EnumWrapper	Print	-	-	enable_extra_bridge_layer	exact	-	unknown
+orca_enable_mixed_color_sublayer	unknown	-	app	process	Quality	Layer height	bool	Print	-	-	enable_mixed_color_sublayer	exact	-	unknown
+orca_enable_tower_interface_cooldown_during_tower	unknown	-	app	process	Multimaterial	Prime tower	bool	Print	-	-	enable_tower_interface_cooldown_during_tower	exact	-	unknown
+orca_enable_tower_interface_features	unknown	-	app	process	Multimaterial	Prime tower	bool	Print	-	-	enable_tower_interface_features	exact	-	unknown
+orca_enable_wrapping_detection	unknown	-	app	process	Others	Special mode	bool	Print	-	-	enable_wrapping_detection	exact	-	unknown
+orca_exclude_object_tolerance	unknown	-	app	process	Others	G-code output	double	Print	-	-	exclude_object_tolerance	exact	-	unknown
+orca_extra_brim_width	unknown	-	app	process	Others	Brim	int	Print	-	-	extra_brim_width	exact	-	unknown
+orca_extra_solid_infills	unknown	-	app	process	Strength	Advanced	EnumWrapper	Print	-	-	extra_solid_infills	exact	-	unknown
+orca_extrusion_rate_smoothing_external_perimeter_only	unknown	-	app	process	Speed	Advanced	bool	Print	-	-	extrusion_rate_smoothing_external_perimeter_only	exact	-	unknown
+orca_fill_multiline	unknown	-	app	process	Strength	Infill	bool	Print	-	-	fill_multiline	exact	-	unknown
+orca_filter_out_gap_fill	unknown	-	app	process	Strength	Infill	int	Print	-	-	filter_out_gap_fill	exact	-	unknown
+orca_first_layer_flow_ratio	unknown	-	app	process	Quality	Walls and surfaces	int	Print	-	-	first_layer_flow_ratio	exact	-	unknown
+orca_first_layer_print_sequence	unknown	-	app	process	Others	Special mode	bool	Print	-	-	first_layer_print_sequence	exact	-	unknown
+orca_flush_into_support	unknown	-	app	process	Multimaterial	Flush options	bool	Print	-	-	flush_into_support	exact	-	unknown
+orca_fuzzy_skin_first_layer	unknown	-	app	process	Others	Fuzzy skin	bool	Print	-	-	fuzzy_skin_first_layer	exact	-	unknown
+orca_fuzzy_skin_layers_between_ripple_offset	unknown	-	app	process	Others	Fuzzy skin	int	Print	-	-	fuzzy_skin_layers_between_ripple_offset	exact	-	unknown
+orca_fuzzy_skin_mode	unknown	-	app	process	Others	Fuzzy skin	EnumWrapper	Print	-	-	fuzzy_skin_mode	exact	-	unknown
+orca_fuzzy_skin_noise_type	unknown	-	app	process	Others	Fuzzy skin	EnumWrapper	Print	-	-	fuzzy_skin_noise_type	exact	-	unknown
+orca_fuzzy_skin_octaves	unknown	-	app	process	Others	Fuzzy skin	int	Print	-	-	fuzzy_skin_octaves	exact	-	unknown
+orca_fuzzy_skin_persistence	unknown	-	app	process	Others	Fuzzy skin	double	Print	-	-	fuzzy_skin_persistence	exact	-	unknown
+orca_fuzzy_skin_ripple_offset	unknown	-	app	process	Others	Fuzzy skin	FloatOrPercentage	Print	-	-	fuzzy_skin_ripple_offset	exact	-	unknown
+orca_fuzzy_skin_ripples_per_layer	unknown	-	app	process	Others	Fuzzy skin	int	Print	-	-	fuzzy_skin_ripples_per_layer	exact	-	unknown
+orca_fuzzy_skin_scale	unknown	-	app	process	Others	Fuzzy skin	bool	Print	-	-	fuzzy_skin_scale	exact	-	unknown
+orca_gap_fill_flow_ratio	unknown	-	app	process	Quality	Walls and surfaces	int	Print	-	-	gap_fill_flow_ratio	exact	-	unknown
+orca_gcode_add_line_number	unknown	-	app	process	Others	G-code output	int	Print	-	-	gcode_add_line_number	exact	-	unknown
+orca_gcode_remap_x	unknown	-	app	process	Others	G-code output	EnumWrapper	Print	-	-	gcode_remap_x	exact	-	unknown
+orca_gcode_remap_y	unknown	-	app	process	Others	G-code output	EnumWrapper	Print	-	-	gcode_remap_y	exact	-	unknown
+orca_gcode_remap_z	unknown	-	app	process	Others	G-code output	EnumWrapper	Print	-	-	gcode_remap_z	exact	-	unknown
+orca_gcode_skip_config_block	unknown	-	app	process	Others	G-code output	bool	Print	-	-	gcode_skip_config_block	exact	-	unknown
+orca_gyroid_optimized	unknown	-	app	process	Strength	Infill	bool	Print	-	-	gyroid_optimized	exact	-	unknown
+orca_has_scarf_joint_seam	unknown	-	app	process	Quality	Seam	bool	Print	-	-	has_scarf_joint_seam	exact	-	unknown
+orca_high_precision_gcode	unknown	-	app	process	Others	G-code output	bool	Print	-	-	high_precision_gcode	exact	-	unknown
+orca_hole_to_polyhole	unknown	-	app	process	Quality	Precision	bool	Print	-	-	hole_to_polyhole	exact	-	unknown
+orca_hole_to_polyhole_max_edges	unknown	-	app	process	Quality	Precision	int	Print	-	-	hole_to_polyhole_max_edges	exact	-	unknown
+orca_hole_to_polyhole_threshold	unknown	-	app	process	Quality	Precision	double	Print	-	-	hole_to_polyhole_threshold	exact	-	unknown
+orca_hole_to_polyhole_twisted	unknown	-	app	process	Quality	Precision	bool	Print	-	-	hole_to_polyhole_twisted	exact	-	unknown
+orca_infill_complete_top	unknown	-	app	process	Strength	Infill	bool	Print	-	-	infill_complete_top	exact	-	unknown
+orca_infill_jerk	unknown	-	app	process	Speed	Jerk(XY)	int	Print	-	-	infill_jerk	exact	-	unknown
+orca_infill_lock_depth	unknown	-	app	process	Strength	Infill	int	Print	-	-	infill_lock_depth	exact	-	unknown
+orca_infill_overhang_angle	unknown	-	app	process	Strength	Infill	int	Print	-	-	infill_overhang_angle	exact	-	unknown
+orca_infill_shift_step	unknown	-	app	process	Strength	Infill	double	Print	-	-	infill_shift_step	exact	-	unknown
+orca_initial_layer_jerk	unknown	-	app	process	Speed	Jerk(XY)	int	Print	-	-	initial_layer_jerk	exact	-	unknown
+orca_initial_layer_min_bead_width	unknown	-	app	process	Quality	Wall generator	FloatOrPercentage	Print	-	-	initial_layer_min_bead_width	exact	-	unknown
+orca_initial_layer_travel_acceleration	unknown	-	app	process	Speed	Acceleration	FloatOrPercentage	Print	-	-	initial_layer_travel_acceleration	exact	-	unknown
+orca_initial_layer_travel_jerk	unknown	-	app	process	Speed	Jerk(XY)	FloatOrPercentage	Print	-	-	initial_layer_travel_jerk	exact	-	unknown
+orca_initial_layer_travel_speed	unknown	-	app	process	Speed	First layer speed	FloatOrPercentage	Print	-	-	initial_layer_travel_speed	exact	-	unknown
+orca_inner_wall_filament_id	unknown	-	app	process	Multimaterial	Filament for Features	bool	Print	-	-	inner_wall_filament_id	exact	-	unknown
+orca_inner_wall_flow_ratio	unknown	-	app	process	Quality	Walls and surfaces	int	Print	-	-	inner_wall_flow_ratio	exact	-	unknown
+orca_inner_wall_jerk	unknown	-	app	process	Speed	Jerk(XY)	int	Print	-	-	inner_wall_jerk	exact	-	unknown
+orca_internal_bridge_angle	mapped	internal_bridge_angle	app,rename	process	Strength	Advanced	int	Print	-	-	internal_bridge_angle	exact	-	mapped
+orca_internal_bridge_density	unknown	-	app	process	Quality	Bridging	FloatOrPercentage	Print	-	-	internal_bridge_density	exact	-	unknown
+orca_internal_bridge_flow	mapped	internal_bridge_flow	app,rename	process	Quality	Bridging	int	Print	-	-	internal_bridge_flow	exact	-	mapped
+orca_internal_solid_infill_flow_ratio	unknown	-	app	process	Quality	Walls and surfaces	int	Print	-	-	internal_solid_infill_flow_ratio	exact	-	unknown
+orca_internal_solid_infill_pattern	unknown	-	app	process	Strength	Infill	EnumWrapper	Print	-	-	internal_solid_infill_pattern	exact	-	unknown
+orca_ironing_angle	unknown	-	app	process	Quality	Ironing	int	Print	-	-	ironing_angle	exact	-	unknown
+orca_ironing_angle_fixed	unknown	-	app	process	Quality	Ironing	bool	Print	-	-	ironing_angle_fixed	exact	-	unknown
+orca_ironing_inset	unknown	-	app	process	Quality	Ironing	int	Print	-	-	ironing_inset	exact	-	unknown
+orca_ironing_pattern	unknown	-	app	process	Quality	Ironing	EnumWrapper	Print	-	-	ironing_pattern	exact	-	unknown
+orca_lateral_lattice_angle_1	unknown	-	app	process	Strength	Infill	int	Print	-	-	lateral_lattice_angle_1	exact	-	unknown
+orca_lateral_lattice_angle_2	unknown	-	app	process	Strength	Infill	int	Print	-	-	lateral_lattice_angle_2	exact	-	unknown
+orca_leading_brim_length	unknown	-	app	process	Others	Brim	int	Print	-	-	leading_brim_length	exact	-	unknown
+orca_lightning_overhang_angle	unknown	-	app	process	Strength	Infill	int	Print	-	-	lightning_overhang_angle	exact	-	unknown
+orca_lightning_prune_angle	unknown	-	app	process	Strength	Infill	int	Print	-	-	lightning_prune_angle	exact	-	unknown
+orca_lightning_straightening_angle	unknown	-	app	process	Strength	Infill	int	Print	-	-	lightning_straightening_angle	exact	-	unknown
+orca_make_overhang_printable	unknown	-	app	process	Quality	Overhangs	bool	Print	-	-	make_overhang_printable	exact	-	unknown
+orca_make_overhang_printable_angle	unknown	-	app	process	Quality	Overhangs	int	Print	-	-	make_overhang_printable_angle	exact	-	unknown
+orca_make_overhang_printable_hole_size	unknown	-	app	process	Quality	Overhangs	int	Print	-	-	make_overhang_printable_hole_size	exact	-	unknown
+orca_max_bridge_length	mapped	max_bridge_length	app,rename	process	Support	Advanced	int	Print	-	-	max_bridge_length	exact	-	mapped
+orca_max_volumetric_extrusion_rate_slope	unknown	-	app	process	Speed	Advanced	int	Print	-	-	max_volumetric_extrusion_rate_slope	exact	-	unknown
+orca_max_volumetric_extrusion_rate_slope_segment_length	unknown	-	app	process	Speed	Advanced	int	Print	-	-	max_volumetric_extrusion_rate_slope_segment_length	exact	-	unknown
+orca_min_length_factor	unknown	-	app	process	Quality	Wall generator	double	Print	-	-	min_length_factor	exact	-	unknown
+orca_min_width_top_surface	unknown	-	app	process	Quality	Walls and surfaces	FloatOrPercentage	Print	-	-	min_width_top_surface	exact	-	unknown
+orca_only_one_wall_top	unknown	-	app	process	Quality	Walls and surfaces	bool	Print	-	-	only_one_wall_top	exact	-	unknown
+orca_other_layers_print_sequence	unknown	-	app	process	Others	Special mode	int	Print	-	-	other_layers_print_sequence	exact	-	unknown
+orca_other_layers_print_sequence_nums	unknown	-	app	process	Others	Special mode	int	Print	-	-	other_layers_print_sequence_nums	exact	-	unknown
+orca_outer_wall_flow_ratio	unknown	-	app	process	Quality	Walls and surfaces	int	Print	-	-	outer_wall_flow_ratio	exact	-	unknown
+orca_outer_wall_jerk	unknown	-	app	process	Speed	Jerk(XY)	int	Print	-	-	outer_wall_jerk	exact	-	unknown
+orca_overhang_flow_ratio	unknown	-	app	process	Quality	Walls and surfaces	int	Print	-	-	overhang_flow_ratio	exact	-	unknown
+orca_overhang_reverse	unknown	-	app	process	Quality	Overhangs	bool	Print	-	-	overhang_reverse	exact	-	unknown
+orca_overhang_reverse_internal_only	unknown	-	app	process	Quality	Overhangs	bool	Print	-	-	overhang_reverse_internal_only	exact	-	unknown
+orca_overhang_reverse_threshold	unknown	-	app	process	Quality	Overhangs	FloatOrPercentage	Print	-	-	overhang_reverse_threshold	exact	-	unknown
+orca_parallel_printheads_bed_exclude_areas	unknown	-	app	process	Multimaterial	Advanced	EnumWrapper	Print	-	-	parallel_printheads_bed_exclude_areas	exact	-	unknown
+orca_parallel_printheads_count	unknown	-	app	process	Multimaterial	Advanced	int	Print	-	-	parallel_printheads_count	exact	-	unknown
+orca_precise_outer_wall	unknown	-	app	process	Quality	Precision	bool	Print	-	-	precise_outer_wall	exact	-	unknown
+orca_precise_z_height	unknown	-	app	process	Quality	Precision	bool	Print	-	-	precise_z_height	exact	-	unknown
+orca_preferred_orientation	unknown	-	app	process	Others	Special mode	bool	Print	-	-	preferred_orientation	exact	-	unknown
+orca_preheat_steps	unknown	-	app	process	Multimaterial	Ooze prevention	int	Print	-	-	preheat_steps	exact	-	unknown
+orca_preheat_time	unknown	-	app	process	Multimaterial	Ooze prevention	int	Print	-	-	preheat_time	exact	-	unknown
+orca_prime_tower_enable_framework	unknown	-	app	process	Multimaterial	Prime tower	bool	Print	-	-	prime_tower_enable_framework	exact	-	unknown
+orca_prime_tower_flat_ironing	unknown	-	app	process	Multimaterial	Prime tower	int	Print	-	-	prime_tower_flat_ironing	exact	-	unknown
+orca_prime_tower_infill_gap	unknown	-	app	process	Multimaterial	Prime tower	FloatOrPercentage	Print	-	-	prime_tower_infill_gap	exact	-	unknown
+orca_prime_tower_skip_points	unknown	-	app	process	Multimaterial	Prime tower	bool	Print	-	-	prime_tower_skip_points	exact	-	unknown
+orca_prime_volume	unknown	-	app	process	Multimaterial	Prime tower	int	Print	-	-	prime_volume	exact	-	unknown
+orca_prime_volume_mode	unknown	-	app	process	Multimaterial	Prime tower	EnumWrapper	Print	-	-	prime_volume_mode	exact	-	unknown
+orca_print_flow_ratio	unknown	-	app	process	Quality	Walls and surfaces	int	Print	-	-	print_flow_ratio	exact	-	unknown
+orca_print_order	unknown	-	app	process	Others	Special mode	EnumWrapper	Print	-	-	print_order	exact	-	unknown
+orca_print_plugin_config_overrides	unknown	-	app	process	Others	Plugin Configuration	EnumWrapper	Print	-	-	print_plugin_config_overrides	exact	-	unknown
+orca_process_change_extrusion_role_gcode	unknown	-	app	process	Others	Change extrusion role G-code	EnumWrapper	Print	-	-	process_change_extrusion_role_gcode	exact	-	unknown
+orca_purge_in_prime_tower	unknown	-	app	process	Multimaterial	Prime tower	int	Print	-	-	purge_in_prime_tower	exact	-	unknown
+orca_reduce_infill_retraction	unknown	-	app	process	Others	G-code output	int	Print	-	-	reduce_infill_retraction	exact	-	unknown
+orca_relative_bridge_angle	unknown	-	app	process	Strength	Advanced	int	Print	-	-	relative_bridge_angle	exact	-	unknown
+orca_role_based_wipe_speed	unknown	-	app	process	Quality	Seam	int	Print	-	-	role_based_wipe_speed	exact	-	unknown
+orca_scan_first_layer	unknown	-	app	process	Others	Special mode	bool	Print	-	-	scan_first_layer	exact	-	unknown
+orca_scarf_angle_threshold	unknown	-	app	process	Quality	Seam	int	Print	-	-	scarf_angle_threshold	exact	-	unknown
+orca_scarf_joint_flow_ratio	unknown	-	app	process	Quality	Seam	int	Print	-	-	scarf_joint_flow_ratio	exact	-	unknown
+orca_scarf_joint_speed	unknown	-	app	process	Quality	Seam	FloatOrPercentage	Print	-	-	scarf_joint_speed	exact	-	unknown
+orca_scarf_overhang_threshold	unknown	-	app	process	Quality	Seam	FloatOrPercentage	Print	-	-	scarf_overhang_threshold	exact	-	unknown
+orca_seam_slope_conditional	unknown	-	app	process	Quality	Seam	bool	Print	-	-	seam_slope_conditional	exact	-	unknown
+orca_seam_slope_steps	unknown	-	app	process	Quality	Seam	int	Print	-	-	seam_slope_steps	exact	-	unknown
+orca_seam_slope_type	unknown	-	app	process	Quality	Seam	EnumWrapper	Print	-	-	seam_slope_type	exact	-	unknown
+orca_separated_infills	unknown	-	app	process	Strength	Infill	bool	Print	-	-	separated_infills	exact	-	unknown
+orca_set_other_flow_ratios	unknown	-	app	process	Quality	Walls and surfaces	int	Print	-	-	set_other_flow_ratios	exact	-	unknown
+orca_single_loop_draft_shield	unknown	-	app	process	Others	Skirt	bool	Print	-	-	single_loop_draft_shield	exact	-	unknown
+orca_skeleton_infill_density	unknown	-	app	process	Strength	Infill	FloatOrPercentage	Print	-	-	skeleton_infill_density	exact	-	unknown
+orca_skeleton_infill_line_width	unknown	-	app	process	Strength	Infill	FloatOrPercentage	Print	-	-	skeleton_infill_line_width	exact	-	unknown
+orca_skin_infill_density	unknown	-	app	process	Strength	Infill	FloatOrPercentage	Print	-	-	skin_infill_density	exact	-	unknown
+orca_skin_infill_depth	unknown	-	app	process	Strength	Infill	int	Print	-	-	skin_infill_depth	exact	-	unknown
+orca_skin_infill_line_width	unknown	-	app	process	Strength	Infill	FloatOrPercentage	Print	-	-	skin_infill_line_width	exact	-	unknown
+orca_skirt_speed	unknown	-	app	process	Others	Skirt	int	Print	-	-	skirt_speed	exact	-	unknown
+orca_skirt_start_angle	unknown	-	app	process	Others	Skirt	int	Print	-	-	skirt_start_angle	exact	-	unknown
+orca_skirt_type	unknown	-	app	process	Others	Skirt	EnumWrapper	Print	-	-	skirt_type	exact	-	unknown
+orca_slicing_pipeline_plugin	unknown	-	app	process	Others	Slicing Pipeline Plugin	EnumWrapper	Print	-	-	slicing_pipeline_plugin	exact	-	unknown
+orca_slow_down_layers	unknown	-	app	process	Speed	First layer speed	int	Print	-	-	slow_down_layers	exact	-	unknown
+orca_slowdown_for_curled_perimeters	unknown	-	app	process	Speed	Overhang speed	bool	Print	-	-	slowdown_for_curled_perimeters	exact	-	unknown
+orca_small_area_infill_flow_compensation	unknown	-	app	process	Quality	Walls and surfaces	int	Print	-	-	small_area_infill_flow_compensation	exact	-	unknown
+orca_small_area_infill_flow_compensation_model	unknown	-	app	process	Quality	Walls and surfaces	str	Print	-	-	small_area_infill_flow_compensation_model	exact	-	unknown
+orca_small_perimeter_threshold	unknown	-	app	process	Speed	Other layers speed	int	Print	-	-	small_perimeter_threshold	exact	-	unknown
+orca_small_support_perimeter_speed	unknown	-	app	process	Speed	Other layers speed	FloatOrPercentage	Print	-	-	small_support_perimeter_speed	exact	-	unknown
+orca_small_support_perimeter_threshold	unknown	-	app	process	Speed	Other layers speed	int	Print	-	-	small_support_perimeter_threshold	exact	-	unknown
+orca_solid_infill_direction	unknown	-	app	process	Strength	Infill	int	Print	-	-	solid_infill_direction	exact	-	unknown
+orca_solid_infill_rotate_template	unknown	-	app	process	Strength	Infill	EnumWrapper	Print	-	-	solid_infill_rotate_template	exact	-	unknown
+orca_sparse_infill_flow_ratio	unknown	-	app	process	Quality	Walls and surfaces	int	Print	-	-	sparse_infill_flow_ratio	exact	-	unknown
+orca_sparse_infill_rotate_template	unknown	-	app	process	Strength	Infill	EnumWrapper	Print	-	-	sparse_infill_rotate_template	exact	-	unknown
+orca_sparse_infill_smooth_factor	unknown	-	app	process	Strength	Infill	FloatOrPercentage	Print	-	-	sparse_infill_smooth_factor	exact	-	unknown
+orca_spiral_finishing_flow_ratio	unknown	-	app	process	Others	Special mode	bool	Print	-	-	spiral_finishing_flow_ratio	exact	-	unknown
+orca_spiral_mode_max_xy_smoothing	unknown	-	app	process	Others	Special mode	FloatOrPercentage	Print	-	-	spiral_mode_max_xy_smoothing	exact	-	unknown
+orca_spiral_mode_smooth	unknown	-	app	process	Others	Special mode	bool	Print	-	-	spiral_mode_smooth	exact	-	unknown
+orca_spiral_starting_flow_ratio	unknown	-	app	process	Others	Special mode	bool	Print	-	-	spiral_starting_flow_ratio	exact	-	unknown
+orca_start_end_points	unknown	-	app	process	Quality	Seam	EnumWrapper	Print	-	-	start_end_points	exact	-	unknown
+orca_support_air_filtration	unknown	-	app	process	Support	Advanced	int	Print	-	-	support_air_filtration	exact	-	unknown
+orca_support_bottom_interface_spacing	mapped	support_bottom_interface_spacing	app,rename	process	Support	Advanced	double	Print	-	-	support_bottom_interface_spacing	exact	-	mapped
+orca_support_chamber_temp_control	unknown	-	app	process	Support	Advanced	int	Print	-	-	support_chamber_temp_control	exact	-	unknown
+orca_support_cooling_filter	unknown	-	app	process	Support	Advanced	bool	Print	-	-	support_cooling_filter	exact	-	unknown
+orca_support_critical_regions_only	unknown	-	app	process	Support	Support	bool	Print	-	-	support_critical_regions_only	exact	-	unknown
+orca_support_expansion	mapped	support_expansion	app,rename	process	Support	Advanced	int	Print	-	-	support_expansion	exact	-	mapped
+orca_support_fast_purge_mode	unknown	-	app	process	Support	Support	int	Print	-	-	support_fast_purge_mode	exact	-	unknown
+orca_support_flow_ratio	unknown	-	app	process	Quality	Walls and surfaces	int	Print	-	-	support_flow_ratio	exact	-	unknown
+orca_support_interface_flow_ratio	unknown	-	app	process	Quality	Walls and surfaces	int	Print	-	-	support_interface_flow_ratio	exact	-	unknown
+orca_support_interface_not_for_body	unknown	-	app	process	Support	Filament for Supports	bool	Print	-	-	support_interface_not_for_body	exact	-	unknown
+orca_support_ironing	unknown	-	app	process	Support	Support ironing	bool	Print	-	-	support_ironing	exact	-	unknown
+orca_support_ironing_flow	unknown	-	app	process	Support	Support ironing	FloatOrPercentage	Print	-	-	support_ironing_flow	exact	-	unknown
+orca_support_ironing_pattern	unknown	-	app	process	Support	Support ironing	EnumWrapper	Print	-	-	support_ironing_pattern	exact	-	unknown
+orca_support_ironing_spacing	unknown	-	app	process	Support	Support ironing	double	Print	-	-	support_ironing_spacing	exact	-	unknown
+orca_support_multi_bed_types	unknown	-	app	process	Support	Support	bool	Print	-	-	support_multi_bed_types	exact	-	unknown
+orca_support_object_first_layer_gap	mapped	support_object_first_layer_gap	app,rename	process	Support	Advanced	double	Print	-	-	support_object_first_layer_gap	exact	-	mapped
+orca_support_object_skip_flush	unknown	-	app	process	Support	Support	bool	Print	-	-	support_object_skip_flush	exact	-	unknown
+orca_support_parallel_printheads	unknown	-	app	process	Support	Support	bool	Print	-	-	support_parallel_printheads	exact	-	unknown
+orca_support_remove_small_overhang	unknown	-	app	process	Support	Support	bool	Print	-	-	support_remove_small_overhang	exact	-	unknown
+orca_support_style	unknown	-	app	process	Support	Support	EnumWrapper	Print	-	-	support_style	exact	candidate	unknown
+orca_support_threshold_overlap	unknown	-	app	process	Support	Support	FloatOrPercentage	Print	-	-	support_threshold_overlap	exact	-	unknown
+orca_symmetric_infill_y_axis	unknown	-	app	process	Strength	Infill	bool	Print	-	-	symmetric_infill_y_axis	exact	-	unknown
+orca_thick_internal_bridges	mapped	thick_internal_bridges	app,rename	process	Quality	Bridging	bool	Print	-	-	thick_internal_bridges	exact	-	mapped
+orca_timelapse_type	unknown	-	app	process	Others	Special mode	int	Print	-	-	timelapse_type	exact	-	unknown
+orca_tool_change_on_wipe_tower	unknown	-	app	process	Multimaterial	Prime tower	int	Print	-	-	tool_change_on_wipe_tower	exact	-	unknown
+orca_toolchange_cyclic_first_layer	unknown	-	app	process	Multimaterial	Advanced	bool	Print	-	-	toolchange_cyclic_first_layer	exact	-	unknown
+orca_toolchange_cyclic_order	unknown	-	app	process	Multimaterial	Advanced	EnumWrapper	Print	-	-	toolchange_cyclic_order	exact	-	unknown
+orca_top_bottom_infill_wall_overlap	unknown	-	app	process	Strength	Top/bottom shells	FloatOrPercentage	Print	-	-	top_bottom_infill_wall_overlap	exact	-	unknown
+orca_top_color_penetration_layers	unknown	-	app	process	Strength	Top/bottom shells	int	Print	-	-	top_color_penetration_layers	exact	-	unknown
+orca_top_layer_direction	unknown	-	app	process	Strength	Top/bottom shells	int	Print	-	-	top_layer_direction	exact	-	unknown
+orca_top_solid_infill_flow_ratio	unknown	-	app	process	Quality	Walls and surfaces	int	Print	-	-	top_solid_infill_flow_ratio	exact	-	unknown
+orca_top_surface_density	unknown	-	app	process	Strength	Top/bottom shells	FloatOrPercentage	Print	-	-	top_surface_density	exact	-	unknown
+orca_top_surface_expansion	unknown	-	app	process	Strength	Top/bottom shells	int	Print	-	-	top_surface_expansion	exact	-	unknown
+orca_top_surface_expansion_direction	unknown	-	app	process	Strength	Top/bottom shells	EnumWrapper	Print	-	-	top_surface_expansion_direction	exact	-	unknown
+orca_top_surface_expansion_margin	unknown	-	app	process	Strength	Top/bottom shells	int	Print	-	-	top_surface_expansion_margin	exact	-	unknown
+orca_top_surface_filament_id	unknown	-	app	process	Multimaterial	Filament for Features	bool	Print	-	-	top_surface_filament_id	exact	-	unknown
+orca_top_surface_fill_order	unknown	-	app	process	Strength	Top/bottom shells	EnumWrapper	Print	-	-	top_surface_fill_order	exact	-	unknown
+orca_top_surface_jerk	unknown	-	app	process	Speed	Jerk(XY)	int	Print	-	-	top_surface_jerk	exact	-	unknown
+orca_travel_jerk	unknown	-	app	process	Speed	Jerk(XY)	int	Print	-	-	travel_jerk	exact	-	unknown
+orca_tree_support_auto_brim	unknown	-	app	process	Support	Tree supports	bool	Print	-	-	tree_support_auto_brim	exact	-	unknown
+orca_tree_support_branch_angle_organic	unknown	-	app	process	Support	Tree supports	int	Print	-	-	tree_support_branch_angle_organic	exact	candidate	unknown
+orca_tree_support_branch_diameter_organic	unknown	-	app	process	Support	Tree supports	int	Print	-	-	tree_support_branch_diameter_organic	exact	candidate	unknown
+orca_tree_support_branch_distance_organic	unknown	-	app	process	Support	Tree supports	int	Print	-	-	tree_support_branch_distance_organic	exact	candidate	unknown
+orca_tree_support_brim_width	unknown	-	app	process	Support	Tree supports	int	Print	-	-	tree_support_brim_width	exact	-	unknown
+orca_tree_support_wall_count	unknown	-	app	process	Support	Advanced	int	Print	-	-	tree_support_wall_count	exact	-	unknown
+orca_unsupported_wall_last	unknown	-	app	process	Quality	Overhangs	bool	Print	-	-	unsupported_wall_last	exact	-	unknown
+orca_wait_for_temp_on_wipe_tower	unknown	-	app	process	Multimaterial	Prime tower	int	Print	-	-	wait_for_temp_on_wipe_tower	exact	-	unknown
+orca_wall_direction	unknown	-	app	process	Quality	Walls and surfaces	EnumWrapper	Print	-	-	wall_direction	exact	-	unknown
+orca_wall_maximum_deviation	unknown	-	app	process	Quality	Wall generator	double	Print	-	-	wall_maximum_deviation	exact	-	unknown
+orca_wall_maximum_resolution	unknown	-	app	process	Quality	Wall generator	double	Print	-	-	wall_maximum_resolution	exact	-	unknown
+orca_wall_sequence	unknown	-	app	process	Quality	Walls and surfaces	EnumWrapper	Print	-	-	wall_sequence	exact	-	unknown
+orca_wipe_before_external_loop	unknown	-	app	process	Quality	Seam	bool	Print	-	-	wipe_before_external_loop	exact	-	unknown
+orca_wipe_inward	unknown	-	app	process	Quality	Seam	bool	Print	-	-	wipe_inward	exact	-	unknown
+orca_wipe_on_loops	unknown	-	app	process	Quality	Seam	bool	Print	-	-	wipe_on_loops	exact	candidate	unknown
+orca_wipe_speed	unknown	-	app	process	Quality	Seam	FloatOrPercentage	Print	-	-	wipe_speed	exact	-	unknown
+orca_wipe_tower_extra_rib_length	unknown	-	app	process	Multimaterial	Prime tower	int	Print	-	-	wipe_tower_extra_rib_length	exact	-	unknown
+orca_wipe_tower_fillet_wall	unknown	-	app	process	Multimaterial	Prime tower	int	Print	-	-	wipe_tower_fillet_wall	exact	-	unknown
+orca_wipe_tower_max_purge_speed	unknown	-	app	process	Multimaterial	Prime tower	int	Print	-	-	wipe_tower_max_purge_speed	exact	-	unknown
+orca_wipe_tower_rib_width	unknown	-	app	process	Multimaterial	Prime tower	int	Print	-	-	wipe_tower_rib_width	exact	-	unknown
+orca_wipe_tower_rotation_angle	unknown	-	app	process	Multimaterial	Prime tower	int	Print	-	-	wipe_tower_rotation_angle	exact	-	unknown
+orca_wipe_tower_sparse_layers_combination	unknown	-	app	process	Multimaterial	Prime tower	int	Print	-	-	wipe_tower_sparse_layers_combination	exact	-	unknown
+orca_wipe_tower_type	unknown	-	app	process	Multimaterial	Prime tower	EnumWrapper	Print	-	-	wipe_tower_type	exact	-	unknown
+orca_wipe_tower_wall_type	unknown	-	app	process	Multimaterial	Prime tower	EnumWrapper	Print	-	-	wipe_tower_wall_type	exact	-	unknown
+orca_wipe_tower_x	unknown	-	app	process	Multimaterial	Prime tower	int	Print	-	-	wipe_tower_x	exact	-	unknown
+orca_wipe_tower_y	unknown	-	app	process	Multimaterial	Prime tower	int	Print	-	-	wipe_tower_y	exact	-	unknown
+orca_xy_contour_compensation	unknown	-	app	process	Quality	Precision	bool	Print	-	-	xy_contour_compensation	exact	candidate	unknown
+orca_zaa_dont_alternate_fill_direction	unknown	-	app	process	Quality	Z contouring	bool	Print	-	-	zaa_dont_alternate_fill_direction	exact	-	unknown
+orca_zaa_enabled	unknown	-	app	process	Quality	Z contouring	bool	Print	-	-	zaa_enabled	exact	-	unknown
+orca_zaa_min_z	unknown	-	app	process	Quality	Z contouring	double	Print	-	-	zaa_min_z	exact	-	unknown
+orca_zaa_minimize_perimeter_height	unknown	-	app	process	Quality	Z contouring	int	Print	-	-	zaa_minimize_perimeter_height	exact	-	unknown
+origin_center	mapped	origin_center	native	-	-	-	-	-	-	-	-	none	-	mapped
+other_layers_print_sequence	unknown	-	orca	-	-	-	-	-	-	-	orca_other_layers_print_sequence	prefix	-	unknown
+other_layers_print_sequence_nums	unknown	-	orca	-	-	-	-	-	-	-	orca_other_layers_print_sequence_nums	prefix	-	unknown
+outer_wall_accel	mapped	outer_wall_accel	native	-	-	-	-	-	-	-	-	shared	-	mapped
+outer_wall_acceleration	mapped	outer_wall_accel	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+outer_wall_filament_id	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+outer_wall_flow_ratio	unknown	-	orca	-	-	-	-	-	-	-	orca_outer_wall_flow_ratio	prefix	-	unknown
+outer_wall_jerk	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_outer_wall_jerk	prefix	-	recognised
+outer_wall_line_width	mapped	outer_wall_width	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+outer_wall_speed	mapped	outer_wall_speed	native,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+outer_wall_width	mapped	outer_wall_width	native	-	-	-	-	-	-	-	-	shared	-	mapped
+output_filename_format	mapped	output_filename_format	app,surface,native,dialect,prusa	process	Others	G-code output	str	Print	false	applied	-	exact	-	mapped
+over_bridge_speed	mapped	over_bridge_speed	app,surface,native,dialect,prusa	process	Speed	Bridge	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+overhang_1_4_speed	mapped	overhang_speed_1	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+overhang_2_4_speed	mapped	overhang_speed_2	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+overhang_3_4_speed	mapped	overhang_speed_3	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+overhang_4_4_speed	mapped	overhang_speed_3	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+overhang_fan_speed	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+overhang_fan_speed_0	mapped	overhang_fan_speed_0	app,surface,native,dialect,prusa	filament	Cooling	Part cooling fan	int	Filament	false	applied	-	exact	-	mapped
+overhang_fan_speed_1	mapped	overhang_fan_speed_1	app,surface,native,dialect,prusa	filament	Cooling	Part cooling fan	int	Filament	false	applied	-	exact	-	mapped
+overhang_fan_speed_2	mapped	overhang_fan_speed_2	app,surface,native,dialect,prusa	filament	Cooling	Part cooling fan	int	Filament	false	applied	-	exact	-	mapped
+overhang_fan_speed_3	mapped	overhang_fan_speed_3	app,surface,native,dialect,prusa	filament	Cooling	Part cooling fan	int	Filament	false	applied	-	exact	-	mapped
+overhang_fan_threshold	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+overhang_flow_ratio	unknown	-	orca	-	-	-	-	-	-	-	orca_overhang_flow_ratio	prefix	-	unknown
+overhang_reverse	unknown	-	orca	-	-	-	-	-	-	-	orca_overhang_reverse	prefix	-	unknown
+overhang_reverse_internal_only	unknown	-	orca	-	-	-	-	-	-	-	orca_overhang_reverse_internal_only	prefix	-	unknown
+overhang_reverse_threshold	unknown	-	orca	-	-	-	-	-	-	-	orca_overhang_reverse_threshold	prefix	-	unknown
+overhang_speed_0	mapped	overhang_speed_0	app,surface,native,dialect,prusa	process	Speed	Overhang speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+overhang_speed_1	mapped	overhang_speed_1	app,surface,native,dialect,prusa	process	Speed	Overhang speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+overhang_speed_2	mapped	overhang_speed_2	app,surface,native,dialect,prusa	process	Speed	Overhang speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+overhang_speed_3	mapped	overhang_speed_3	app,surface,native,dialect,prusa	process	Speed	Overhang speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+overhang_threshold_participating_cooling	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+overhangs	mapped	overhangs	app,surface,native,dialect,prusa	process	Quality	Overhangs	bool	Print	false	applied	-	exact	-	mapped
+parallel_printheads_bed_exclude_areas	unknown	-	orca	-	-	-	-	-	-	-	orca_parallel_printheads_bed_exclude_areas	prefix	-	unknown
+parallel_printheads_count	unknown	-	orca	-	-	-	-	-	-	-	orca_parallel_printheads_count	prefix	-	unknown
+parking_pos_retraction	recognised	-	app,surface,dialect,orca,prusa	printer	Multimaterial	Single extruder multi-material setup	double	Printer	false	missing	-	exact	-	recognised
+part_cooling_fan_min_pwm	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+pause_print_gcode	mapped	pause_print_gcode	app,surface,native,dialect,prusa	printer	Machine G-code	Pause G-code	str	Printer	false	applied	-	exact	-	mapped
+pellet_flow_coefficient	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+perimeter_accel	mapped	perimeter_accel	native	-	-	-	-	-	-	-	-	shared	-	mapped
+perimeter_acceleration	mapped	perimeter_accel	app,surface,dialect,prusa	process	Speed	Acceleration	double	Print	false	applied	-	exact	-	mapped
+perimeter_extruder	recognised	-	app,surface,dialect,prusa	process	Multimaterial	Filament for Features	int	Print	false	missing	-	exact	-	recognised
+perimeter_extrusion_width	mapped	wall_width	app,surface,dialect,prusa	process	Quality	Line width	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+perimeter_generator	partial	perimeter_generator	app,surface,native,dialect,prusa	process	Quality	Wall generator	EnumWrapper	Print	true	applied	-	exact	ledger	partial
+perimeter_speed	mapped	inner_wall_speed	app,surface,dialect,prusa	process	Speed	Other layers speed	double	Print	false	applied	-	exact	-	mapped
+perimeters	mapped	walls	app,surface,dialect,prusa	process	Strength	Walls	int	Print	true	applied	-	exact	-	mapped
+physical_extruder_map	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+post_process	mapped	post_process	app,surface,native,dialect,orca,prusa	process	Others	Post-processing Scripts	vec<str>	Print	false	applied	-	exact	-	mapped
+pre_start_fan_time	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+precise_outer_wall	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_precise_outer_wall	prefix	-	recognised
+precise_z_height	unknown	-	orca	-	-	-	-	-	-	-	orca_precise_z_height	prefix	-	unknown
+prefer_clockwise_movements	mapped	prefer_clockwise_movements	app,surface,native,dialect,prusa	printer	Basic information	Advanced	bool	Printer	false	applied	-	exact	-	mapped
+preferred_orientation	unknown	-	orca	-	-	-	-	-	-	-	orca_preferred_orientation	prefix	-	unknown
+preheat_steps	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_preheat_steps	prefix	-	recognised
+preheat_time	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_preheat_time	prefix	-	recognised
+pressure_advance	mapped	pressure_advance	app,surface,dialect,profile,orca	filament	Filament	Flow ratio and Pressure Advance	EnumWrapper	Engine	false	applied	-	exact	scope	mapped
+pressure_advance_value	mapped	pressure_advance	app,surface,dialect	filament	Filament	Flow ratio and Pressure Advance	double	Engine	false	applied	-	exact	scope	mapped
+prime_tower_brim_width	recognised	-	rename,orca	-	-	-	-	-	-	-	-	none	-	recognised
+prime_tower_enable_framework	unknown	-	orca	-	-	-	-	-	-	-	orca_prime_tower_enable_framework	prefix	-	unknown
+prime_tower_extra_flow	recognised	-	rename	-	-	-	-	-	-	-	-	none	-	recognised
+prime_tower_extra_spacing	recognised	-	rename	-	-	-	-	-	-	-	-	none	-	recognised
+prime_tower_flat_ironing	unknown	-	orca	-	-	-	-	-	-	-	orca_prime_tower_flat_ironing	prefix	-	unknown
+prime_tower_infill_gap	unknown	-	orca	-	-	-	-	-	-	-	orca_prime_tower_infill_gap	prefix	-	unknown
+prime_tower_skip_points	unknown	-	orca	-	-	-	-	-	-	-	orca_prime_tower_skip_points	prefix	-	unknown
+prime_tower_width	recognised	-	rename,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+prime_volume	unknown	-	orca	-	-	-	-	-	-	-	orca_prime_volume	prefix	-	unknown
+prime_volume_mode	unknown	-	orca	-	-	-	-	-	-	-	orca_prime_volume_mode	prefix	-	unknown
+print_compatible_printers	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+print_extruder_id	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+print_extruder_variant	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+print_flow_ratio	unknown	-	orca	-	-	-	-	-	-	-	orca_print_flow_ratio	prefix	-	unknown
+print_host	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+print_order	unknown	-	orca	-	-	-	-	-	-	-	orca_print_order	prefix	-	unknown
+print_plugin_config_overrides	unknown	-	orca	-	-	-	-	-	-	-	orca_print_plugin_config_overrides	prefix	-	unknown
+print_sequence	mapped	print_sequence	app,surface,native,profile,orca	process	Others	Special mode	engine	Engine	false	applied	-	exact	scope	mapped
+printable_area	mapped	bed_shape	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+printable_height	mapped	max_z	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+printer_agent	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+printer_extruder_id	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+printer_extruder_variant	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+printer_model	mapped	printer_model	app,surface,native,dialect,orca,prusa	printer	Basic information	Printable space	str	Printer	false	applied	-	exact	-	mapped
+printer_notes	mapped	printer_notes	app,surface,native,dialect,orca,prusa	printer	Notes	Notes	str	Printer	false	applied	-	exact	-	mapped
+printer_structure	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+printer_technology	mapped	printer_technology	app,surface,native,dialect,profile,orca,prusa	printer	Basic information	Printable space	EnumWrapper	Printer	false	applied	-	exact	-	mapped
+printer_variant	mapped	printer_variant	app,surface,native,dialect	printer	Basic information	Printable space	str	Printer	false	applied	-	exact	-	mapped
+printer_vendor	mapped	printer_vendor	app,surface,native,dialect	printer	Basic information	Printable space	str	Printer	false	applied	-	exact	-	mapped
+printing_by_object_gcode	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+process_change_extrusion_role_gcode	unknown	-	orca	-	-	-	-	-	-	-	orca_process_change_extrusion_role_gcode	prefix	-	unknown
+process_list	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+purge_in_prime_tower	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_purge_in_prime_tower	prefix	-	recognised
+raft_contact_distance	mapped	raft_contact_distance	app,surface,native,dialect,orca,prusa	process	Support	Raft	double	Print	false	applied	-	exact	-	mapped
+raft_expansion	mapped	raft_expansion	app,surface,native,dialect,orca,prusa	process	Support	Raft	double	Print	false	applied	-	exact	-	mapped
+raft_first_layer_density	mapped	raft_first_layer_density	app,surface,native,dialect,orca,prusa	process	Support	Raft	Percentage	Engine	false	applied	-	exact	scope	mapped
+raft_first_layer_expansion	mapped	raft_first_layer_expansion	app,surface,native,dialect,orca,prusa	process	Support	Raft	double	Engine	false	applied	-	exact	scope	mapped
+raft_layers	mapped	raft_layers	app,surface,native,dialect,profile,orca,prusa	process	Support	Raft	int	Print	false	applied	-	exact	-	mapped
+reduce_crossing_wall	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+reduce_fan_stop_start_freq	mapped	fan_always_on	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+reduce_infill_retraction	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_reduce_infill_retraction	prefix	-	recognised
+relative_bridge_angle	unknown	-	orca	-	-	-	-	-	-	-	orca_relative_bridge_angle	prefix	-	unknown
+relative_e	mapped	relative_e	native	-	-	-	-	-	-	-	-	shared	-	mapped
+remaining_times	mapped	remaining_times	app,surface,native,dialect,prusa	printer	Basic information	Advanced	bool	Printer	false	applied	-	exact	-	mapped
+renamed_from	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+required_nozzle_HRC	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+resolution	mapped	resolution	app,surface,native,dialect,profile,orca,prusa	process	Quality	Precision	double	Print	true	applied	-	exact	-	mapped
+resonance_avoidance	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+retract_after_wipe	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+retract_before_travel	mapped	retract_min_travel	app,surface,dialect,prusa	printer	Extruder	Retraction	double	Print	false	applied	-	exact	scope	mapped
+retract_before_wipe	partial	retract_before_wipe	app,surface,native,dialect,profile,orca,prusa	printer	Extruder	Retraction	Percentage	Print	false	applied	-	exact	scope,ledger	partial
+retract_layer_change	mapped	retract_layer_change	app,surface,native,dialect,prusa	printer	Extruder	Retraction	bool	Print	false	applied	-	exact	scope	mapped
+retract_len	mapped	retract_len	native	-	-	-	-	-	-	-	-	shared	-	mapped
+retract_length	mapped	retract_len	app,surface,dialect,prusa	printer	Extruder	Retraction	double	Print	false	applied	-	exact	scope	mapped
+retract_length_toolchange	recognised	-	app,surface,rename,dialect,profile,orca,prusa	printer	Extruder	Retraction when switching material	double	Print	false	missing	-	exact	scope	recognised
+retract_lift	mapped	z_hop	app,surface,dialect,prusa	printer	Extruder	Z-Hop	double	Print	false	applied	-	exact	scope	mapped
+retract_lift_above	mapped	retract_lift_above	app,surface,native,dialect,profile,orca,prusa	printer	Extruder	Z-Hop	double	Print	false	applied	-	exact	scope	mapped
+retract_lift_below	mapped	retract_lift_below	app,surface,native,dialect,profile,orca,prusa	printer	Extruder	Z-Hop	double	Print	false	applied	-	exact	scope	mapped
+retract_lift_enforce	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+retract_min_travel	mapped	retract_min_travel	native	-	-	-	-	-	-	-	-	shared	-	mapped
+retract_restart_extra	mapped	retract_restart_extra	app,surface,native,dialect,profile,orca,prusa	printer	Extruder	Retraction	double	Print	false	applied	-	exact	scope	mapped
+retract_restart_extra_toolchange	recognised	-	app,surface,rename,dialect,profile,orca,prusa	printer	Extruder	Retraction when switching material	double	Print	false	missing	-	exact	scope	recognised
+retract_speed	mapped	retract_speed	app,surface,native,dialect,prusa	printer	Extruder	Retraction	double	Print	false	applied	-	exact	scope	mapped
+retract_when_changing_layer	mapped	retract_layer_change	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+retraction_distances_when_cut	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+retraction_distances_when_ec	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+retraction_length	mapped	retract_len	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+retraction_minimum_travel	mapped	retract_min_travel	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+retraction_speed	mapped	retract_speed	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+role_based_wipe_speed	unknown	-	orca	-	-	-	-	-	-	-	orca_role_based_wipe_speed	prefix	-	unknown
+scan_first_layer	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_scan_first_layer	prefix	-	recognised
+scarf_angle_threshold	unknown	-	orca	-	-	-	-	-	-	-	orca_scarf_angle_threshold	prefix	-	unknown
+scarf_joint_flow_ratio	unknown	-	orca	-	-	-	-	-	-	-	orca_scarf_joint_flow_ratio	prefix	-	unknown
+scarf_joint_speed	unknown	-	orca	-	-	-	-	-	-	-	orca_scarf_joint_speed	prefix	-	unknown
+scarf_overhang_threshold	unknown	-	orca	-	-	-	-	-	-	-	orca_scarf_overhang_threshold	prefix	-	unknown
+scarf_seam_entire_loop	mapped	scarf_seam_entire_loop	app,surface,native,dialect,prusa	process	Quality	Seam	bool	Print	false	applied	-	exact	-	mapped
+scarf_seam_length	mapped	scarf_seam_length	app,surface,native,dialect,prusa	process	Quality	Seam	double	Print	false	applied	-	exact	-	mapped
+scarf_seam_max_segment	mapped	scarf_seam_max_segment	native	-	-	-	-	-	-	-	-	shared	-	mapped
+scarf_seam_max_segment_length	mapped	scarf_seam_max_segment	app,surface,dialect,prusa	process	Quality	Seam	double	Print	false	applied	-	exact	-	mapped
+scarf_seam_on_inner_perimeters	mapped	scarf_seam_on_inner_perimeters	app,surface,native,dialect,prusa	process	Quality	Seam	bool	Print	false	applied	-	exact	-	mapped
+scarf_seam_only_on_smooth	mapped	scarf_seam_only_on_smooth	app,surface,native,dialect,prusa	process	Quality	Seam	bool	Print	false	applied	-	exact	-	mapped
+scarf_seam_placement	mapped	scarf_seam_placement	app,surface,native,dialect,prusa	process	Quality	Seam	EnumWrapper	Print	false	applied	-	exact	-	mapped
+scarf_seam_start_height	mapped	scarf_seam_start_height	app,surface,native,dialect,prusa	process	Quality	Seam	Percentage	Print	false	applied	-	exact	-	mapped
+seam_gap	mapped	seam_gap	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+seam_gap_distance	mapped	seam_gap	app,surface,dialect,prusa	process	Quality	Seam	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+seam_position	mapped	seam	app,surface,dialect,profile,orca,prusa	process	Quality	Seam	EnumWrapper	Print	false	applied	-	exact	-	mapped
+seam_slope_conditional	unknown	-	orca	-	-	-	-	-	-	-	orca_seam_slope_conditional	prefix	-	unknown
+seam_slope_entire_loop	mapped	scarf_seam_entire_loop	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+seam_slope_inner_walls	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+seam_slope_min_length	mapped	scarf_seam_length	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+seam_slope_start_height	mapped	scarf_seam_start_height	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+seam_slope_steps	unknown	-	orca	-	-	-	-	-	-	-	orca_seam_slope_steps	prefix	-	unknown
+seam_slope_type	unknown	-	orca	-	-	-	-	-	-	-	orca_seam_slope_type	prefix	-	unknown
+separated_infills	unknown	-	orca	-	-	-	-	-	-	-	orca_separated_infills	prefix	-	unknown
+set_other_flow_ratios	unknown	-	orca	-	-	-	-	-	-	-	orca_set_other_flow_ratios	prefix	-	unknown
+shrinkage_xy	mapped	shrinkage_xy	native	-	-	-	-	-	-	-	-	shared	-	mapped
+shrinkage_z	mapped	shrinkage_z	native	-	-	-	-	-	-	-	-	shared	-	mapped
+silent_mode	mapped	silent_mode	app,surface,native,dialect,profile,prusa	printer	Basic information	Advanced	bool	Printer	false	applied	-	exact	-	mapped
+single_extruder_multi_material	recognised	-	app,surface,rename,dialect,profile,orca,prusa	printer	Basic information	Advanced	bool	Printer	false	missing	-	exact	-	recognised
+single_extruder_multi_material_priming	recognised	-	app,surface,rename,dialect,orca,prusa	process	Multimaterial	Prime tower	bool	Print	false	n/a	-	exact	-	n/a
+single_loop_draft_shield	unknown	-	orca	-	-	-	-	-	-	-	orca_single_loop_draft_shield	prefix	-	unknown
+skeleton_infill_density	unknown	-	orca	-	-	-	-	-	-	-	orca_skeleton_infill_density	prefix	-	unknown
+skeleton_infill_line_width	unknown	-	orca	-	-	-	-	-	-	-	orca_skeleton_infill_line_width	prefix	-	unknown
+skin_infill_density	unknown	-	orca	-	-	-	-	-	-	-	orca_skin_infill_density	prefix	-	unknown
+skin_infill_depth	unknown	-	orca	-	-	-	-	-	-	-	orca_skin_infill_depth	prefix	-	unknown
+skin_infill_line_width	unknown	-	orca	-	-	-	-	-	-	-	orca_skin_infill_line_width	prefix	-	unknown
+skirt_distance	mapped	skirt_distance	app,surface,native,dialect,profile,orca,prusa	process	Others	Skirt	double	Print	false	applied	-	exact	-	mapped
+skirt_height	mapped	skirt_height	app,surface,native,dialect,profile,orca,prusa	process	Others	Skirt	int	Print	false	applied	-	exact	-	mapped
+skirt_loops	mapped	skirt_loops	native,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+skirt_speed	unknown	-	orca	-	-	-	-	-	-	-	orca_skirt_speed	prefix	-	unknown
+skirt_start_angle	unknown	-	orca	-	-	-	-	-	-	-	orca_skirt_start_angle	prefix	-	unknown
+skirt_type	unknown	-	orca	-	-	-	-	-	-	-	orca_skirt_type	prefix	-	unknown
+skirts	mapped	skirt_loops	app,surface,dialect,prusa	process	Others	Skirt	int	Print	false	applied	-	exact	-	mapped
+slice_closing_radius	mapped	slice_closing_radius	app,surface,native,dialect,orca,prusa	process	Quality	Precision	double	Print	true	applied	-	exact	-	mapped
+slicing_mode	mapped	slicing_mode	app,surface,native,dialect,orca,prusa	process	Others	Special mode	EnumWrapper	Print	true	applied	-	exact	-	mapped
+slicing_pipeline_plugin	unknown	-	orca	-	-	-	-	-	-	-	orca_slicing_pipeline_plugin	prefix	-	unknown
+slow_down_for_layer_cooling	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+slow_down_layer_time	mapped	slow_down_layer_time	app,surface,native,profile,orca	process	Speed	Advanced	engine	Engine	false	applied	-	exact	scope	mapped
+slow_down_layers	unknown	-	orca	-	-	-	-	-	-	-	orca_slow_down_layers	prefix	-	unknown
+slow_down_min_speed	mapped	slow_down_min_speed	app,surface,native,profile,orca	process	Speed	Advanced	engine	Engine	false	applied	-	exact	scope	mapped
+slowdown_below_layer_time	mapped	min_layer_time	app,surface,dialect,prusa	filament	Cooling	Part cooling fan	int	Filament	false	applied	-	exact	-	mapped
+slowdown_for_curled_perimeters	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_slowdown_for_curled_perimeters	prefix	-	recognised
+small_area_infill_flow_compensation	unknown	-	orca	-	-	-	-	-	-	-	orca_small_area_infill_flow_compensation	prefix	-	unknown
+small_area_infill_flow_compensation_model	unknown	-	orca	-	-	-	-	-	-	-	orca_small_area_infill_flow_compensation_model	prefix	-	unknown
+small_perimeter_speed	mapped	thin_speed	app,surface,dialect,profile,orca,prusa	process	Speed	Other layers speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+small_perimeter_threshold	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_small_perimeter_threshold	prefix	-	recognised
+small_support_perimeter_speed	unknown	-	orca	-	-	-	-	-	-	-	orca_small_support_perimeter_speed	prefix	-	unknown
+small_support_perimeter_threshold	unknown	-	orca	-	-	-	-	-	-	-	orca_small_support_perimeter_threshold	prefix	-	unknown
+solid_accel	mapped	solid_accel	native	-	-	-	-	-	-	-	-	shared	-	mapped
+solid_infill_acceleration	mapped	solid_accel	app,surface,dialect,prusa	process	Speed	Acceleration	double	Print	false	applied	-	exact	-	mapped
+solid_infill_below_area	mapped	solid_infill_below_area	app,surface,native,dialect,prusa	process	Strength	Advanced	double	Print	true	applied	-	exact	-	mapped
+solid_infill_direction	unknown	-	orca	-	-	-	-	-	-	-	orca_solid_infill_direction	prefix	-	unknown
+solid_infill_every_layers	mapped	solid_infill_every_layers	app,surface,native,dialect,prusa	process	Strength	Advanced	int	Print	true	applied	-	exact	-	mapped
+solid_infill_extruder	recognised	-	app,surface,dialect,prusa	process	Multimaterial	Filament for Features	int	Print	false	missing	-	exact	-	recognised
+solid_infill_extrusion_width	mapped	solid_infill_width	app,surface,dialect,prusa	process	Quality	Line width	FloatOrPercentage	Print	true	applied	-	exact	-	mapped
+solid_infill_rotate_template	unknown	-	orca	-	-	-	-	-	-	-	orca_solid_infill_rotate_template	prefix	-	unknown
+solid_infill_speed	mapped	solid_speed	app,surface,dialect,prusa	process	Speed	Other layers speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+solid_infill_width	mapped	solid_infill_width	native	-	-	-	-	-	-	-	-	shared	-	mapped
+solid_speed	mapped	solid_speed	native	-	-	-	-	-	-	-	-	shared	-	mapped
+sparse_infill_acceleration	mapped	infill_accel	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+sparse_infill_anchor	mapped	infill_anchor	rename	-	-	-	-	-	-	-	-	shared	-	mapped
+sparse_infill_anchor_max	mapped	infill_anchor_max	rename	-	-	-	-	-	-	-	-	shared	-	mapped
+sparse_infill_density	mapped	infill_density	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+sparse_infill_filament_id	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+sparse_infill_flow_ratio	unknown	-	orca	-	-	-	-	-	-	-	orca_sparse_infill_flow_ratio	prefix	-	unknown
+sparse_infill_line_width	mapped	infill_width	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+sparse_infill_pattern	partial	infill_pattern	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	partial
+sparse_infill_rotate_template	unknown	-	orca	-	-	-	-	-	-	-	orca_sparse_infill_rotate_template	prefix	-	unknown
+sparse_infill_smooth_factor	unknown	-	orca	-	-	-	-	-	-	-	orca_sparse_infill_smooth_factor	prefix	-	unknown
+sparse_infill_speed	mapped	infill_speed	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+spiral_finishing_flow_ratio	unknown	-	orca	-	-	-	-	-	-	-	orca_spiral_finishing_flow_ratio	prefix	-	unknown
+spiral_mode	mapped	spiral_vase	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+spiral_mode_max_xy_smoothing	unknown	-	orca	-	-	-	-	-	-	-	orca_spiral_mode_max_xy_smoothing	prefix	-	unknown
+spiral_mode_smooth	unknown	-	orca	-	-	-	-	-	-	-	orca_spiral_mode_smooth	prefix	-	unknown
+spiral_starting_flow_ratio	unknown	-	orca	-	-	-	-	-	-	-	orca_spiral_starting_flow_ratio	prefix	-	unknown
+spiral_vase	mapped	spiral_vase	app,surface,native,dialect,prusa	process	Others	Special mode	bool	Print	true	applied	-	exact	-	mapped
+staggered_inner_seams	mapped	staggered_inner_seams	app,surface,native,dialect,orca,prusa	process	Quality	Seam	bool	Print	false	applied	-	exact	-	mapped
+standby_temperature_delta	recognised	-	app,surface,dialect,profile,orca,prusa	process	Multimaterial	Ooze prevention	int	Print	false	missing	-	exact	-	recognised
+start_end_points	unknown	-	orca	-	-	-	-	-	-	-	orca_start_end_points	prefix	-	unknown
+start_filament_gcode	mapped	start_filament_gcode	app,surface,native,dialect,prusa	filament	Advanced	Filament start G-code	str	Filament	false	applied	-	exact	-	mapped
+start_gcode	mapped	start_gcode	app,surface,dialect,prusa	printer	Machine G-code	Machine start G-code	str	Printer	false	applied	-	exact	-	mapped
+stuck_filament_detection	mapped	stuck_filament_detection	app,surface,native,dialect	printer	Basic information	Advanced	bool	Printer	false	applied	-	exact	-	mapped
+supertack_plate_temp	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+supertack_plate_temp_initial_layer	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+support	mapped	support	native	-	-	-	-	-	-	-	-	shared	-	mapped
+support_accel	mapped	support_accel	native	-	-	-	-	-	-	-	-	none	-	mapped
+support_air_filtration	unknown	-	orca	-	-	-	-	-	-	-	orca_support_air_filtration	prefix	-	unknown
+support_angle	mapped	support_threshold_angle	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+support_base_pattern	partial	support_material_pattern	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	partial
+support_base_pattern_spacing	mapped	support_material_spacing	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+support_bottom_interface_spacing	mapped	support_bottom_interface_spacing	native,orca	-	-	-	-	-	-	-	orca_support_bottom_interface_spacing	prefix	-	mapped
+support_bottom_z_distance	mapped	support_material_bottom_contact_distance	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+support_branch_angle	mapped	support_branch_angle	native	-	-	-	-	-	-	-	-	shared	-	mapped
+support_branch_diameter_angle	mapped	support_branch_diameter_angle	native	-	-	-	-	-	-	-	-	shared	-	mapped
+support_branch_distance	mapped	support_branch_distance	native	-	-	-	-	-	-	-	-	shared	-	mapped
+support_chamber_temp_control	unknown	-	orca	-	-	-	-	-	-	-	orca_support_chamber_temp_control	prefix	-	unknown
+support_cooling_filter	unknown	-	orca	-	-	-	-	-	-	-	orca_support_cooling_filter	prefix	-	unknown
+support_critical_regions_only	unknown	-	orca	-	-	-	-	-	-	-	orca_support_critical_regions_only	prefix	-	unknown
+support_density	mapped	support_density	native	-	-	-	-	-	-	-	-	none	-	mapped
+support_expansion	mapped	support_expansion	native,orca	-	-	-	-	-	-	-	orca_support_expansion	prefix	-	mapped
+support_fast_purge_mode	unknown	-	orca	-	-	-	-	-	-	-	orca_support_fast_purge_mode	prefix	-	unknown
+support_filament	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+support_flow_ratio	unknown	-	orca	-	-	-	-	-	-	-	orca_support_flow_ratio	prefix	-	unknown
+support_interface_accel	mapped	support_interface_accel	native	-	-	-	-	-	-	-	-	none	-	mapped
+support_interface_bottom_layers	mapped	support_material_bottom_interface_layers	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+support_interface_density	mapped	support_interface_density	native	-	-	-	-	-	-	-	-	none	-	mapped
+support_interface_fan_speed	mapped	support_interface_fan_speed	native	-	-	-	-	-	-	-	-	shared	-	mapped
+support_interface_filament	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+support_interface_flow_ratio	unknown	-	orca	-	-	-	-	-	-	-	orca_support_interface_flow_ratio	prefix	-	unknown
+support_interface_layers	mapped	support_interface_layers	native	-	-	-	-	-	-	-	-	shared	-	mapped
+support_interface_loop_pattern	mapped	support_material_interface_contact_loops	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+support_interface_not_for_body	unknown	-	orca	-	-	-	-	-	-	-	orca_support_interface_not_for_body	prefix	-	unknown
+support_interface_pattern	mapped	support_material_interface_pattern	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+support_interface_spacing	mapped	support_material_interface_spacing	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+support_interface_speed	mapped	support_interface_speed	native,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+support_interface_top_layers	mapped	support_interface_layers	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+support_interface_width	mapped	support_interface_width	native	-	-	-	-	-	-	-	-	none	-	mapped
+support_ironing	unknown	-	orca	-	-	-	-	-	-	-	orca_support_ironing	prefix	-	unknown
+support_ironing_flow	unknown	-	orca	-	-	-	-	-	-	-	orca_support_ironing_flow	prefix	-	unknown
+support_ironing_pattern	unknown	-	orca	-	-	-	-	-	-	-	orca_support_ironing_pattern	prefix	-	unknown
+support_ironing_spacing	unknown	-	orca	-	-	-	-	-	-	-	orca_support_ironing_spacing	prefix	-	unknown
+support_line_width	mapped	support_width	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+support_material	mapped	support	app,surface,dialect,prusa	process	Support	Support	EnumWrapper	Engine	true	applied	-	exact	scope	mapped
+support_material_angle	mapped	support_threshold_angle	app,surface,dialect,prusa	process	Support	Advanced	double	Print	true	applied	-	exact	-	mapped
+support_material_auto	unknown	-	prusa	-	-	-	-	-	-	-	-	none	-	unknown
+support_material_bottom_contact_distance	mapped	support_material_bottom_contact_distance	app,surface,native,dialect,prusa	process	Support	Advanced	double	Print	false	applied	-	exact	-	mapped
+support_material_bottom_interface_layers	mapped	support_material_bottom_interface_layers	app,surface,native,dialect,prusa	process	Support	Advanced	int	Print	false	applied	-	exact	-	mapped
+support_material_buildplate_only	mapped	support_on_build_plate_only	app,surface,dialect,prusa	process	Support	Support	bool	Print	false	applied	-	exact	-	mapped
+support_material_closing_radius	mapped	support_material_closing_radius	app,surface,native,dialect,prusa	process	Support	Advanced	double	Print	false	applied	-	exact	-	mapped
+support_material_contact_distance	mapped	support_z_gap	app,surface,dialect,prusa	process	Support	Advanced	double	Print	true	applied	-	exact	-	mapped
+support_material_enforce_layers	mapped	support_material_enforce_layers	app,surface,native,dialect,prusa	process	Support	Support	int	Print	false	applied	-	exact	-	mapped
+support_material_extruder	recognised	-	app,surface,dialect,prusa	process	Support	Filament for Supports	int	Print	false	missing	-	exact	-	recognised
+support_material_extrusion_width	mapped	support_width	app,surface,dialect,prusa	process	Quality	Line width	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+support_material_first_layer_density	mapped	support_material_first_layer_density	app,surface,native,dialect	process	Support	Support	Percentage	Print	false	applied	-	exact	-	mapped
+support_material_first_layer_expansion	mapped	support_material_first_layer_expansion	app,surface,native,dialect	process	Support	Support	double	Print	false	applied	-	exact	-	mapped
+support_material_interface_contact_loops	mapped	support_material_interface_contact_loops	app,surface,native,dialect,prusa	process	Support	Advanced	bool	Print	false	applied	-	exact	-	mapped
+support_material_interface_extruder	recognised	-	app,surface,dialect,prusa	process	Support	Filament for Supports	int	Print	false	missing	-	exact	-	recognised
+support_material_interface_fan_speed	mapped	support_interface_fan_speed	app,surface,dialect,profile,orca	filament	Cooling	Part cooling fan	int	Filament	false	applied	-	exact	-	mapped
+support_material_interface_layers	mapped	support_interface_layers	app,surface,dialect,prusa	process	Support	Advanced	int	Print	true	applied	-	exact	-	mapped
+support_material_interface_pattern	mapped	support_material_interface_pattern	app,surface,native,dialect,prusa	process	Support	Advanced	EnumWrapper	Print	false	applied	-	exact	-	mapped
+support_material_interface_spacing	mapped	support_material_interface_spacing	app,surface,native,dialect,prusa	process	Support	Advanced	double	Print	false	applied	-	exact	-	mapped
+support_material_interface_speed	mapped	support_interface_speed	app,surface,dialect,prusa	process	Speed	Other layers speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+support_material_pattern	partial	support_material_pattern	app,surface,native,dialect,prusa	process	Support	Advanced	EnumWrapper	Print	false	applied	-	exact	ledger	partial
+support_material_spacing	mapped	support_material_spacing	app,surface,native,dialect,prusa	process	Support	Advanced	double	Print	false	applied	-	exact	-	mapped
+support_material_speed	mapped	support_speed	app,surface,dialect,prusa	process	Speed	Other layers speed	double	Print	false	applied	-	exact	-	mapped
+support_material_style	partial	support_style	app,surface,dialect,prusa	process	Support	Support	EnumWrapper	Print	false	partial	-	exact	-	partial
+support_material_synchronize_layers	mapped	support_material_synchronize_layers	app,surface,native,dialect,prusa	process	Support	Advanced	bool	Print	false	applied	-	exact	-	mapped
+support_material_threshold	mapped	support_threshold_angle	app,surface,dialect,prusa	process	Support	Support	int	Print	true	applied	-	exact	-	mapped
+support_material_with_sheath	mapped	support_material_with_sheath	app,surface,native,dialect,prusa	process	Support	Advanced	bool	Print	false	applied	-	exact	-	mapped
+support_material_xy_spacing	mapped	support_xy_gap	app,surface,dialect,prusa	process	Support	Advanced	FloatOrPercentage	Print	true	applied	-	exact	-	mapped
+support_max_branch_diameter	mapped	support_max_branch_diameter	native	-	-	-	-	-	-	-	-	shared	-	mapped
+support_min_area	mapped	support_min_area	native	-	-	-	-	-	-	-	-	none	-	mapped
+support_multi_bed_types	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_support_multi_bed_types	prefix	-	recognised
+support_object_first_layer_gap	mapped	support_object_first_layer_gap	surface,native,profile,orca	-	-	-	engine	Engine	false	applied	orca_support_object_first_layer_gap	prefix	-	mapped
+support_object_skip_flush	unknown	-	orca	-	-	-	-	-	-	-	orca_support_object_skip_flush	prefix	-	unknown
+support_object_xy_distance	mapped	support_xy_gap	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+support_on_build_plate_only	mapped	support_on_build_plate_only	native,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+support_parallel_printheads	unknown	-	orca	-	-	-	-	-	-	-	orca_support_parallel_printheads	prefix	-	unknown
+support_remove_small_overhang	unknown	-	orca	-	-	-	-	-	-	-	orca_support_remove_small_overhang	prefix	-	unknown
+support_speed	mapped	support_speed	native,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+support_style	mapped	support_style	native,profile,orca	-	-	-	-	-	-	-	orca_support_style	prefix	-	mapped
+support_threshold_angle	mapped	support_threshold_angle	app,surface,native,profile,orca	process	Support	Support	engine	Engine	true	applied	-	exact	scope	mapped
+support_threshold_overlap	unknown	-	orca	-	-	-	-	-	-	-	orca_support_threshold_overlap	prefix	-	unknown
+support_tip_diameter	mapped	support_tip_diameter	native	-	-	-	-	-	-	-	-	shared	-	mapped
+support_top_z_distance	mapped	support_z_gap	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+support_tree_angle	mapped	support_branch_angle	app,surface,dialect,prusa	process	Support	Tree supports	double	Print	false	applied	-	exact	-	mapped
+support_tree_angle_slow	mapped	support_tree_angle_slow	app,surface,native,dialect,prusa	process	Support	Tree supports	double	Print	false	applied	-	exact	-	mapped
+support_tree_branch_diameter	mapped	support_max_branch_diameter	app,surface,dialect,prusa	process	Support	Tree supports	double	Print	false	applied	-	exact	-	mapped
+support_tree_branch_diameter_angle	mapped	support_branch_diameter_angle	app,surface,dialect,prusa	process	Support	Tree supports	double	Print	false	applied	-	exact	-	mapped
+support_tree_branch_diameter_double_wall	mapped	support_tree_branch_diameter_double_wall	app,surface,native,dialect,prusa	process	Support	Tree supports	double	Print	false	applied	-	exact	-	mapped
+support_tree_branch_distance	mapped	support_branch_distance	app,surface,dialect,prusa	process	Support	Tree supports	double	Print	false	applied	-	exact	-	mapped
+support_tree_tip_diameter	mapped	support_tip_diameter	app,surface,dialect,prusa	process	Support	Tree supports	double	Print	false	applied	-	exact	-	mapped
+support_tree_top_rate	mapped	support_tree_top_rate	app,surface,native,dialect,prusa	process	Support	Tree supports	Percentage	Print	false	applied	-	exact	-	mapped
+support_type	partial	support_style	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	partial
+support_width	mapped	support_width	native	-	-	-	-	-	-	-	-	shared	-	mapped
+support_xy_gap	mapped	support_xy_gap	native	-	-	-	-	-	-	-	-	shared	-	mapped
+support_z_gap	mapped	support_z_gap	native	-	-	-	-	-	-	-	-	shared	-	mapped
+symmetric_infill_y_axis	unknown	-	orca	-	-	-	-	-	-	-	orca_symmetric_infill_y_axis	prefix	-	unknown
+temperature	mapped	nozzle_temp	app,surface,dialect,prusa	filament	Filament	Print temperature	int	Filament	false	applied	-	exact	-	mapped
+temperature_vitrification	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+template_custom_gcode	mapped	template_custom_gcode	app,surface,native,dialect,orca,prusa	printer	Machine G-code	Template Custom G-code	str	Printer	false	applied	-	exact	-	mapped
+textured_cool_plate_temp	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+textured_cool_plate_temp_initial_layer	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+textured_plate_temp	mapped	bed_temp	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+textured_plate_temp_initial_layer	mapped	first_layer_bed_temp	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+thick_bridges	mapped	thick_bridges	app,surface,native,dialect,orca,prusa	process	Quality	Bridging	bool	Print	false	applied	-	exact	-	mapped
+thick_internal_bridges	mapped	thick_internal_bridges	native,orca	-	-	-	-	-	-	-	orca_thick_internal_bridges	prefix	-	mapped
+thin_speed	mapped	thin_speed	native	-	-	-	-	-	-	-	-	shared	-	mapped
+thin_walls	mapped	thin_walls	app,surface,native,dialect,prusa	process	Strength	Walls	bool	Print	true	applied	-	exact	-	mapped
+thumbnails	mapped	thumbnails	app,surface,native,dialect,orca,prusa	printer	Basic information	Advanced	str	Printer	false	applied	-	exact	-	mapped
+thumbnails_format	mapped	thumbnails_format	app,surface,native,dialect,prusa	printer	Basic information	Advanced	EnumWrapper	Printer	false	applied	-	exact	-	mapped
+time_cost	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+time_lapse_gcode	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+timelapse_type	unknown	-	orca	-	-	-	-	-	-	-	orca_timelapse_type	prefix	-	unknown
+tool_change_on_wipe_tower	unknown	-	orca	-	-	-	-	-	-	-	orca_tool_change_on_wipe_tower	prefix	-	unknown
+toolchange_cyclic_first_layer	unknown	-	orca	-	-	-	-	-	-	-	orca_toolchange_cyclic_first_layer	prefix	-	unknown
+toolchange_cyclic_order	unknown	-	orca	-	-	-	-	-	-	-	orca_toolchange_cyclic_order	prefix	-	unknown
+toolchange_gcode	recognised	-	app,surface,dialect,prusa	printer	Machine G-code	Change extrusion role G-code	str	Printer	false	missing	-	exact	-	recognised
+toolchange_ordering	recognised	-	app,surface,dialect,orca,prusa	process	Multimaterial	Advanced	EnumWrapper	Engine	false	missing	-	exact	scope	recognised
+top_bottom_infill_wall_overlap	unknown	-	orca	-	-	-	-	-	-	-	orca_top_bottom_infill_wall_overlap	prefix	-	unknown
+top_color_penetration_layers	unknown	-	orca	-	-	-	-	-	-	-	orca_top_color_penetration_layers	prefix	-	unknown
+top_fill_pattern	mapped	top_fill_pattern	app,surface,native,dialect,prusa	process	Strength	Top/bottom shells	EnumWrapper	Print	true	applied	-	exact	-	mapped
+top_infill_extrusion_width	mapped	top_infill_width	app,surface,dialect,prusa	process	Quality	Line width	FloatOrPercentage	Print	true	applied	-	exact	-	mapped
+top_infill_width	mapped	top_infill_width	native	-	-	-	-	-	-	-	-	shared	-	mapped
+top_layer_direction	unknown	-	orca	-	-	-	-	-	-	-	orca_top_layer_direction	prefix	-	unknown
+top_layers	mapped	top_layers	native	-	-	-	-	-	-	-	-	shared	-	mapped
+top_one_perimeter_type	mapped	top_one_perimeter_type	app,surface,native,dialect,prusa	process	Quality	Walls and surfaces	EnumWrapper	Print	true	applied	-	exact	-	mapped
+top_shell_layers	mapped	top_layers	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+top_shell_thickness	mapped	top_solid_min_thickness	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+top_solid_accel	mapped	top_solid_accel	native	-	-	-	-	-	-	-	-	shared	-	mapped
+top_solid_infill_acceleration	mapped	top_solid_accel	app,surface,dialect,prusa	process	Speed	Acceleration	double	Print	false	applied	-	exact	-	mapped
+top_solid_infill_flow_ratio	unknown	-	orca	-	-	-	-	-	-	-	orca_top_solid_infill_flow_ratio	prefix	-	unknown
+top_solid_infill_speed	mapped	top_solid_speed	app,surface,dialect,prusa	process	Speed	Other layers speed	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+top_solid_layers	mapped	top_layers	app,surface,dialect,prusa	process	Strength	Top/bottom shells	int	Print	true	applied	-	exact	-	mapped
+top_solid_min_thickness	mapped	top_solid_min_thickness	app,surface,native,dialect,prusa	process	Strength	Top/bottom shells	double	Print	false	applied	-	exact	-	mapped
+top_solid_speed	mapped	top_solid_speed	native	-	-	-	-	-	-	-	-	shared	-	mapped
+top_surface_acceleration	mapped	top_solid_accel	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+top_surface_density	unknown	-	orca	-	-	-	-	-	-	-	orca_top_surface_density	prefix	-	unknown
+top_surface_expansion	unknown	-	orca	-	-	-	-	-	-	-	orca_top_surface_expansion	prefix	-	unknown
+top_surface_expansion_direction	unknown	-	orca	-	-	-	-	-	-	-	orca_top_surface_expansion_direction	prefix	-	unknown
+top_surface_expansion_margin	unknown	-	orca	-	-	-	-	-	-	-	orca_top_surface_expansion_margin	prefix	-	unknown
+top_surface_filament_id	unknown	-	orca	-	-	-	-	-	-	-	orca_top_surface_filament_id	prefix	-	unknown
+top_surface_fill_order	unknown	-	orca	-	-	-	-	-	-	-	orca_top_surface_fill_order	prefix	-	unknown
+top_surface_jerk	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_top_surface_jerk	prefix	-	recognised
+top_surface_line_width	mapped	top_infill_width	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+top_surface_pattern	mapped	top_fill_pattern	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+top_surface_speed	mapped	top_solid_speed	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+travel_acceleration	mapped	travel_acceleration	app,surface,native,dialect,profile,orca,prusa	process	Speed	Acceleration	double	Print	false	applied	-	exact	-	mapped
+travel_jerk	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_travel_jerk	prefix	-	recognised
+travel_lift_before_obstacle	mapped	travel_lift_before_obstacle	app,surface,native,dialect,prusa	printer	Extruder	Z-Hop	bool	Print	false	applied	-	exact	scope	mapped
+travel_max_lift	mapped	travel_max_lift	app,surface,native,dialect,prusa	printer	Extruder	Z-Hop	double	Print	false	applied	-	exact	scope	mapped
+travel_ramping_lift	mapped	travel_ramping_lift	app,surface,native,dialect,prusa	printer	Extruder	Z-Hop	bool	Print	false	applied	-	exact	scope	mapped
+travel_short_distance_acceleration	mapped	travel_short_distance_acceleration	app,surface,native,dialect,prusa	process	Speed	Acceleration	double	Engine	false	applied	-	exact	scope	mapped
+travel_slope	mapped	travel_slope	app,surface,native,dialect,profile,orca,prusa	printer	Extruder	Z-Hop	double	Print	false	applied	-	exact	scope	mapped
+travel_speed	mapped	travel_speed	app,surface,native,dialect,profile,orca,prusa	process	Speed	Travel speed	double	Print	false	applied	-	exact	-	mapped
+travel_speed_z	mapped	travel_speed_z	app,surface,native,dialect,orca,prusa	process	Speed	Travel speed	double	Print	false	applied	-	exact	-	mapped
+tree_support_angle_slow	mapped	support_tree_angle_slow	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+tree_support_auto_brim	unknown	-	orca	-	-	-	-	-	-	-	orca_tree_support_auto_brim	prefix	-	unknown
+tree_support_branch_angle	mapped	support_branch_angle	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+tree_support_branch_angle_organic	mapped	support_branch_angle	rename,orca	-	-	-	-	-	-	-	orca_tree_support_branch_angle_organic	prefix	-	mapped
+tree_support_branch_diameter	mapped	support_max_branch_diameter	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+tree_support_branch_diameter_angle	mapped	support_branch_diameter_angle	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+tree_support_branch_diameter_organic	mapped	support_max_branch_diameter	rename,orca	-	-	-	-	-	-	-	orca_tree_support_branch_diameter_organic	prefix	-	mapped
+tree_support_branch_distance	mapped	support_branch_distance	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+tree_support_branch_distance_organic	mapped	support_branch_distance	rename,orca	-	-	-	-	-	-	-	orca_tree_support_branch_distance_organic	prefix	-	mapped
+tree_support_brim_width	unknown	-	orca	-	-	-	-	-	-	-	orca_tree_support_brim_width	prefix	-	unknown
+tree_support_tip_diameter	mapped	support_tip_diameter	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+tree_support_top_rate	mapped	support_tree_top_rate	rename,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+tree_support_wall_count	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_tree_support_wall_count	prefix	-	recognised
+tree_support_with_infill	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+unsupported_wall_last	unknown	-	orca	-	-	-	-	-	-	-	orca_unsupported_wall_last	prefix	-	unknown
+use_3mf	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+use_firmware_retraction	mapped	use_firmware_retraction	app,surface,native,dialect,orca,prusa	printer	Basic information	Advanced	bool	Printer	false	applied	-	exact	-	mapped
+use_relative_e_distances	mapped	relative_e	app,surface,dialect,orca,prusa	printer	Basic information	Advanced	bool	Printer	false	applied	-	exact	-	mapped
+use_volumetric_e	mapped	use_volumetric_e	app,surface,native,dialect,prusa	printer	Basic information	Advanced	bool	Printer	false	applied	-	exact	-	mapped
+used_filament_compensation	unknown	-	prusa	-	-	-	-	-	-	-	-	none	-	unknown
+variable_layer_height	mapped	variable_layer_height	app,surface,native,dialect,prusa	printer	Basic information	Advanced	bool	Printer	false	applied	-	exact	-	mapped
+version	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+volumetric_speed_coefficients	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+wait_for_temp_on_wipe_tower	unknown	-	orca	-	-	-	-	-	-	-	orca_wait_for_temp_on_wipe_tower	prefix	-	unknown
+wall_direction	unknown	-	orca	-	-	-	-	-	-	-	orca_wall_direction	prefix	-	unknown
+wall_distribution_count	mapped	wall_distribution_count	app,surface,native,dialect,orca,prusa	process	Quality	Wall generator	int	Print	true	applied	-	exact	-	mapped
+wall_generator	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+wall_infill_order	mapped	infill_first	rename,profile	-	-	-	-	-	-	-	-	shared	-	mapped
+wall_loops	mapped	walls	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+wall_maximum_deviation	unknown	-	orca	-	-	-	-	-	-	-	orca_wall_maximum_deviation	prefix	-	unknown
+wall_maximum_resolution	unknown	-	orca	-	-	-	-	-	-	-	orca_wall_maximum_resolution	prefix	-	unknown
+wall_sequence	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_wall_sequence	prefix	-	recognised
+wall_transition_angle	partial	wall_transition_angle	app,surface,native,dialect,orca,prusa	process	Quality	Wall generator	double	Print	true	applied	-	exact	ledger	partial
+wall_transition_filter_deviation	partial	wall_transition_filter_deviation	app,surface,native,dialect,orca,prusa	process	Quality	Wall generator	FloatOrPercentage	Print	false	applied	-	exact	ledger	partial
+wall_transition_length	mapped	wall_transition_length	app,surface,native,dialect,orca,prusa	process	Quality	Wall generator	FloatOrPercentage	Print	false	applied	-	exact	-	mapped
+wall_width	mapped	wall_width	native	-	-	-	-	-	-	-	-	shared	-	mapped
+walls	mapped	walls	native	-	-	-	-	-	-	-	-	shared	-	mapped
+whitelist	recognised	-	dialect,profile	-	-	-	-	-	-	-	-	none	-	recognised
+wipe	mapped	wipe	app,surface,native,dialect,profile,orca,prusa	printer	Extruder	Retraction	bool	Print	false	applied	-	exact	scope	mapped
+wipe_before_external_loop	unknown	-	orca	-	-	-	-	-	-	-	orca_wipe_before_external_loop	prefix	-	unknown
+wipe_distance	mapped	wipe_distance	app,surface,native,profile,orca	process	Quality	Seam	engine	Engine	false	applied	-	exact	scope	mapped
+wipe_into_infill	recognised	-	app,surface,dialect,prusa	process	Multimaterial	Flush options	bool	Volume	false	n/a	-	exact	-	n/a
+wipe_into_objects	recognised	-	app,surface,dialect,prusa	process	Multimaterial	Flush options	bool	Object	false	n/a	-	exact	-	n/a
+wipe_inward	unknown	-	orca	-	-	-	-	-	-	-	orca_wipe_inward	prefix	-	unknown
+wipe_inward_distance	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+wipe_on_loops	mapped	wipe	rename,orca	-	-	-	-	-	-	-	orca_wipe_on_loops	prefix	-	mapped
+wipe_speed	unknown	-	orca	-	-	-	-	-	-	-	orca_wipe_speed	prefix	-	unknown
+wipe_tower	recognised	-	app,surface,rename,dialect,prusa	process	Multimaterial	Prime tower	bool	Print	false	missing	-	exact	-	recognised
+wipe_tower_acceleration	recognised	-	app,surface,dialect,prusa	process	Multimaterial	Prime tower	double	Print	false	missing	-	exact	-	recognised
+wipe_tower_bridging	recognised	-	app,surface,dialect,orca,prusa	process	Multimaterial	Prime tower	double	Print	false	missing	-	exact	-	recognised
+wipe_tower_brim_width	recognised	-	app,surface,dialect,prusa	process	Multimaterial	Prime tower	double	Print	false	missing	-	exact	-	recognised
+wipe_tower_cone_angle	recognised	-	app,surface,dialect,profile,orca,prusa	process	Multimaterial	Prime tower	double	Print	false	missing	-	exact	-	recognised
+wipe_tower_extra_flow	recognised	-	app,surface,dialect,orca,prusa	process	Multimaterial	Prime tower	Percentage	Print	false	missing	-	exact	-	recognised
+wipe_tower_extra_rib_length	unknown	-	orca	-	-	-	-	-	-	-	orca_wipe_tower_extra_rib_length	prefix	-	unknown
+wipe_tower_extra_spacing	recognised	-	app,surface,dialect,profile,orca,prusa	process	Multimaterial	Prime tower	Percentage	Print	false	missing	-	exact	-	recognised
+wipe_tower_extruder	recognised	-	app,surface,dialect,prusa	process	Multimaterial	Filament for Features	int	Print	false	missing	-	exact	-	recognised
+wipe_tower_filament	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+wipe_tower_fillet_wall	unknown	-	orca	-	-	-	-	-	-	-	orca_wipe_tower_fillet_wall	prefix	-	unknown
+wipe_tower_max_purge_speed	unknown	-	orca	-	-	-	-	-	-	-	orca_wipe_tower_max_purge_speed	prefix	-	unknown
+wipe_tower_no_sparse_layers	recognised	-	app,surface,dialect,profile,orca,prusa	process	Multimaterial	Prime tower	bool	Print	false	missing	-	exact	-	recognised
+wipe_tower_rib_width	unknown	-	orca	-	-	-	-	-	-	-	orca_wipe_tower_rib_width	prefix	-	unknown
+wipe_tower_rotation_angle	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	orca_wipe_tower_rotation_angle	prefix	-	recognised
+wipe_tower_sparse_layers_combination	unknown	-	orca	-	-	-	-	-	-	-	orca_wipe_tower_sparse_layers_combination	prefix	-	unknown
+wipe_tower_type	unknown	-	orca	-	-	-	-	-	-	-	orca_wipe_tower_type	prefix	-	unknown
+wipe_tower_wall_type	unknown	-	orca	-	-	-	-	-	-	-	orca_wipe_tower_wall_type	prefix	-	unknown
+wipe_tower_width	recognised	-	app,surface,dialect,prusa	process	Multimaterial	Prime tower	double	Print	false	missing	-	exact	-	recognised
+wipe_tower_x	unknown	-	orca	-	-	-	-	-	-	-	orca_wipe_tower_x	prefix	-	unknown
+wipe_tower_y	unknown	-	orca	-	-	-	-	-	-	-	orca_wipe_tower_y	prefix	-	unknown
+wiping_volumes_extruders	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+wiping_volumes_matrix	recognised	-	surface,dialect,prusa	-	-	-	vec<double>	Project	false	n/a	-	none	-	n/a
+wiping_volumes_use_custom_matrix	recognised	-	surface,dialect,prusa	-	-	-	bool	Project	false	n/a	-	none	-	n/a
+wrapping_detection_gcode	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+wrapping_detection_layers	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+wrapping_exclude_area	unknown	-	orca	-	-	-	-	-	-	-	-	none	-	unknown
+xy_contour_compensation	mapped	xy_size_compensation	rename,profile,orca	-	-	-	-	-	-	-	orca_xy_contour_compensation	prefix	-	mapped
+xy_hole_compensation	mapped	xy_size_compensation	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+xy_size_compensation	mapped	xy_size_compensation	app,surface,native,dialect,prusa	process	Quality	Precision	double	Print	true	applied	-	exact	-	mapped
+z_hop	mapped	z_hop	native,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
+z_hop_types	recognised	-	dialect,profile,orca	-	-	-	-	-	-	-	-	none	-	recognised
+z_offset	mapped	z_offset	app,surface,native,dialect,orca,prusa	printer	Basic information	Printable space	double	Printer	false	applied	-	exact	-	mapped
+zaa_dont_alternate_fill_direction	unknown	-	orca	-	-	-	-	-	-	-	orca_zaa_dont_alternate_fill_direction	prefix	-	unknown
+zaa_enabled	unknown	-	orca	-	-	-	-	-	-	-	orca_zaa_enabled	prefix	-	unknown
+zaa_min_z	unknown	-	orca	-	-	-	-	-	-	-	orca_zaa_min_z	prefix	-	unknown
+zaa_minimize_perimeter_height	unknown	-	orca	-	-	-	-	-	-	-	orca_zaa_minimize_perimeter_height	prefix	-	unknown

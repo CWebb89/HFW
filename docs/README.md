@@ -24,6 +24,7 @@ results apply to the build and settings recorded there.
 | Architecture | [Design](../DESIGN.md) · [Stage behaviour](BEHAVIOR-NOTES.md) · [Decisions and reversals](DECISIONS.md) |
 | NextLayer integration | [Application boundary and legacy ABI](NEXTLAYER-BRIDGE.md) · [Preview contract and historical renderer choices](PREVIEW-RENDERER.md) |
 | Geometry and planning | [Wall and skin widths](WIDTH-MODEL.md) · [Support design](SUPPORTS.md) · [Painting](PAINT.md) · [Text](TEXT.md) |
+| Settings across NextLayer, HFW, OrcaSlicer and PrusaSlicer | [Master inventory and review list](SETTINGS-INVENTORY.md) · [All names, filterable](settings-inventory.tsv) |
 | Profiles | [Preset intake](PRESETS.md) · [Generated settings ledger](SETTINGS-LEDGER.md) · [Generated gaps](SETTINGS-GAPS.md) · [Generated capability backlog](PARITY-BACKLOG.md) |
 | Contributing | [Project rules](../AGENTS.md) · [Origins](../MIGRATION.md) · [Clean-room provenance](PROVENANCE.md) |
 

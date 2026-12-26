@@ -44,9 +44,9 @@ Tier int — outside the panel inventory; count it if the engine applies it.
 
 ## Where the numbers stand
 
-- settings in the engine's FDM table: **374**
-- applicable to a Klipper FDM target: **363**
-- `applied` in HFW today: **303** (83%)
+- settings in the engine's FDM table: **375**
+- applicable to a Klipper FDM target: **364**
+- `applied` in HFW today: **304** (84%)
 - `partial`: **3**
 - `missing`: **57**
 - `n/a` (excluded with reason): **11**
@@ -61,7 +61,7 @@ By tier, applicable only:
 | 0e | 24 |
 | 0m | 18 |
 | 0p | 34 |
-| 1 | 238 |
+| 1 | 239 |
 | 2 | 48 |
 | int | 1 |
 
@@ -69,7 +69,7 @@ Tiers estimate implementation effort, not the risk to a printed part.
 
 ## The whole table, by category
 
-### Engine only (10 settings, 0 missing)
+### Engine only (11 settings, 0 missing)
 
 | Setting | Tier | Status | HFW key | Type | Default | Unit | Location |
 |---|---|---|---|---|---|---|---|
@@ -81,6 +81,7 @@ Tiers estimate implementation effort, not the risk to a printed part.
 | `print_sequence` | 1 | applied |  | engine | — |  |  |
 | `slow_down_layer_time` | 1 | applied |  | engine | — |  |  |
 | `slow_down_min_speed` | 1 | applied |  | engine | — |  |  |
+| `support_object_first_layer_gap` | 1 | applied |  | engine | — |  |  |
 | `support_threshold_angle` | 1 | applied |  | engine | — |  |  |
 | `wipe_distance` | 1 | applied |  | engine | — |  |  |
 
@@ -1111,8 +1112,11 @@ never contain them, so they cannot be how compatibility is proven.
 - `max_bridge_length` — no dialect equivalent
 - `name` — preset name, not a config key
 - `origin_center` — bed-origin convention, not a setting
+- `support_bottom_interface_spacing` — pitch of bottom support interface lines
 - `support_density` — a fraction of the bead width, for profiles that prefer it
+- `support_expansion` — signed offset of normal support columns
 - `support_interface_density` — a fraction of the bead width, for profiles that prefer it
 - `support_interface_width` — no dialect equivalent
 - `support_min_area` — no dialect equivalent
+- `thick_internal_bridges` — override bridge thickness over sparse fill
 

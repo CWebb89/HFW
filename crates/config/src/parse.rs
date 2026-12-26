@@ -24,6 +24,17 @@ fn first_extruder(value: &str) -> &str {
     value.split(',').next().unwrap_or(value).trim()
 }
 
+fn distance(key: &'static str, value: &str) -> Result<f64, ConfigError> {
+    if first_extruder(value).ends_with('%') {
+        return Err(ConfigError::OutOfRange {
+            key,
+            rule: "a distance in millimetres, not a percentage",
+            value: value.to_owned(),
+        });
+    }
+    number(key, value)
+}
+
 fn number(key: &str, value: &str) -> Result<f64, ConfigError> {
     let text = first_extruder(value);
     // The dialect writes a rate or a density as `30%` where this engine keeps the
@@ -50,6 +61,19 @@ fn percentage(key: &str, value: &str) -> Result<f64, ConfigError> {
     }
     let plain = number(key, text)?;
     Ok(if plain > 1.0 { plain / 100.0 } else { plain })
+}
+
+/// Read whole degrees for internal spans; -1 restores the shared bridge policy.
+pub fn parse_internal_bridge_angle(value: &str) -> Result<Option<u8>, ConfigError> {
+    match value.trim().parse::<i16>() {
+        Ok(-1) => Ok(None),
+        Ok(angle @ 0..=180) => Ok(Some(angle as u8)),
+        _ => Err(ConfigError::OutOfRange {
+            key: "internal_bridge_angle",
+            rule: "-1 to follow bridge_angle, 0 for automatic, or 1 to 180 whole degrees",
+            value: value.to_owned(),
+        }),
+    }
 }
 
 /// Keep each key separate until all parent and child settings have been read.
@@ -365,6 +389,31 @@ fn choice(key: &str, value: &str, allowed: &'static [&'static str]) -> Result<St
     Ok(lowered)
 }
 
+fn interface_depth(
+    key: &'static str,
+    value: &str,
+    allow_follow: bool,
+) -> Result<Option<usize>, ConfigError> {
+    let n = number(key, value)?;
+    if !first_extruder(value).ends_with('%') {
+        if allow_follow && n == -1.0 {
+            return Ok(None);
+        }
+        if n.fract() == 0.0 && (0.0..=u32::MAX as f64).contains(&n) {
+            return Ok(Some(n as usize));
+        }
+    }
+    Err(ConfigError::OutOfRange {
+        key,
+        rule: if allow_follow {
+            "a non-negative whole number or -1 to follow the top interface"
+        } else {
+            "a non-negative whole number"
+        },
+        value: value.to_owned(),
+    })
+}
+
 fn whole(key: &str, value: &str) -> Result<usize, ConfigError> {
     let n = number(key, value)?;
     if n < 0.0 || n > u32::MAX as f64 {
@@ -415,6 +464,7 @@ impl PrinterConfig {
                 "top_infill_width" | "top_infill_extrusion_width" => "top_infill_width",
                 "support_width" | "support_material_extrusion_width" => "support_width",
                 "support_interface_width" => "support_interface_width",
+                "bridge_line_width" | "orca_bridge_line_width" => "bridge_line_width",
                 _ => continue,
             };
             let mm = width_mm(resolved, value, self.nozzle_diameter)?;
@@ -426,6 +476,7 @@ impl PrinterConfig {
                 "first_layer_width" => self.first_layer_width = mm,
                 "top_infill_width" => self.top_infill_width = mm,
                 "support_width" => self.support_width = mm,
+                "bridge_line_width" => self.bridge_line_width = mm,
                 _ => self.support_interface_width = mm,
             }
         }
@@ -746,11 +797,22 @@ impl PrinterConfig {
             }
             "support_threshold_angle" => self.support_threshold_angle = number(key, value)?,
             "support_xy_gap" => self.support_xy_gap = number(key, value)?,
+            "support_object_first_layer_gap" => {
+                let gap = distance("support_object_first_layer_gap", value)?;
+                self.support_object_first_layer_gap = (gap != -1.0).then_some(gap);
+            }
             "support_z_gap" => self.support_z_gap = number(key, value)?,
-            "support_interface_layers" => self.support_interface_layers = whole(key, value)?,
+            "support_interface_layers" => {
+                self.support_interface_layers =
+                    interface_depth("support_interface_layers", value, false)?.unwrap_or_default();
+            }
             "support_density" => self.support_density = number(key, value)?,
             "support_interface_density" => self.support_interface_density = number(key, value)?,
             "support_material_spacing" => self.support_spacing = number(key, value)?,
+            "support_bottom_interface_spacing" => {
+                self.support_bottom_interface_spacing =
+                    distance("support_bottom_interface_spacing", value)?
+            }
             "support_material_interface_spacing" => {
                 self.support_interface_spacing = number(key, value)?
             }
@@ -1052,12 +1114,17 @@ impl PrinterConfig {
             "dont_support_bridges" => self.support_skip_bridges = boolean(key, value)?,
             "interface_shells" => self.support_interface_shells = boolean(key, value)?,
             "support_material_with_sheath" => self.support_sheath = boolean(key, value)?,
+            "support_expansion" => self.support_expansion = distance("support_expansion", value)?,
             "support_material_first_layer_expansion" => {
-                self.support_first_layer_expansion = number(key, value)?
+                self.support_first_layer_expansion =
+                    distance("support_material_first_layer_expansion", value)?
             }
             "support_material_enforce_layers" => self.support_enforce_layers = whole(key, value)?,
             "support_material_bottom_interface_layers" => {
-                self.support_bottom_interface_layers = whole(key, value)?
+                let depth =
+                    interface_depth("support_material_bottom_interface_layers", value, true)?;
+                self.support_bottom_follows_top = depth.is_none();
+                self.support_bottom_interface_layers = depth.unwrap_or_default();
             }
             "support_tree_angle_slow" => self.support_tree_angle_slow = number(key, value)?,
             "support_tree_top_rate" => self.support_tree_top_rate = number(key, value)?,
@@ -1132,6 +1199,11 @@ impl PrinterConfig {
             "fuzzy_skin_point_dist" => self.fuzzy_skin_point_dist = number(key, value)?,
             "bridge_speed" => self.bridge_speed = number(key, value)?,
             "bridge_flow" => self.bridge_flow = number(key, value)?,
+            "internal_bridge_flow" => {
+                let flow = number(key, value)?;
+                self.internal_bridge_flow =
+                    (flow != -1.0 || first_extruder(value).ends_with('%')).then_some(flow);
+            }
             "bridge_density" => self.bridge_density = number(key, value)?,
             "bridge_line_width" => {
                 self.bridge_line_width = width_mm(key, value, self.nozzle_diameter)?
@@ -1267,11 +1339,28 @@ impl PrinterConfig {
             "ironing_spacing" => self.ironing_spacing = number(key, value)?,
             "ironing_speed" => self.ironing_speed = number(key, value)?,
             "bridge_angle" => self.bridge_angle = number(key, value)?,
+            "internal_bridge_angle" => {
+                self.internal_bridge_angle = parse_internal_bridge_angle(value)?
+            }
             "thick_bridges" => self.thick_bridges = boolean(key, value)?,
+            "thick_internal_bridges" => {
+                self.thick_internal_bridges =
+                    match first_extruder(value).to_ascii_lowercase().as_str() {
+                        "-1" => None,
+                        "true" | "yes" | "on" | "1" | "enabled" | "enable" => Some(true),
+                        "false" | "no" | "off" | "0" | "disabled" | "disable" => Some(false),
+                        _ => {
+                            return Err(ConfigError::NotABoolean {
+                                key: key.to_owned(),
+                                value: value.to_owned(),
+                            })
+                        }
+                    }
+            }
             "bridge_cross_hatch" => self.bridge_cross_hatch = boolean(key, value)?,
             "bridge_fan_speed" => self.bridge_fan_speed = number(key, value)?,
             "bridge_acceleration" => self.bridge_acceleration = number(key, value)?,
-            "max_bridge_length" => self.max_bridge_length = number(key, value)?,
+            "max_bridge_length" => self.max_bridge_length = distance("max_bridge_length", value)?,
             "bridge_span_flow" => self.bridge_span_flow = number(key, value)?,
             "bridge_span_speed" => self.bridge_span_speed = number(key, value)?,
             "bridge_span_ref" => self.bridge_span_ref = number(key, value)?,
@@ -1446,14 +1535,18 @@ impl PrinterConfig {
         for (key, value) in [
             ("support_material_spacing", self.support_spacing),
             (
+                "support_bottom_interface_spacing",
+                self.support_bottom_interface_spacing,
+            ),
+            (
                 "support_material_interface_spacing",
                 self.support_interface_spacing,
             ),
         ] {
-            if value < 0.0 && value != -1.0 {
+            if !value.is_finite() || (value < 0.0 && value != -1.0) {
                 return Err(ConfigError::OutOfRange {
                     key,
-                    rule: "0 mm or more, or -1 to keep the density in charge",
+                    rule: "0 mm or more, or -1 to use the fallback",
                     value: format!("{value}"),
                 });
             }
@@ -1601,6 +1694,30 @@ impl PrinterConfig {
                 value: format!("{}", self.gcode_resolution),
             });
         }
+        if let Some(gap) = self
+            .support_object_first_layer_gap
+            .filter(|gap| !(0.0..=10.0).contains(gap))
+        {
+            return Err(ConfigError::OutOfRange {
+                key: "support_object_first_layer_gap",
+                rule: "between 0 and 10 mm, or -1 to follow the horizontal support gap",
+                value: gap.to_string(),
+            });
+        }
+        if !(-10.0..=10.0).contains(&self.support_expansion) {
+            return Err(ConfigError::OutOfRange {
+                key: "support_expansion",
+                rule: "between -10 and 10 mm",
+                value: self.support_expansion.to_string(),
+            });
+        }
+        if !(0.0..=10.0).contains(&self.support_first_layer_expansion) {
+            return Err(ConfigError::OutOfRange {
+                key: "support_material_first_layer_expansion",
+                rule: "between 0 and 10 mm",
+                value: self.support_first_layer_expansion.to_string(),
+            });
+        }
         if self.support_enforce_layers > 100 {
             return Err(ConfigError::OutOfRange {
                 key: "support_material_enforce_layers",
@@ -1678,12 +1795,17 @@ impl PrinterConfig {
                 value: "0".to_owned(),
             });
         }
-        if !(0.1..=1.5).contains(&self.bridge_flow) {
-            return Err(ConfigError::OutOfRange {
-                key: "bridge_flow",
-                rule: "between 0.1 and 1.5",
-                value: format!("{}", self.bridge_flow),
-            });
+        for (key, flow) in [
+            ("bridge_flow", Some(self.bridge_flow)),
+            ("internal_bridge_flow", self.internal_bridge_flow),
+        ] {
+            if let Some(value) = flow.filter(|v| !(0.1..=1.5).contains(v)) {
+                return Err(ConfigError::OutOfRange {
+                    key,
+                    rule: "between 0.1 and 1.5",
+                    value: value.to_string(),
+                });
+            }
         }
         if !(0.1..=1.25).contains(&self.bridge_density) {
             return Err(ConfigError::OutOfRange {
@@ -1753,6 +1875,13 @@ impl PrinterConfig {
                 value: format!("{}", self.ironing_speed),
             });
         }
+        if let Some(angle @ 181..) = self.internal_bridge_angle {
+            return Err(ConfigError::OutOfRange {
+                key: "internal_bridge_angle",
+                rule: "at most 180 degrees",
+                value: angle.to_string(),
+            });
+        }
         if self.bridge_angle != -1.0
             && (self.bridge_angle < 0.0 || !matches!(self.bridge_angle as i64 % 45, 0))
         {
@@ -1776,7 +1905,7 @@ impl PrinterConfig {
                 value: format!("{}", self.bridge_acceleration),
             });
         }
-        if self.max_bridge_length < 0.0 {
+        if !self.max_bridge_length.is_finite() || self.max_bridge_length < 0.0 {
             return Err(ConfigError::OutOfRange {
                 key: "max_bridge_length",
                 rule: "0 or greater",

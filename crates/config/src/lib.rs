@@ -47,6 +47,7 @@ pub use dialect::{
     ProjectSettings, LAYER_PLACEHOLDERS, START_PLACEHOLDERS,
 };
 pub use error::ConfigError;
+pub use parse::parse_internal_bridge_angle;
 
 /// G-code dialect the profile targets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -351,6 +352,8 @@ pub struct PrinterConfig {
     pub support_threshold_angle: f64,
     /// Horizontal clearance between support and part, in millimetres.
     pub support_xy_gap: f64,
+    /// Horizontal support clearance on the bed in mm; absent follows support_xy_gap.
+    pub support_object_first_layer_gap: Option<f64>,
     /// Vertical clearance between support top and the part, in millimetres.
     pub support_z_gap: f64,
     /// Dense layers immediately under the contact surface.
@@ -362,6 +365,8 @@ pub struct PrinterConfig {
     /// interface solid, which is what the preset dialects default to, and `-1`
     /// leaves [`PrinterConfig::support_interface_density`] in charge.
     pub support_interface_spacing: f64,
+    /// Bottom interface pitch in mm; zero prints solid and -1 follows the shared interface.
+    pub support_bottom_interface_spacing: f64,
     /// Line density of the support body.
     pub support_density: f64,
     /// Line density of the interface layers.
@@ -512,12 +517,16 @@ pub struct PrinterConfig {
     pub support_interface_shells: bool,
     /// Closed outline loop around the support body.
     pub support_sheath: bool,
+    /// Signed horizontal offset of normal support columns in millimetres.
+    pub support_expansion: f64,
     /// How far the support footprint grows on the first layer, in millimetres.
     pub support_first_layer_expansion: f64,
     /// Layers from the bed that are supported whether they overhang or not.
     pub support_enforce_layers: usize,
     /// Dense layers where a column meets what it stands on.
     pub support_bottom_interface_layers: usize,
+    /// Use the final top interface depth for the bottom instead of the explicit count.
+    pub support_bottom_follows_top: bool,
     /// Steepest lean of a branch at its tip, in degrees.
     pub support_tree_angle_slow: f64,
     /// Tip sampling density at the contact surface, in percent.
@@ -542,6 +551,8 @@ pub struct PrinterConfig {
     pub bridge_speed: f64,
     /// Extrusion multiplier applied to bridge beads only.
     pub bridge_flow: f64,
+    /// Flow over sparse fill before span compensation; absent uses bridge_flow.
+    pub internal_bridge_flow: Option<f64>,
     /// Bridge line density; 1.0 means adjacent beads touch, above 1.0 overlaps.
     pub bridge_density: f64,
     /// Bridge bead width in millimetres; 0 uses `line_width`.
@@ -778,8 +789,12 @@ pub struct PrinterConfig {
     pub ironing_speed: f64,
     /// Forced bridge direction in degrees; negative lets the engine choose.
     pub bridge_angle: f64,
+    /// Direction over sparse fill: absent follows bridge_angle, zero selects automatically.
+    pub internal_bridge_angle: Option<u8>,
     /// Print bridge beads one nozzle diameter thick instead of one layer.
     pub thick_bridges: bool,
+    /// Nozzle-tall beads over sparse fill; absent follows thick_bridges.
+    pub thick_internal_bridges: Option<bool>,
     /// Print two crossing strands across each gap before the bridge fill.
     pub bridge_cross_hatch: bool,
     /// Fan duty cycle while bridge beads print, in percent.
@@ -1177,10 +1192,12 @@ impl Default for PrinterConfig {
             support: false,
             support_threshold_angle: 60.0,
             support_xy_gap: 0.35,
+            support_object_first_layer_gap: None,
             support_z_gap: 0.2,
             support_interface_layers: 2,
             support_spacing: -1.0,
             support_interface_spacing: -1.0,
+            support_bottom_interface_spacing: -1.0,
             support_density: 0.15,
             support_interface_density: 0.8,
             support_on_build_plate_only: false,
@@ -1242,9 +1259,11 @@ impl Default for PrinterConfig {
             support_interface_loops: 0,
             support_interface_shells: false,
             support_sheath: false,
+            support_expansion: 0.0,
             support_first_layer_expansion: 0.0,
             support_enforce_layers: 0,
             support_bottom_interface_layers: 0,
+            support_bottom_follows_top: false,
             support_tree_angle_slow: 40.0,
             support_tree_top_rate: 30.0,
             support_tree_double_wall: false,
@@ -1257,6 +1276,7 @@ impl Default for PrinterConfig {
             fuzzy_skin_point_dist: 0.8,
             bridge_speed: 30.0,
             bridge_flow: 1.0,
+            internal_bridge_flow: None,
             bridge_density: 1.0,
             bridge_line_width: 0.0,
             wall_width: 0.0,
@@ -1324,7 +1344,9 @@ impl Default for PrinterConfig {
             ironing_spacing: 0.1,
             ironing_speed: 15.0,
             bridge_angle: -1.0,
+            internal_bridge_angle: None,
             thick_bridges: false,
+            thick_internal_bridges: None,
             bridge_cross_hatch: false,
             bridge_fan_speed: 100.0,
             bridge_acceleration: 0.0,

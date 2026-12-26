@@ -315,6 +315,48 @@ impl Preset {
     pub fn with_base(mut self, base: &Preset) -> Preset {
         let mut merged: BTreeMap<String, String> = BTreeMap::new();
         for (key, value) in base.entries.iter().chain(self.entries.iter()) {
+            match key.as_str() {
+                "support_interface_layers"
+                | "support_interface_top_layers"
+                | "support_material_interface_layers" => {
+                    merged.remove("support_interface_layers");
+                    merged.remove("support_interface_top_layers");
+                    merged.remove("support_material_interface_layers")
+                }
+                "support_interface_bottom_layers" => {
+                    merged.remove("support_material_bottom_interface_layers")
+                }
+                "support_material_bottom_interface_layers" => {
+                    merged.remove("support_interface_bottom_layers")
+                }
+                "orca_support_bottom_interface_spacing" => {
+                    merged.remove("support_bottom_interface_spacing")
+                }
+                "support_bottom_interface_spacing" => {
+                    merged.remove("orca_support_bottom_interface_spacing")
+                }
+                "orca_support_object_first_layer_gap" => {
+                    merged.remove("support_object_first_layer_gap")
+                }
+                "support_object_first_layer_gap" => {
+                    merged.remove("orca_support_object_first_layer_gap")
+                }
+                "orca_support_expansion" => merged.remove("support_expansion"),
+                "support_expansion" => merged.remove("orca_support_expansion"),
+                "orca_max_bridge_length" => merged.remove("max_bridge_length"),
+                "max_bridge_length" => merged.remove("orca_max_bridge_length"),
+                "orca_thick_internal_bridges" => merged.remove("thick_internal_bridges"),
+                "thick_internal_bridges" => merged.remove("orca_thick_internal_bridges"),
+                "orca_internal_bridge_flow" => merged.remove("internal_bridge_flow"),
+                "internal_bridge_flow" => merged.remove("orca_internal_bridge_flow"),
+                "orca_internal_bridge_angle" => merged.remove("internal_bridge_angle"),
+                "internal_bridge_angle" => merged.remove("orca_internal_bridge_angle"),
+                "orca_bridge_density" => merged.remove("bridge_density"),
+                "bridge_density" => merged.remove("orca_bridge_density"),
+                "orca_bridge_line_width" => merged.remove("bridge_line_width"),
+                "bridge_line_width" => merged.remove("orca_bridge_line_width"),
+                _ => None,
+            };
             merged.insert(key.clone(), value.clone());
         }
         if self.name.is_empty() {
@@ -1332,6 +1374,31 @@ accel_to_decel_enable = 1
 ";
 
     #[test]
+    fn settings_inventory_matches_the_preset_resolver() {
+        let inventory = include_str!("../../../docs/settings-inventory.tsv");
+        let mut lines = inventory.lines();
+        assert!(lines.next().unwrap().starts_with("key\tintake\tnative\t"));
+        assert!(lines.clone().next().is_some());
+        for row in lines {
+            let mut cells = row.split('\t');
+            let key = cells.next().unwrap();
+            let (name, intake) = resolve(key);
+            let expected = match intake {
+                Intake::Applied => ("mapped", name.as_str()),
+                Intake::Partial => ("partial", name.as_str()),
+                Intake::Recognised => ("recognised", "-"),
+                Intake::Unknown => ("unknown", "-"),
+                Intake::Unconverted => panic!("unexpected value check for {key}"),
+            };
+            assert_eq!(
+                (cells.next().unwrap(), cells.next().unwrap()),
+                expected,
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
     fn every_table_row_resolves_to_a_key_this_parser_accepts() {
         // A row whose resolved name this parser does not accept claims support
         // that does not exist: `resolve` hands that name to `assign`, which
@@ -1353,6 +1420,307 @@ accel_to_decel_enable = 1
             {
                 panic!("row ({engine}, {native}) resolves to '{name}', which this parser does not accept");
             }
+        }
+    }
+
+    #[test]
+    fn internal_thickness_overrides_only_the_inherited_internal_switch() {
+        for (parent, child) in [
+            ("thick_internal_bridges", "orca_thick_internal_bridges"),
+            ("orca_thick_internal_bridges", "thick_internal_bridges"),
+        ] {
+            let base = Preset::parse(&format!("thick_bridges = 1\n{parent} = 1")).unwrap();
+            for (value, expected) in [("false", Some(false)), ("1", Some(true)), ("-1", None)] {
+                let text = format!("{child} = {value}");
+                let preset = Preset::parse(&text).unwrap().with_base(&base);
+                let (cfg, report) = PrinterConfig::from_preset(&preset);
+                assert!(report.is_complete() && report.warnings().is_empty());
+                assert!(cfg.thick_bridges);
+                assert_eq!(cfg.thick_internal_bridges, expected);
+                let native = PrinterConfig::parse(&text).unwrap();
+                assert!(!native.thick_bridges);
+                assert_eq!(native.thick_internal_bridges, expected);
+            }
+            let bad = format!("{child} = 2");
+            assert!(PrinterConfig::parse(&bad).is_err());
+            let (_, report) = PrinterConfig::from_preset(&Preset::parse(&bad).unwrap());
+            assert!(!report.gaps().is_empty() || !report.warnings().is_empty());
+        }
+    }
+
+    #[test]
+    fn interface_layer_aliases_override_parents_without_freezing_the_top_depth() {
+        let base = Preset::parse(
+            "support_material_interface_layers = 3\nsupport_material_bottom_interface_layers = 2",
+        )
+        .unwrap();
+        let text = "support_interface_bottom_layers = -1\nsupport_interface_top_layers = 1";
+        let child = Preset::parse(text).unwrap().with_base(&base);
+        let (cfg, report) = PrinterConfig::from_preset(&child);
+        assert!(report.is_complete() && report.warnings().is_empty());
+        assert_eq!(cfg.support_interface_layers, 1);
+        assert!(cfg.support_bottom_follows_top);
+        assert!(
+            PrinterConfig::parse(text)
+                .unwrap()
+                .support_bottom_follows_top
+        );
+        let reset = Preset::parse(
+            "support_interface_layers = 0\nsupport_material_bottom_interface_layers = 0",
+        )
+        .unwrap()
+        .with_base(&child);
+        let (cfg, report) = PrinterConfig::from_preset(&reset);
+        assert!(report.is_complete());
+        assert_eq!(cfg.support_interface_layers, 0);
+        assert!(!cfg.support_bottom_follows_top);
+        assert_eq!(cfg.support_bottom_interface_layers, 0);
+        for key in [
+            "support_interface_bottom_layers",
+            "support_interface_top_layers",
+        ] {
+            for bad in ["-2", "0.5", "100%", "NaN"] {
+                let text = format!("{key} = {bad}");
+                assert!(PrinterConfig::parse(&text).is_err());
+                let (_, report) = PrinterConfig::from_preset(&Preset::parse(&text).unwrap());
+                assert!(!report.is_complete());
+            }
+        }
+        assert!(PrinterConfig::parse("support_interface_top_layers = -1").is_err());
+    }
+
+    #[test]
+    fn bottom_interface_spacing_can_override_and_restore_shared_spacing() {
+        for (parent, child) in [
+            (
+                "support_bottom_interface_spacing",
+                "orca_support_bottom_interface_spacing",
+            ),
+            (
+                "orca_support_bottom_interface_spacing",
+                "support_bottom_interface_spacing",
+            ),
+        ] {
+            let base = Preset::parse(&format!(
+                "support_material_interface_spacing = 1\n{parent} = 2"
+            ))
+            .unwrap();
+            for mm in [0.0, 1.25, -1.0] {
+                let text = format!("{child} = {mm}");
+                let preset = Preset::parse(&text).unwrap().with_base(&base);
+                let (cfg, report) = PrinterConfig::from_preset(&preset);
+                assert!(report.is_complete() && report.warnings().is_empty());
+                assert_eq!(cfg.support_interface_spacing, 1.0);
+                assert_eq!(cfg.support_bottom_interface_spacing, mm);
+                assert_eq!(
+                    PrinterConfig::parse(&text)
+                        .unwrap()
+                        .support_bottom_interface_spacing,
+                    mm
+                );
+            }
+            for bad in ["-0.1", "20%", "NaN"] {
+                let text = format!("{child} = {bad}");
+                assert!(PrinterConfig::parse(&text).is_err());
+                let (_, report) = PrinterConfig::from_preset(&Preset::parse(&text).unwrap());
+                assert!(!report.gaps().is_empty() || !report.warnings().is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn first_layer_gap_distinguishes_zero_from_following_the_shared_gap() {
+        for (parent, child) in [
+            (
+                "support_object_first_layer_gap",
+                "orca_support_object_first_layer_gap",
+            ),
+            (
+                "orca_support_object_first_layer_gap",
+                "support_object_first_layer_gap",
+            ),
+        ] {
+            let base = Preset::parse(&format!("support_xy_gap = 1.5\n{parent} = 2")).unwrap();
+            for (value, expected) in [("0", Some(0.0)), ("0.25", Some(0.25)), ("-1", None)] {
+                let text = format!("{child} = {value}");
+                let preset = Preset::parse(&text).unwrap().with_base(&base);
+                let (cfg, report) = PrinterConfig::from_preset(&preset);
+                assert!(report.is_complete() && report.warnings().is_empty());
+                assert_eq!(cfg.support_xy_gap, 1.5);
+                assert_eq!(cfg.support_object_first_layer_gap, expected);
+                let native = PrinterConfig::parse(&text).unwrap();
+                assert_eq!(native.support_object_first_layer_gap, expected);
+            }
+            for bad in ["-0.1", "11", "10%", "NaN"] {
+                let text = format!("{child} = {bad}");
+                assert!(PrinterConfig::parse(&text).is_err());
+                let (_, report) = PrinterConfig::from_preset(&Preset::parse(&text).unwrap());
+                assert!(!report.gaps().is_empty() || !report.warnings().is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn normal_support_offset_is_independent_of_bed_expansion() {
+        for (parent, child) in [
+            ("support_expansion", "orca_support_expansion"),
+            ("orca_support_expansion", "support_expansion"),
+        ] {
+            let base = Preset::parse(&format!(
+                "{parent} = 2\nsupport_material_first_layer_expansion = 3"
+            ))
+            .unwrap();
+            for mm in [-0.5, 0.0, 1.25] {
+                let text = format!("{child} = {mm}");
+                let preset = Preset::parse(&text).unwrap().with_base(&base);
+                let (cfg, report) = PrinterConfig::from_preset(&preset);
+                assert!(report.is_complete() && report.warnings().is_empty());
+                assert_eq!(cfg.support_expansion, mm);
+                assert_eq!(cfg.support_first_layer_expansion, 3.0);
+                assert_eq!(PrinterConfig::parse(&text).unwrap().support_expansion, mm);
+            }
+            for bad in ["-11", "11", "10%", "NaN"] {
+                let text = format!("{child} = {bad}");
+                assert!(PrinterConfig::parse(&text).is_err());
+                let (_, report) = PrinterConfig::from_preset(&Preset::parse(&text).unwrap());
+                assert!(!report.gaps().is_empty() || !report.warnings().is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn maximum_bridge_length_is_a_resettable_distance() {
+        for (parent, child) in [
+            ("max_bridge_length", "orca_max_bridge_length"),
+            ("orca_max_bridge_length", "max_bridge_length"),
+        ] {
+            let base = Preset::parse(&format!("{parent} = 30")).unwrap();
+            for length in [0.0, 10.5] {
+                let text = format!("{child} = {length}");
+                let preset = Preset::parse(&text).unwrap().with_base(&base);
+                let (config, report) = PrinterConfig::from_preset(&preset);
+                assert!(report.is_complete());
+                assert!(report.warnings().is_empty());
+                assert_eq!(config.max_bridge_length, length);
+                assert_eq!(
+                    PrinterConfig::parse(&text).unwrap().max_bridge_length,
+                    length
+                );
+            }
+            for bad in ["-1", "10%", "NaN"] {
+                let text = format!("{child} = {bad}");
+                assert!(PrinterConfig::parse(&text).is_err());
+                let (_, report) = PrinterConfig::from_preset(&Preset::parse(&text).unwrap());
+                assert!(!report.gaps().is_empty() || !report.warnings().is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn internal_flow_is_independent_of_shared_flow_and_key_order() {
+        for (parent, child) in [
+            ("internal_bridge_flow", "orca_internal_bridge_flow"),
+            ("orca_internal_bridge_flow", "internal_bridge_flow"),
+        ] {
+            let base = Preset::parse(&format!("{parent} = 0.7\nbridge_flow_ratio = 0.9")).unwrap();
+            for (value, expected) in [("80%", Some(0.8)), ("1.5", Some(1.5)), ("-1", None)] {
+                let text = format!("{child} = {value}");
+                let preset = Preset::parse(&text).unwrap().with_base(&base);
+                let (config, report) = PrinterConfig::from_preset(&preset);
+                assert!(report.is_complete());
+                assert!(report.warnings().is_empty());
+                assert_eq!(config.bridge_flow, 0.9);
+                assert_eq!(config.internal_bridge_flow, expected);
+                let native = PrinterConfig::parse(&format!("{text}\nbridge_flow = 0.9")).unwrap();
+                assert_eq!(native.bridge_flow, 0.9);
+                assert_eq!(native.internal_bridge_flow, expected);
+            }
+            for bad in ["0", "9%", "151%", "-100%", "80"] {
+                let text = format!("{child} = {bad}");
+                assert!(PrinterConfig::parse(&text).is_err());
+                let (_, report) = PrinterConfig::from_preset(&Preset::parse(&text).unwrap());
+                assert!(!report.warnings().is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn internal_bridge_angle_never_overwrites_the_shared_direction() {
+        for (parent, child) in [
+            ("internal_bridge_angle", "orca_internal_bridge_angle"),
+            ("orca_internal_bridge_angle", "internal_bridge_angle"),
+        ] {
+            let base = Preset::parse(&format!("{parent} = 90\nbridge_angle = 45")).unwrap();
+            for (value, expected) in [("30", Some(30)), ("0", Some(0)), ("-1", None)] {
+                let text = format!("{child} = {value}");
+                let preset = Preset::parse(&text).unwrap().with_base(&base);
+                let (config, report) = PrinterConfig::from_preset(&preset);
+                assert!(report.is_complete());
+                assert_eq!(config.bridge_angle, 45.0);
+                assert_eq!(config.internal_bridge_angle, expected);
+                let native = PrinterConfig::parse(&text).unwrap();
+                assert_eq!(native.internal_bridge_angle, expected);
+                assert_eq!(native.bridge_angle, -1.0);
+            }
+            for bad in ["-2", "181", "45.5", "90%"] {
+                let text = format!("{child} = {bad}");
+                assert!(PrinterConfig::parse(&text).is_err());
+                let (_, report) = PrinterConfig::from_preset(&Preset::parse(&text).unwrap());
+                assert_eq!(report.gaps(), vec![(child, Intake::Unconverted)]);
+            }
+        }
+    }
+
+    #[test]
+    fn bridge_density_preserves_child_percentages_and_fractions() {
+        for (parent, child) in [
+            ("bridge_density", "orca_bridge_density"),
+            ("orca_bridge_density", "bridge_density"),
+        ] {
+            let base = Preset::parse(&format!("{parent} = 1")).unwrap();
+            for (value, expected) in [("50%", 0.5), ("1.25", 1.25), ("10%", 0.1)] {
+                let text = format!("{child} = {value}");
+                let preset = Preset::parse(&text).unwrap().with_base(&base);
+                let (config, report) = PrinterConfig::from_preset(&preset);
+                assert!(report.gaps().is_empty());
+                assert!(report.warnings().is_empty());
+                assert_eq!(config.bridge_density, expected);
+                assert_eq!(
+                    PrinterConfig::parse(&text).unwrap().bridge_density,
+                    expected
+                );
+            }
+            for bad in ["0", "126%", "50"] {
+                let text = format!("{child} = {bad}");
+                assert!(PrinterConfig::parse(&text).is_err());
+                let (_, report) = PrinterConfig::from_preset(&Preset::parse(&text).unwrap());
+                assert!(!report.warnings().is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn bridge_width_uses_the_final_nozzle_and_child_spelling() {
+        for (parent, child) in [
+            ("bridge_line_width", "orca_bridge_line_width"),
+            ("orca_bridge_line_width", "bridge_line_width"),
+        ] {
+            let base = Preset::parse(&format!("{parent} = 0.3")).unwrap();
+            for (value, expected) in [("125%", 0.6), ("0", 0.0), ("0.45", 0.45)] {
+                let text = format!("{child} = {value}\nnozzle_diameter = 0.48");
+                let preset = Preset::parse(&text).unwrap().with_base(&base);
+                let (config, report) = PrinterConfig::from_preset(&preset);
+                assert!(report.gaps().is_empty());
+                assert_eq!(config.bridge_line_width, expected);
+                assert_eq!(
+                    PrinterConfig::parse(&text).unwrap().bridge_line_width,
+                    expected
+                );
+            }
+            let bad = format!("{child} = -1%");
+            assert!(PrinterConfig::parse(&bad).is_err());
+            let (_, report) = PrinterConfig::from_preset(&Preset::parse(&bad).unwrap());
+            assert_eq!(report.gaps(), vec![(child, Intake::Unconverted)]);
         }
     }
 

@@ -125,6 +125,39 @@ fn ordinary_and_untapered_bridges_keep_their_extrusion_and_feed() {
 }
 
 #[test]
+fn internal_flow_replaces_only_the_base_multiplier_before_span_compensation() {
+    for name in PROFILES {
+        for relative in [true, false] {
+            let mut cfg = profile(name);
+            cfg.relative_e = relative;
+            cfg.bridge_flow = 0.9;
+            cfg.internal_bridge_flow = Some(0.8);
+            for (kind, label) in BRIDGES {
+                let mut control = cfg.clone();
+                control.internal_bridge_flow = None;
+                if kind == Kind::InternalBridge {
+                    control.bridge_flow = 0.8;
+                }
+                for span in [5., 30.] {
+                    let job = stroke(&cfg, kind, span).unwrap();
+                    let expected = stroke(&control, kind, span).unwrap();
+                    assert_eq!(
+                        emitted(&job.text, label, relative),
+                        emitted(&expected.text, label, relative)
+                    );
+                    let report = verify(&job.text, &cfg);
+                    assert!(report.ok(), "{name} {label} {span}: {:?}", report.errors);
+                }
+                assert!(matches!(
+                    stroke(&cfg, kind, 260.),
+                    Err(GcodeError::InvalidBridge { .. })
+                ));
+            }
+        }
+    }
+}
+
+#[test]
 fn just_below_the_cutoff_extrusion_is_positive_but_fails_width_verification() {
     for (name, e, f) in [(PROFILES[0], 0.05040, 960.), (PROFILES[1], 0.03210, 720.)] {
         let cfg = profile(name);

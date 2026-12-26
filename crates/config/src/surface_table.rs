@@ -20,7 +20,7 @@ pub struct Row {
     pub status: &'static str,
 }
 
-/// Every setting the surface carries (374), in name order.
+/// Every setting the surface carries (375), in name order.
 pub const ROWS: &[Row] = &[
     Row {
         name: "arc_fitting",
@@ -2548,6 +2548,14 @@ pub const ROWS: &[Row] = &[
         location: "Print",
         kind: "FloatOrPercentage",
         unit: "mm",
+        status: "applied",
+    },
+    Row {
+        name: "support_object_first_layer_gap",
+        hfw: "",
+        location: "Engine",
+        kind: "engine",
+        unit: "",
         status: "applied",
     },
     Row {

@@ -109,6 +109,8 @@ pub struct BridgeParams {
     pub width: f64,
     /// Forced bridge direction in degrees; `None` picks the best per layer.
     pub angle: Option<f64>,
+    /// Override over sparse fill: None uses the shared angle, zero scores directions.
+    pub internal_angle: Option<u8>,
     /// Longest span printed as a bridge, in millimetres; 0 means no limit.
     pub max_length: f64,
     /// Print two crossing strands across each gap before the fill lines.
@@ -122,8 +124,17 @@ impl BridgeParams {
             density: 1.0,
             width: w,
             angle: None,
+            internal_angle: None,
             max_length: 0.0,
             cross_hatch: false,
+        }
+    }
+
+    fn internal_direction(&self) -> Option<f64> {
+        match self.internal_angle {
+            None => self.angle,
+            Some(0) => None,
+            Some(deg) => Some(f64::from(deg % 180)),
         }
     }
 
@@ -549,6 +560,10 @@ fn pack(mask: &[bool]) -> Vec<u64> {
 impl SkinGrid {
     /// Builds a mask grid covering `regions` at resolution `res`.
     pub fn new(regions: &[Region], res: f64) -> SkinGrid {
+        Self::padded(regions, res, 0.0)
+    }
+
+    fn padded(regions: &[Region], res: f64, margin: f64) -> SkinGrid {
         let mut b = Bounds::empty();
         for r in regions {
             for ring in &r.rings {
@@ -560,7 +575,7 @@ impl SkinGrid {
         if b.is_empty() {
             b.add(V2::ZERO);
         }
-        let grid = Grid::covering(b.grown(2.0 * res), res);
+        let grid = Grid::covering(b.grown(2.0 * res + margin), res);
         SkinGrid {
             words: grid.len().div_ceil(64),
             grid,
@@ -697,7 +712,16 @@ impl<'a> MaskCache<'a> {
 
     /// Masks for layers `lo..=hi`.
     pub fn window(regions: &'a [Region], res: f64, lo: usize, hi: usize) -> MaskCache<'a> {
-        let grid = SkinGrid::new(regions, res);
+        Self::on_grid(regions, SkinGrid::new(regions, res), lo, hi)
+    }
+
+    /// Rebuild this mask window with extra room around the model for support.
+    pub fn padded(&self, margin: f64) -> MaskCache<'a> {
+        let grid = SkinGrid::padded(self.regions, self.grid.grid.h, margin);
+        Self::on_grid(self.regions, grid, self.lo, self.lo + self.masks.len() - 1)
+    }
+
+    fn on_grid(regions: &'a [Region], grid: SkinGrid, lo: usize, hi: usize) -> MaskCache<'a> {
         let hi = hi.min(regions.len().saturating_sub(1));
         let lo = lo.min(hi);
         let masks = (lo..=hi).map(|k| grid.packed(&regions[k])).collect();
@@ -2238,7 +2262,7 @@ pub fn infill_layer_with_below(
                 ..cx
             };
             let spacing = ip.bridge.spacing();
-            let candidates: Vec<f64> = match ip.bridge.angle {
+            let candidates: Vec<f64> = match ip.bridge.internal_direction() {
                 Some(deg) => vec![deg],
                 None => vec![0.0, 45.0, 90.0, 135.0],
             };
@@ -4168,6 +4192,18 @@ mod tests {
     /// family with twice the plastic. This walks the beads and refuses a cell two of
     /// them both claim (docs/BUGS.md, B-8: 601.6 mm and 657.0 mm of bead on bridge30's
     /// z = 16.2, 1840.0 and 2264.7 on overhang_span's).
+    #[test]
+    fn internal_direction_can_follow_reset_or_override_the_shared_angle() {
+        let mut params = BridgeParams::new(0.4);
+        params.angle = Some(45.0);
+        assert_eq!(params.internal_direction(), Some(45.0));
+        params.internal_angle = Some(0);
+        assert_eq!(params.internal_direction(), None);
+        params.internal_angle = Some(180);
+        assert_eq!(params.internal_direction(), Some(0.0));
+        assert_eq!(params.angle, Some(45.0));
+    }
+
     #[test]
     fn a_layer_bridges_each_cell_once() {
         let square = |x0: f64, y0: f64, x1: f64, y1: f64| {

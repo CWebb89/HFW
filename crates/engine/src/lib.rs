@@ -60,6 +60,8 @@ pub struct Settings {
     pub mode: Mode,
     /// Support settings; `None` skips support generation.
     pub support: Option<SupportParams>,
+    /// Resolved profile values for objects that enable support, even when the plate skips it.
+    pub profile_support: Option<SupportParams>,
     /// Infill settings; `None` skips infill entirely.
     pub infill: Option<InfillParams>,
     /// Generate walls on every Nth layer, plus the last. 1 means every layer.
@@ -193,6 +195,7 @@ impl Settings {
             mode: Mode::Hfw,
             infill: Some(InfillParams::new(w)),
             support: None,
+            profile_support: None,
             every: 1,
             metrics_res: None,
             keep_reference: true,
@@ -352,6 +355,7 @@ impl Settings {
             } else {
                 None
             };
+            ip.bridge.internal_angle = cfg.internal_bridge_angle;
             ip.bridge.max_length = cfg.max_bridge_length;
             ip.anchor = if cfg.infill_anchor >= 0.0 {
                 cfg.infill_anchor
@@ -361,11 +365,9 @@ impl Settings {
             ip.anchor_max = cfg.infill_anchor_max;
         }
         self.finish_infill();
-        self.support = if cfg.support {
-            Some(support_from(cfg))
-        } else {
-            None
-        };
+        let support = support_from(cfg);
+        self.profile_support = Some(support);
+        self.support = cfg.support.then_some(support);
     }
 
     fn wall_for_layer(&self, layer: &LayerSpec) -> WallParams {
@@ -507,6 +509,7 @@ fn support_from(cfg: &PrinterConfig) -> SupportParams {
     };
     sp.threshold_angle = cfg.support_threshold_angle;
     sp.xy_gap = cfg.support_xy_gap;
+    sp.first_layer_xy_gap = cfg.support_object_first_layer_gap;
     sp.z_gap = cfg.support_z_gap;
     sp.interface_layers = cfg.support_interface_layers;
     sp.density = if cfg.support_spacing >= 0.0 {
@@ -519,6 +522,8 @@ fn support_from(cfg: &PrinterConfig) -> SupportParams {
     } else {
         cfg.support_interface_density
     };
+    sp.bottom_interface_density = (cfg.support_bottom_interface_spacing >= 0.0)
+        .then(|| density_from_spacing(interface_width, cfg.support_bottom_interface_spacing));
     sp.on_build_plate_only = cfg.support_on_build_plate_only;
     sp.painted_only = cfg.support_painted_only;
     sp.min_area = cfg.support_min_area;
@@ -549,9 +554,11 @@ fn support_from(cfg: &PrinterConfig) -> SupportParams {
         cfg.support_interface_loops
     };
     sp.sheath = cfg.support_sheath;
+    sp.expansion = cfg.support_expansion;
     sp.first_layer_expansion = cfg.support_first_layer_expansion;
     sp.enforce_layers = cfg.support_enforce_layers;
     sp.bottom_interface_layers = cfg.support_bottom_interface_layers;
+    sp.bottom_follows_top = cfg.support_bottom_follows_top;
     sp.tree_angle_slow = cfg.support_tree_angle_slow;
     sp.tree_top_rate = cfg.support_tree_top_rate;
     sp.tree_double_wall = cfg.support_tree_double_wall;

@@ -3,9 +3,9 @@
  "version": 4,
  "generated_by": "tools/gen-settings-ledger.py",
  "counts": {
-  "settings": 374,
-  "applicable": 363,
-  "applied": 303,
+  "settings": 375,
+  "applicable": 364,
+  "applied": 304,
   "partial": 3,
   "missing": 57,
   "not_applicable": 11
@@ -4859,6 +4859,21 @@
    "source": "ConfigDefsFDM.cpp",
    "per_object": true,
    "label": "XY separation between an object and its support",
+   "full_label": ""
+  },
+  {
+   "name": "support_object_first_layer_gap",
+   "hfw": "",
+   "tier": "1",
+   "status": "applied",
+   "type": "engine",
+   "default": "\u2014",
+   "unit": "",
+   "location": "Engine",
+   "category": "Engine only",
+   "source": "crates/config/src/parse.rs",
+   "per_object": false,
+   "label": "",
    "full_label": ""
   },
   {
