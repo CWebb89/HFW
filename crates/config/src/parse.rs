@@ -63,6 +63,56 @@ fn percentage(key: &str, value: &str) -> Result<f64, ConfigError> {
     Ok(if plain > 1.0 { plain / 100.0 } else { plain })
 }
 
+/// Required contact with the preceding layer in automatic support mode.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SupportOverlap {
+    /// Absolute contact width in millimetres.
+    Millimetres(f64),
+    /// Fraction of the outermost extrusion width.
+    Fraction(f64),
+}
+
+impl Default for SupportOverlap {
+    fn default() -> Self {
+        Self::Fraction(0.5)
+    }
+}
+
+impl SupportOverlap {
+    /// Keep percentages relative until all object width overrides are known.
+    pub fn parse(value: &str) -> Result<Self, ConfigError> {
+        let key = "support_threshold_overlap";
+        let text = first_extruder(value);
+        let invalid = || ConfigError::OutOfRange {
+            key,
+            rule: "a non-negative distance or a percentage from 0% to 100%",
+            value: text.to_owned(),
+        };
+        if text.ends_with('%') {
+            let fraction = number(key, text)?;
+            if !(0.0..=1.0).contains(&fraction) {
+                return Err(invalid());
+            }
+            Ok(Self::Fraction(fraction))
+        } else {
+            let mm = distance(key, text.strip_suffix("mm").unwrap_or(text))?;
+            if mm < 0.0 {
+                return Err(invalid());
+            }
+            Ok(Self::Millimetres(mm))
+        }
+    }
+
+    /// Horizontal step that still leaves the requested contact width.
+    pub fn reach(self, outer_width: f64) -> f64 {
+        let contact = match self {
+            Self::Millimetres(mm) => mm,
+            Self::Fraction(share) => share * outer_width,
+        };
+        (outer_width - contact).max(0.0)
+    }
+}
+
 /// Read whole degrees for internal spans; -1 restores the shared bridge policy.
 pub fn parse_internal_bridge_angle(value: &str) -> Result<Option<u8>, ConfigError> {
     match value.trim().parse::<i16>() {
@@ -796,6 +846,9 @@ impl PrinterConfig {
                 }
             }
             "support_threshold_angle" => self.support_threshold_angle = number(key, value)?,
+            "support_threshold_overlap" => {
+                self.support_threshold_overlap = SupportOverlap::parse(value)?
+            }
             "support_xy_gap" => self.support_xy_gap = number(key, value)?,
             "support_object_first_layer_gap" => {
                 let gap = distance("support_object_first_layer_gap", value)?;
@@ -818,6 +871,9 @@ impl PrinterConfig {
             }
             "support_on_build_plate_only" => {
                 self.support_on_build_plate_only = boolean(key, value)?
+            }
+            "support_remove_small_overhang" => {
+                self.support_remove_small_overhang = boolean(key, value)?
             }
             "support_min_area" => self.support_min_area = number(key, value)?,
             "support_style" => {

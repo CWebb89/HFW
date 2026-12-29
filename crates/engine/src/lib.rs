@@ -62,6 +62,8 @@ pub struct Settings {
     pub support: Option<SupportParams>,
     /// Resolved profile values for objects that enable support, even when the plate skips it.
     pub profile_support: Option<SupportParams>,
+    /// Automatic support contact, resolved from the final object wall width.
+    pub support_threshold_overlap: hfw_config::SupportOverlap,
     /// Infill settings; `None` skips infill entirely.
     pub infill: Option<InfillParams>,
     /// Generate walls on every Nth layer, plus the last. 1 means every layer.
@@ -196,6 +198,7 @@ impl Settings {
             infill: Some(InfillParams::new(w)),
             support: None,
             profile_support: None,
+            support_threshold_overlap: hfw_config::SupportOverlap::default(),
             every: 1,
             metrics_res: None,
             keep_reference: true,
@@ -366,8 +369,17 @@ impl Settings {
         }
         self.finish_infill();
         let support = support_from(cfg);
+        self.support_threshold_overlap = cfg.support_threshold_overlap;
         self.profile_support = Some(support);
         self.support = cfg.support.then_some(support);
+    }
+
+    fn support_for_masks(&self) -> Option<SupportParams> {
+        let mut params = self.support?;
+        params.overlap_reach = self
+            .support_threshold_overlap
+            .reach(self.wall.outer_width());
+        Some(params)
     }
 
     fn wall_for_layer(&self, layer: &LayerSpec) -> WallParams {
@@ -526,7 +538,11 @@ fn support_from(cfg: &PrinterConfig) -> SupportParams {
         .then(|| density_from_spacing(interface_width, cfg.support_bottom_interface_spacing));
     sp.on_build_plate_only = cfg.support_on_build_plate_only;
     sp.painted_only = cfg.support_painted_only;
-    sp.min_area = cfg.support_min_area;
+    sp.min_area = if cfg.support_remove_small_overhang {
+        cfg.support_min_area
+    } else {
+        0.0
+    };
     sp.style = if cfg.support_style == "tree" {
         SupportStyle::Tree
     } else {
@@ -1473,7 +1489,7 @@ fn plan_regions(
 
     let heights: Vec<f64> = schedule.layers().iter().map(layer_height_mm).collect();
     let support_ms;
-    let supports = match (settings.support.as_ref(), cache.as_ref()) {
+    let supports = match (settings.support_for_masks(), cache.as_ref()) {
         (Some(sp), Some(cache)) => {
             let t = std::time::Instant::now();
             let whole;
@@ -1487,7 +1503,7 @@ fn plan_regions(
             let masks = hfw_support::Supports::build_with_paint(
                 shape,
                 support_cache,
-                sp,
+                &sp,
                 &heights,
                 support_paint,
             );

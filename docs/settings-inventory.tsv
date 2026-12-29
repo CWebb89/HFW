@@ -845,9 +845,9 @@ orca_support_multi_bed_types	unknown	-	app	process	Support	Support	bool	Print	-	
 orca_support_object_first_layer_gap	mapped	support_object_first_layer_gap	app,rename	process	Support	Advanced	double	Print	-	-	support_object_first_layer_gap	exact	-	mapped
 orca_support_object_skip_flush	unknown	-	app	process	Support	Support	bool	Print	-	-	support_object_skip_flush	exact	-	unknown
 orca_support_parallel_printheads	unknown	-	app	process	Support	Support	bool	Print	-	-	support_parallel_printheads	exact	-	unknown
-orca_support_remove_small_overhang	unknown	-	app	process	Support	Support	bool	Print	-	-	support_remove_small_overhang	exact	-	unknown
+orca_support_remove_small_overhang	mapped	support_remove_small_overhang	app,rename	process	Support	Support	bool	Print	-	-	support_remove_small_overhang	exact	-	mapped
 orca_support_style	unknown	-	app	process	Support	Support	EnumWrapper	Print	-	-	support_style	exact	candidate	unknown
-orca_support_threshold_overlap	unknown	-	app	process	Support	Support	FloatOrPercentage	Print	-	-	support_threshold_overlap	exact	-	unknown
+orca_support_threshold_overlap	mapped	support_threshold_overlap	app,rename	process	Support	Support	FloatOrPercentage	Print	-	-	support_threshold_overlap	exact	-	mapped
 orca_symmetric_infill_y_axis	unknown	-	app	process	Strength	Infill	bool	Print	-	-	symmetric_infill_y_axis	exact	-	unknown
 orca_thick_internal_bridges	mapped	thick_internal_bridges	app,rename	process	Quality	Bridging	bool	Print	-	-	thick_internal_bridges	exact	-	mapped
 orca_timelapse_type	unknown	-	app	process	Others	Special mode	int	Print	-	-	timelapse_type	exact	-	unknown
@@ -1192,11 +1192,11 @@ support_object_skip_flush	unknown	-	orca	-	-	-	-	-	-	-	orca_support_object_skip_
 support_object_xy_distance	mapped	support_xy_gap	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
 support_on_build_plate_only	mapped	support_on_build_plate_only	native,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
 support_parallel_printheads	unknown	-	orca	-	-	-	-	-	-	-	orca_support_parallel_printheads	prefix	-	unknown
-support_remove_small_overhang	unknown	-	orca	-	-	-	-	-	-	-	orca_support_remove_small_overhang	prefix	-	unknown
+support_remove_small_overhang	mapped	support_remove_small_overhang	native,orca	-	-	-	-	-	-	-	orca_support_remove_small_overhang	prefix	-	mapped
 support_speed	mapped	support_speed	native,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
 support_style	mapped	support_style	native,profile,orca	-	-	-	-	-	-	-	orca_support_style	prefix	-	mapped
 support_threshold_angle	mapped	support_threshold_angle	app,surface,native,profile,orca	process	Support	Support	engine	Engine	true	applied	-	exact	scope	mapped
-support_threshold_overlap	unknown	-	orca	-	-	-	-	-	-	-	orca_support_threshold_overlap	prefix	-	unknown
+support_threshold_overlap	mapped	support_threshold_overlap	native,orca	-	-	-	-	-	-	-	orca_support_threshold_overlap	prefix	-	mapped
 support_tip_diameter	mapped	support_tip_diameter	native	-	-	-	-	-	-	-	-	shared	-	mapped
 support_top_z_distance	mapped	support_z_gap	rename,profile,orca	-	-	-	-	-	-	-	-	shared	-	mapped
 support_tree_angle	mapped	support_branch_angle	app,surface,dialect,prusa	process	Support	Tree supports	double	Print	false	applied	-	exact	-	mapped

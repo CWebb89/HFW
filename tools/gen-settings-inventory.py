@@ -149,6 +149,12 @@ def summary(inputs, rows):
     by_key = {r["key"]: r for r in rows}
     panel = [r for r in rows if r["tab"] != "-"]
 
+    unknown = [r for r in panel if r["state"] == "unknown"]
+    unprefixed = [
+        by_key[r["key"].removeprefix("orca_")] for r in unknown
+        if r["key"].startswith("orca_") and r["key"].removeprefix("orca_") in by_key
+    ]
+
     def count(title, group, field="state"):
         totals = Counter(row[field] for row in group)
         numbers = [sum(totals.values()), *(totals[state] for state in STATES)]
@@ -183,6 +189,13 @@ def summary(inputs, rows):
             )))
     lines.extend([
         count("**All controls**", panel), "",
+        "### Why a desktop control can be unknown", "",
+        "The desktop can save a preset field even when HFW has no rule for that spelling. "
+        f"Of {len(unknown)} unknown panel keys, {len(unprefixed)} have an inventoried name "
+        "after removing `orca_`. This is a diagnostic comparison, not an alias rule. "
+        "Check units, scope and output before connecting controls.", "",
+        *table,
+        count("Without the app prefix", unprefixed, "intake"), "",
         "## Exported names and HFW inputs", "",
         "These sets overlap. A default FFF export includes metadata and can omit optional, "
         "vendor-specific and conditional settings. This is not a count of everything in either UI.", "",

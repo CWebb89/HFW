@@ -374,7 +374,7 @@ pub const ENGINE_NAMES: &[&str] = &[
     "z_offset",
 ];
 
-/// Dialect spellings that mean an engine setting: preset or panel name -> engine name (150).
+/// Dialect spellings that mean an engine setting: preset or panel name -> engine name (152).
 pub const RENAMES: &[(&str, &str)] = &[
     ("additional_fan_full_speed_layer", "full_fan_speed_layer"),
     (
@@ -496,6 +496,14 @@ pub const RENAMES: &[(&str, &str)] = &[
     (
         "orca_support_object_first_layer_gap",
         "support_object_first_layer_gap",
+    ),
+    (
+        "orca_support_remove_small_overhang",
+        "support_remove_small_overhang",
+    ),
+    (
+        "orca_support_threshold_overlap",
+        "support_threshold_overlap",
     ),
     ("orca_thick_internal_bridges", "thick_internal_bridges"),
     ("outer_wall_acceleration", "external_perimeter_acceleration"),
@@ -912,7 +920,7 @@ pub const PARTIAL: &[(&str, &str)] = &[
     ),
 ];
 
-/// Key names this crate's own profiles use (332), accepted as-is.
+/// Key names this crate's own profiles use (334), accepted as-is.
 pub const NATIVE: &[&str] = &[
     "arc_fitting",
     "arc_fitting_tolerance",
@@ -1200,9 +1208,11 @@ pub const NATIVE: &[&str] = &[
     "support_min_area",
     "support_object_first_layer_gap",
     "support_on_build_plate_only",
+    "support_remove_small_overhang",
     "support_speed",
     "support_style",
     "support_threshold_angle",
+    "support_threshold_overlap",
     "support_tip_diameter",
     "support_tree_angle_slow",
     "support_tree_branch_diameter_double_wall",

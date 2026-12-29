@@ -99,8 +99,10 @@ pub struct SupportParams {
     /// Longest span, in millimetres, that still counts as a bridge when
     /// [`SupportParams::skip_bridges`] is set; `0` means no limit.
     pub bridge_span: f64,
-    /// Steepest overhang that prints without support, in degrees from vertical.
+    /// Steepest self-supporting angle from vertical, or zero for overlap mode.
     pub threshold_angle: f64,
+    /// Maximum horizontal step in mm at zero angle, resolved from outer wall contact.
+    pub overlap_reach: f64,
     /// Clearance between support and part, horizontally, in millimetres.
     pub xy_gap: f64,
     /// Horizontal gap on the bed in millimetres; absent follows xy_gap.
@@ -162,6 +164,7 @@ impl SupportParams {
             skip_bridges: false,
             bridge_span: 0.0,
             threshold_angle: 60.0,
+            overlap_reach: w * 0.5,
             xy_gap: 0.35,
             first_layer_xy_gap: None,
             z_gap: 0.2,
@@ -201,7 +204,8 @@ impl SupportParams {
     fn validate(&self) -> bool {
         let unit = |v: f64| v.is_finite() && v >= 0.0;
         self.threshold_angle.is_finite()
-            && self.threshold_angle > 0.0
+            && self.threshold_angle >= 0.0
+            && unit(self.overlap_reach)
             && self.threshold_angle < 90.0
             && unit(self.xy_gap)
             && self
@@ -459,7 +463,11 @@ fn seed_masks(
             seeds.push(vec![0_u64; words]);
             continue;
         }
-        let reach = height_at(heights, k) * p.threshold_angle.to_radians().tan();
+        let reach = if p.threshold_angle == 0.0 {
+            p.overlap_reach
+        } else {
+            height_at(heights, k) * p.threshold_angle.to_radians().tan()
+        };
         let own = cache.own_bits(k);
         let below = cache.below_bits(k);
         let spread = dilate(&below, &grid.grid, reach, words);

@@ -114,6 +114,8 @@ pub fn native_for(name: &str) -> Option<&'static str> {
         "orca_support_bottom_interface_spacing" => Some("support_bottom_interface_spacing"),
         "orca_support_expansion" => Some("support_expansion"),
         "orca_support_object_first_layer_gap" => Some("support_object_first_layer_gap"),
+        "orca_support_remove_small_overhang" => Some("support_remove_small_overhang"),
+        "orca_support_threshold_overlap" => Some("support_threshold_overlap"),
         "orca_thick_internal_bridges" => Some("thick_internal_bridges"),
         "outer_wall_acceleration" => Some("outer_wall_accel"),
         "outer_wall_line_width" => Some("outer_wall_width"),

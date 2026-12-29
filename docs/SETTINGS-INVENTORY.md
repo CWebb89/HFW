@@ -14,7 +14,7 @@ Layout at `c19cc384c0f5` (app pin `a8d314b`), classified against this HFW tree, 
 | Process / Quality | 121 | 49 | 6 | 0 | 66 | 0 |
 | Process / Strength | 69 | 23 | 1 | 0 | 45 | 0 |
 | Process / Speed | 68 | 46 | 1 | 0 | 21 | 0 |
-| Process / Support | 64 | 38 | 2 | 2 | 22 | 0 |
+| Process / Support | 64 | 40 | 2 | 2 | 20 | 0 |
 | Process / Multimaterial | 65 | 3 | 0 | 23 | 34 | 5 |
 | Process / Others | 70 | 23 | 1 | 0 | 46 | 0 |
 | Filament / Filament | 24 | 24 | 0 | 0 | 0 | 0 |
@@ -28,7 +28,15 @@ Layout at `c19cc384c0f5` (app pin `a8d314b`), classified against this HFW tree, 
 | Printer / Multimaterial | 7 | 0 | 0 | 7 | 0 | 0 |
 | Printer / Machine G-code | 10 | 9 | 0 | 1 | 0 | 0 |
 | Printer / Notes | 2 | 2 | 0 | 0 | 0 | 0 |
-| **All controls** | 611 | 297 | 18 | 57 | 234 | 5 |
+| **All controls** | 611 | 299 | 18 | 57 | 232 | 5 |
+
+### Why a desktop control can be unknown
+
+The desktop can save a preset field even when HFW has no rule for that spelling. Of 232 unknown panel keys, 232 have an inventoried name after removing `orca_`. This is a diagnostic comparison, not an alias rule. Check units, scope and output before connecting controls.
+
+| Source | Names | Mapped | Partial | Recognised | Unknown | N/A |
+|---|---:|---:|---:|---:|---:|---:|
+| Without the app prefix | 232 | 6 | 0 | 23 | 203 | 0 |
 
 ## Exported names and HFW inputs
 
@@ -36,12 +44,12 @@ These sets overlap. A default FFF export includes metadata and can omit optional
 
 | Source | Names | Mapped | Partial | Recognised | Unknown | N/A |
 |---|---:|---:|---:|---:|---:|---:|
-| OrcaSlicer 2.5.3 | 737 | 227 | 13 | 122 | 375 | 0 |
+| OrcaSlicer 2.5.3 | 737 | 229 | 13 | 122 | 373 | 0 |
 | PrusaSlicer 2.9.8 | 344 | 256 | 16 | 65 | 7 | 0 |
 | HFW settings surface | 375 | 289 | 18 | 68 | 0 | 0 |
-| HFW native names | 332 | 316 | 16 | 0 | 0 | 0 |
+| HFW native names | 334 | 318 | 16 | 0 | 0 | 0 |
 | Historical Orca profile snapshot | 328 | 173 | 12 | 143 | 0 | 0 |
-| **Union of all sources** | 1355 | 524 | 22 | 193 | 616 | 0 |
+| **Union of all sources** | 1355 | 528 | 22 | 193 | 612 | 0 |
 
 Across the two exports, **946 unique names**: 347 match a panel key exactly, 243 match after removing the app prefix, 114 more share an HFW target with a panel key, and **242 have no such match**. These are lookup hints, not semantic equivalence.
 Filter export rows by `panel_match` (`exact`, `prefix`, `shared`, `none`) in that priority order.

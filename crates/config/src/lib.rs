@@ -47,7 +47,7 @@ pub use dialect::{
     ProjectSettings, LAYER_PLACEHOLDERS, START_PLACEHOLDERS,
 };
 pub use error::ConfigError;
-pub use parse::parse_internal_bridge_angle;
+pub use parse::{parse_internal_bridge_angle, SupportOverlap};
 
 /// G-code dialect the profile targets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -348,8 +348,10 @@ pub struct PrinterConfig {
     pub support_interface_speed: f64,
     /// Generate supports under overhangs.
     pub support: bool,
-    /// Steepest overhang printed without support, in degrees from vertical.
+    /// Steepest self-supporting angle from vertical; zero selects overlap instead.
     pub support_threshold_angle: f64,
+    /// Minimum overlap with the layer below when the threshold angle is zero.
+    pub support_threshold_overlap: SupportOverlap,
     /// Horizontal clearance between support and part, in millimetres.
     pub support_xy_gap: f64,
     /// Horizontal support clearance on the bed in mm; absent follows support_xy_gap.
@@ -376,6 +378,8 @@ pub struct PrinterConfig {
     /// Support only where the part is painted (`enforcers_only` in the dialect's
     /// spelling), rather than under every overhang.
     pub support_painted_only: bool,
+    /// Whether automatic support ignores patches smaller than `support_min_area`.
+    pub support_remove_small_overhang: bool,
     /// Smallest overhang patch worth supporting, in square millimetres.
     pub support_min_area: f64,
     /// Support body shape: `normal` or `tree`.
@@ -1191,6 +1195,7 @@ impl Default for PrinterConfig {
             support_interface_speed: 40.0,
             support: false,
             support_threshold_angle: 60.0,
+            support_threshold_overlap: SupportOverlap::default(),
             support_xy_gap: 0.35,
             support_object_first_layer_gap: None,
             support_z_gap: 0.2,
@@ -1202,6 +1207,7 @@ impl Default for PrinterConfig {
             support_interface_density: 0.8,
             support_on_build_plate_only: false,
             support_painted_only: false,
+            support_remove_small_overhang: true,
             support_min_area: 2.0,
             support_style: "normal".to_owned(),
             support_branch_angle: 40.0,

@@ -341,6 +341,23 @@ impl Preset {
                 "support_object_first_layer_gap" => {
                     merged.remove("orca_support_object_first_layer_gap")
                 }
+                "orca_support_remove_small_overhang" => {
+                    merged.remove("support_remove_small_overhang")
+                }
+                "support_remove_small_overhang" => {
+                    merged.remove("orca_support_remove_small_overhang")
+                }
+                "support_material_threshold"
+                | "support_threshold_angle"
+                | "support_material_angle"
+                | "support_angle" => {
+                    merged.remove("support_material_threshold");
+                    merged.remove("support_threshold_angle");
+                    merged.remove("support_material_angle");
+                    merged.remove("support_angle")
+                }
+                "orca_support_threshold_overlap" => merged.remove("support_threshold_overlap"),
+                "support_threshold_overlap" => merged.remove("orca_support_threshold_overlap"),
                 "orca_support_expansion" => merged.remove("support_expansion"),
                 "support_expansion" => merged.remove("orca_support_expansion"),
                 "orca_max_bridge_length" => merged.remove("max_bridge_length"),
@@ -1557,6 +1574,74 @@ accel_to_decel_enable = 1
                 let (_, report) = PrinterConfig::from_preset(&Preset::parse(&text).unwrap());
                 assert!(!report.gaps().is_empty() || !report.warnings().is_empty());
             }
+        }
+    }
+
+    #[test]
+    fn threshold_overlap_keeps_units_across_alias_overrides() {
+        let preset = Preset::parse("support_material_threshold = 0")
+            .unwrap()
+            .with_base(&Preset::parse("support_threshold_angle = 60").unwrap());
+        let (cfg, report) = PrinterConfig::from_preset(&preset);
+        assert!(report.is_complete());
+        assert_eq!(cfg.support_threshold_angle, 0.0);
+        assert_eq!(cfg.support_threshold_overlap.reach(0.5), 0.25);
+        for (parent, child) in [
+            (
+                "support_threshold_overlap",
+                "orca_support_threshold_overlap",
+            ),
+            (
+                "orca_support_threshold_overlap",
+                "support_threshold_overlap",
+            ),
+        ] {
+            let base = Preset::parse(&format!("{parent} = 0.15")).unwrap();
+            for (text, reach) in [("25%", 0.375), ("0.25mm", 0.25), ("0", 0.5), ("100%", 0.0)] {
+                let value = format!("{child} = {text}");
+                let preset = Preset::parse(&value).unwrap().with_base(&base);
+                let (cfg, report) = PrinterConfig::from_preset(&preset);
+                assert!(report.is_complete() && report.warnings().is_empty());
+                assert_eq!(cfg.support_threshold_overlap.reach(0.5), reach);
+                assert_eq!(
+                    PrinterConfig::parse(&value)
+                        .unwrap()
+                        .support_threshold_overlap,
+                    cfg.support_threshold_overlap
+                );
+            }
+            for bad in ["-1", "-1%", "101%", "NaN", "1%mm"] {
+                assert!(PrinterConfig::parse(&format!("{child} = {bad}")).is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn small_overhang_switch_preserves_the_inherited_cutoff() {
+        assert!(PrinterConfig::default().support_remove_small_overhang);
+        for (parent, child) in [
+            (
+                "support_remove_small_overhang",
+                "orca_support_remove_small_overhang",
+            ),
+            (
+                "orca_support_remove_small_overhang",
+                "support_remove_small_overhang",
+            ),
+        ] {
+            let base = Preset::parse(&format!("{parent} = 1\nsupport_min_area = 3.5")).unwrap();
+            let text = format!("{child} = 0");
+            let preset = Preset::parse(&text).unwrap().with_base(&base);
+            let (cfg, report) = PrinterConfig::from_preset(&preset);
+            assert!(report.is_complete() && report.warnings().is_empty());
+            assert!(!cfg.support_remove_small_overhang);
+            assert_eq!(cfg.support_min_area, 3.5);
+            assert!(
+                !PrinterConfig::parse(&text)
+                    .unwrap()
+                    .support_remove_small_overhang
+            );
+            assert!(PrinterConfig::parse(&format!("{child} = invalid")).is_err());
         }
     }
 

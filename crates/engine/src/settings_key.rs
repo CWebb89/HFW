@@ -107,6 +107,7 @@ pub const PER_OBJECT_KEYS: &[&str] = &[
     "support_interface_layers",
     "support_spacing",
     "support_threshold_angle",
+    "support_threshold_overlap",
     "support_xy_gap",
     "support_z_gap",
     "thin_walls",
@@ -357,6 +358,11 @@ impl Settings {
             "support_threshold_angle" => {
                 self.support_mut().threshold_angle = number(value).ok_or_else(|| refused(NUMBER))?
             }
+            "support_threshold_overlap" => {
+                self.support_threshold_overlap = hfw_config::SupportOverlap::parse(value)
+                    .map_err(|_| refused("a non-negative length or 0% to 100%"))?;
+                self.support_mut();
+            }
             "support_xy_gap" => {
                 self.support_mut().xy_gap = millimetres(value).ok_or_else(|| refused(LENGTH))?
             }
@@ -486,6 +492,13 @@ impl Settings {
             "infill_anchor_max" => decimal(self.infill_or(&name)?.anchor_max),
             "support" => flag(self.support.is_some()),
             "support_threshold_angle" => decimal(self.support_or(&name)?.threshold_angle),
+            "support_threshold_overlap" => {
+                self.support_or(&name)?;
+                match self.support_threshold_overlap {
+                    hfw_config::SupportOverlap::Fraction(share) => percent(share),
+                    hfw_config::SupportOverlap::Millimetres(mm) => decimal(mm),
+                }
+            }
             "support_xy_gap" => decimal(self.support_or(&name)?.xy_gap),
             "support_z_gap" => decimal(self.support_or(&name)?.z_gap),
             "support_interface_layers" => self.support_or(&name)?.interface_layers.to_string(),
@@ -679,6 +692,7 @@ mod tests {
         ("support_interface_layers", "2", "0"),
         ("support_spacing", "3", "0.5"),
         ("support_threshold_angle", "45", "0"),
+        ("support_threshold_overlap", "25%", "0.25"),
         ("support_xy_gap", "0.2", "0"),
         ("support_z_gap", "0.15", "0"),
         ("thin_walls", "1", "0"),
@@ -709,6 +723,24 @@ mod tests {
         for key in published {
             assert!(SAMPLE.iter().any(|(name, _, _)| name == key));
         }
+    }
+
+    #[test]
+    fn automatic_support_uses_the_final_object_wall_width() {
+        let mut settings = Settings::default();
+        settings.apply_key("support_threshold_angle", "0").unwrap();
+        settings
+            .apply_key("orca_support_threshold_overlap", "25%")
+            .unwrap();
+        settings.apply_key("outer_wall_width", "0.5").unwrap();
+        assert_eq!(settings.support_for_masks().unwrap().overlap_reach, 0.375);
+        settings
+            .apply_key("support_threshold_overlap", "0.25mm")
+            .unwrap();
+        assert_eq!(settings.support_for_masks().unwrap().overlap_reach, 0.25);
+        assert!(settings
+            .apply_key("support_threshold_overlap", "105%")
+            .is_err());
     }
 
     #[test]

@@ -403,6 +403,64 @@ end
 cmp -s "$tmp/span-panel-1.gcode" "$tmp/span-native-1.gcode"; or fail 'maximum bridge length aliases disagree'
 cmp -s "$tmp/span-base-1.gcode" "$tmp/span-reset-1.gcode"; or fail 'zero did not restore unlimited spans'
 
+section 'Automatic support overlap follows the outer wall; a positive angle takes precedence'
+printf '%s\n' 'support = 1' 'outer_wall_width = 0.5' 'support_threshold_angle = 0' >"$tmp/contact-auto.ini"
+printf '%s\n' 'inherits = contact-auto' 'orca_support_threshold_overlap = 0%' >"$tmp/contact-low.ini"
+printf '%s\n' 'inherits = contact-low' 'support_threshold_overlap = 0.25' >"$tmp/contact-mm.ini"
+printf '%s\n' 'inherits = contact-mm' 'orca_support_threshold_overlap = 50%' >"$tmp/contact-half.ini"
+printf '%s\n' 'inherits = contact-half' 'support_threshold_overlap = 100%' >"$tmp/contact-high.ini"
+printf '%s\n' 'inherits = contact-low' 'support_material_threshold = 60' >"$tmp/contact-angle-low.ini"
+printf '%s\n' 'inherits = contact-high' 'support_material_threshold = 60' >"$tmp/contact-angle-high.ini"
+for variant in low mm half high angle-low angle-high
+    set -l job "$tmp/contact-$variant"
+    for t in 1 8
+        env HFW_THREADS=$t $bin fixtures/sphere.stl --preset "$job.ini" --preset-strict \
+            --out-dir "$job-$t" --gcode "$job-$t.gcode" >"$job-$t.log" 2>&1
+        or fail "support overlap failed: $variant on $t thread(s)"
+    end
+    cmp -s "$job-1.gcode" "$job-8.gcode"; or fail "support overlap differs across threads: $variant"
+    $bin --check-gcode "$job-1.gcode" --preset "$job.ini" | grep -q 'verify RESULT PASS'
+    or fail "support overlap verification failed: $variant"
+end
+cmp -s "$tmp/contact-mm-1.gcode" "$tmp/contact-half-1.gcode"; or fail 'overlap does not follow outer width'
+cmp -s "$tmp/contact-angle-low-1.gcode" "$tmp/contact-angle-high-1.gcode"; or fail 'overlap displaced the angle'
+awk '
+    FNR == 1 { support = 0 }
+    /^;TYPE:/ { support = /^;TYPE:Support/ }
+    /^G1 X/ && support && $4 ~ /^E/ && substr($4,2)+0 > 0 { extrusion[FILENAME] += substr($4,2) }
+    END {
+        low = extrusion[ARGV[1]]
+        half = extrusion[ARGV[2]]
+        high = extrusion[ARGV[3]]
+        if (!(low > 0 && low < half && half < high)) exit 1
+    }
+' "$tmp/contact-low-1.gcode" "$tmp/contact-half-1.gcode" "$tmp/contact-high-1.gcode"
+or fail 'more required overlap did not increase support extrusion on the sphere'
+
+section 'Ignore small overhangs switches the support area filter without losing its cutoff'
+printf '%s\n' 'support = 1' 'support_min_area = 1000' >"$tmp/small-base.ini"
+printf '%s\n' 'inherits = small-base' 'orca_support_remove_small_overhang = 0' >"$tmp/small-off.ini"
+printf '%s\n' 'inherits = small-off' 'support_remove_small_overhang = 1' >"$tmp/small-reset.ini"
+printf '%s\n' 'inherits = small-base' 'support_min_area = 0' >"$tmp/small-zero.ini"
+for variant in base off reset zero
+    set -l job "$tmp/small-$variant"
+    for t in 1 8
+        env HFW_THREADS=$t $bin fixtures/overhang_span.stl --preset "$job.ini" --preset-strict \
+            --out-dir "$job-$t" --gcode "$job-$t.gcode" >"$job-$t.log" 2>&1
+        or fail "small overhang switch failed: $variant on $t thread(s)"
+    end
+    cmp -s "$job-1.gcode" "$job-8.gcode"; or fail "small overhang switch differs across threads: $variant"
+    $bin --check-gcode "$job-1.gcode" --preset "$job.ini" | grep -q 'verify RESULT PASS'
+    or fail "small overhang verification failed: $variant"
+    awk -v variant="$variant" '
+        /^;TYPE:/ { support = /^;TYPE:Support/ }
+        /^G1 X/ && support && $4 ~ /^E/ && substr($4,2)+0 > 0 { moves++ }
+        END { if ((moves > 0) != (variant == "off" || variant == "zero")) exit 1 }
+    ' "$job-1.gcode"; or fail "unexpected support extrusion for small overhang switch: $variant"
+end
+cmp -s "$tmp/small-off-1.gcode" "$tmp/small-zero-1.gcode"; or fail 'disabled filter differs from zero cutoff'
+cmp -s "$tmp/small-base-1.gcode" "$tmp/small-reset-1.gcode"; or fail 're-enabled filter lost its cutoff'
+
 section 'Normal support expansion and first-layer expansion are independent'
 printf '%s\n' 'support = 1' 'support_expansion = 0' >"$tmp/grow-base.ini"
 printf '%s\n' 'inherits = grow-base' 'orca_support_expansion = 2' >"$tmp/grow-wide.ini"

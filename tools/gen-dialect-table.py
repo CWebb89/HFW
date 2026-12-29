@@ -147,6 +147,8 @@ def main() -> int:
         "orca_support_bottom_interface_spacing": "support_bottom_interface_spacing",
         "orca_support_object_first_layer_gap": "support_object_first_layer_gap",
         "orca_support_expansion": "support_expansion",
+        "orca_support_threshold_overlap": "support_threshold_overlap",
+        "orca_support_remove_small_overhang": "support_remove_small_overhang",
         "orca_max_bridge_length": "max_bridge_length",
     }
     accepted = {

@@ -170,6 +170,28 @@ No reference slicer source is used.
   first must print the same file as enabling support in the profile and
   disabling it on the second.
 
+- **Ignore small overhangs**: `orca_support_remove_small_overhang` and
+  `support_remove_small_overhang` toggle HFW's existing connected-patch area
+  filter for automatic support. Omission keeps the filter enabled. Turning
+  it off bypasses `support_min_area` without overwriting the saved cutoff.
+  The “Ignore small overhangs” section of `fish scripts/test-hfw.fish` sets
+  the cutoff above the span fixture's overhang area, checks for support
+  extrusions with the filter off and compares against a zero cutoff. Turning
+  it back on must restore the original file. This tests HFW's area rule,
+  not equivalence to another slicer's definition of a small patch.
+
+- **Threshold overlap**: `orca_support_threshold_overlap` and
+  `support_threshold_overlap` set the required contact with the preceding
+  layer in millimetres or as a percentage of the final outer wall width.
+  Set `support_threshold_angle = 0` to use this rule (default contact: 50%).
+  Positive angles retain the existing layer-height rule. More contact than
+  a whole bead allows no horizontal step. HFW measures this on its support
+  mask grid, not by intersecting individual extrusion paths.
+  Run `fish scripts/test-hfw.fish`, section “Automatic support overlap”.
+  It compares support extrusion on the sphere, equivalent units, positive
+  angles and thread counts. The sphere can warn about incomplete support
+  and omit unrooted paths; the test checks the effect, not print readiness.
+
 ## What counts as evidence
 
 - For an app row, start with its literal key. Check the corresponding export
