@@ -518,191 +518,6 @@ impl JobTotals {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn untrimmed_skin_turns_do_not_retrace_an_internal_bridge() {
-        let row = |a, b, kind| Line {
-            pts: vec![a, b],
-            width: vec![0.4; 2],
-            closed: false,
-            kind,
-            flow: 1.0,
-            overhang: 0.0,
-            object: 0,
-        };
-        let skin = |x| row(V2::new(x, 0.0), V2::new(x + 0.31, 0.31), Kind::TopSolid);
-        let bridge = |y| row(V2::new(1.0, y), V2::new(-1.0, y), Kind::InternalBridge);
-        let mut rows = vec![skin(0.505), skin(0.0), bridge(-0.088)];
-        rows[0].pts.reverse();
-        for vertical in [false, true] {
-            let mut paths = rows.clone();
-            if vertical {
-                for p in paths.iter_mut().flat_map(|l| &mut l.pts) {
-                    *p = p.perp();
-                }
-            }
-            let expected = paths.clone();
-            connect_open_fills(&mut paths, 0.6);
-            assert_eq!(paths.len(), 3);
-            for (path, original) in paths.iter().zip(expected) {
-                assert_eq!(path.pts, original.pts);
-                assert_eq!(path.kind, original.kind);
-            }
-        }
-
-        let mut other_object = bridge(-0.088);
-        other_object.object = 1;
-        let end = row(
-            V2::new(0.54, -0.088),
-            V2::new(-1.0, -0.088),
-            Kind::InternalBridge,
-        );
-        let crossing = row(
-            V2::new(0.25, -1.0),
-            V2::new(0.25, 1.0),
-            Kind::InternalBridge,
-        );
-        for control in [bridge(-0.225), bridge(-0.14), end, crossing, other_object] {
-            rows[2] = control;
-            let mut paths = rows.clone();
-            connect_open_fills(&mut paths, 0.6);
-            assert_eq!(paths.len(), 2);
-            assert_eq!(paths[0].pts.len(), 4);
-        }
-    }
-
-    /// Two rows of a skin that meet end to end become one stroke, with the link trimmed
-    /// out of both ends so the join does not print the corner twice.
-    #[test]
-    fn two_fill_rows_that_meet_become_one_stroke() {
-        let row = |y: f64, left_to_right: bool| {
-            let (a, b) = if left_to_right {
-                (0.0, 10.0)
-            } else {
-                (10.0, 0.0)
-            };
-            Line {
-                pts: vec![V2::new(a, y), V2::new(b, y)],
-                width: vec![0.4, 0.4],
-                closed: false,
-                kind: Kind::TopSolid,
-                flow: 1.0,
-                overhang: 0.0,
-                object: 0,
-            }
-        };
-        let mut joined = vec![row(0.0, true), row(0.45, false)];
-        connect_open_fills(&mut joined, 0.6);
-        assert_eq!(joined.len(), 1, "the two rows are one stroke");
-        assert_eq!(joined[0].pts.len(), 4, "with the join segment between them");
-        assert_eq!(joined[0].width.len(), joined[0].pts.len());
-
-        let mut apart = vec![row(0.0, true), row(5.0, true)];
-        connect_open_fills(&mut apart, 0.6);
-        assert_eq!(apart.len(), 2, "rows five millimetres apart stay separate");
-
-        let mut same_side = vec![row(0.0, true), row(0.45, true)];
-        connect_open_fills(&mut same_side, 0.6);
-        assert_eq!(same_side.len(), 1, "a row whose far end meets is reversed");
-        assert!(
-            same_side[0].pts.last().unwrap().x < 1.0,
-            "and the stroke turns back, leaving the second row under the first"
-        );
-    }
-
-    fn layer() -> PlannedLayer {
-        let mut l = PlannedLayer {
-            index: 0,
-            bottom_z: 0.0,
-            slice_z: 0.1,
-            print_z: 0.2,
-            reference: vec![vec![
-                V2::new(0.0, 0.0),
-                V2::new(20.0, 0.0),
-                V2::new(20.0, 20.0),
-                V2::new(0.0, 20.0),
-            ]],
-            paths: vec![
-                Line {
-                    pts: vec![
-                        V2::new(0.2, 0.2),
-                        V2::new(19.8, 0.2),
-                        V2::new(19.8, 19.8),
-                        V2::new(0.2, 19.8),
-                    ],
-                    width: vec![0.4; 4],
-                    closed: true,
-                    kind: Kind::Side(0),
-                    flow: 1.0,
-                    overhang: 0.0,
-                    object: 0,
-                },
-                Line {
-                    pts: vec![V2::new(1.0, 5.0), V2::new(19.0, 5.0)],
-                    width: vec![0.4; 2],
-                    closed: false,
-                    kind: Kind::Infill,
-                    flow: 1.0,
-                    overhang: 0.0,
-                    object: 0,
-                },
-            ],
-            counts: LayerCounts::default(),
-            vase: false,
-            first: true,
-        };
-        l.recount();
-        l
-    }
-
-    #[test]
-    fn recount_separates_features() {
-        let l = layer();
-        assert_eq!(l.counts.walls, 1);
-        assert_eq!(l.counts.infill, 1);
-        assert_eq!(l.counts.starts_stops, 2);
-        assert!((l.counts.length - (4.0 * 19.6 + 18.0)).abs() < 1e-6);
-    }
-
-    #[test]
-    fn volume_follows_the_section_each_kind_deposits() {
-        let l = layer();
-        let wall = bead_area(0.4, 0.2) * 4.0 * 19.6;
-        let infill = 0.4 * 0.2 * 18.0;
-        assert!((l.counts.volume - (wall + infill)).abs() < 1e-6);
-        assert!(wall < 0.9 * 4.0 * 19.6 * 0.4 * 0.2);
-    }
-
-    #[test]
-    fn svg_contains_every_feature_and_the_reference() {
-        let svg = layer().to_svg();
-        assert!(svg.starts_with("<svg"));
-        assert!(svg.contains("#172638"));
-        assert!(svg.contains("#c8553d"));
-        assert!(svg.contains("fill-rule=\"evenodd\""));
-    }
-
-    #[test]
-    fn manifest_rows_have_one_column_per_header_field() {
-        let header = MANIFEST_HEADER.split(',').count();
-        assert_eq!(layer().manifest_row().split(',').count(), header);
-    }
-
-    #[test]
-    fn totals_accumulate_layers() {
-        let l = layer();
-        let mut t = JobTotals::default();
-        t.add(&l);
-        t.add(&l);
-        assert_eq!(t.layers, 2);
-        assert_eq!(t.layers_with_paths, 2);
-        assert!((t.volume - 2.0 * l.counts.volume).abs() < 1e-9);
-    }
-}
-
 /// A command the file has to run at a print height.
 ///
 /// This is the plate's timeline, not the profile's: a marker belongs to the job a
@@ -967,4 +782,189 @@ fn segment_distance(point: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
     let dy = ap[1] - ab[1] * t;
     let dz = ap[2] - ab[2] * t;
     (dx * dx + dy * dy + dz * dz).sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn untrimmed_skin_turns_do_not_retrace_an_internal_bridge() {
+        let row = |a, b, kind| Line {
+            pts: vec![a, b],
+            width: vec![0.4; 2],
+            closed: false,
+            kind,
+            flow: 1.0,
+            overhang: 0.0,
+            object: 0,
+        };
+        let skin = |x| row(V2::new(x, 0.0), V2::new(x + 0.31, 0.31), Kind::TopSolid);
+        let bridge = |y| row(V2::new(1.0, y), V2::new(-1.0, y), Kind::InternalBridge);
+        let mut rows = vec![skin(0.505), skin(0.0), bridge(-0.088)];
+        rows[0].pts.reverse();
+        for vertical in [false, true] {
+            let mut paths = rows.clone();
+            if vertical {
+                for p in paths.iter_mut().flat_map(|l| &mut l.pts) {
+                    *p = p.perp();
+                }
+            }
+            let expected = paths.clone();
+            connect_open_fills(&mut paths, 0.6);
+            assert_eq!(paths.len(), 3);
+            for (path, original) in paths.iter().zip(expected) {
+                assert_eq!(path.pts, original.pts);
+                assert_eq!(path.kind, original.kind);
+            }
+        }
+
+        let mut other_object = bridge(-0.088);
+        other_object.object = 1;
+        let end = row(
+            V2::new(0.54, -0.088),
+            V2::new(-1.0, -0.088),
+            Kind::InternalBridge,
+        );
+        let crossing = row(
+            V2::new(0.25, -1.0),
+            V2::new(0.25, 1.0),
+            Kind::InternalBridge,
+        );
+        for control in [bridge(-0.225), bridge(-0.14), end, crossing, other_object] {
+            rows[2] = control;
+            let mut paths = rows.clone();
+            connect_open_fills(&mut paths, 0.6);
+            assert_eq!(paths.len(), 2);
+            assert_eq!(paths[0].pts.len(), 4);
+        }
+    }
+
+    /// Two rows of a skin that meet end to end become one stroke, with the link trimmed
+    /// out of both ends so the join does not print the corner twice.
+    #[test]
+    fn two_fill_rows_that_meet_become_one_stroke() {
+        let row = |y: f64, left_to_right: bool| {
+            let (a, b) = if left_to_right {
+                (0.0, 10.0)
+            } else {
+                (10.0, 0.0)
+            };
+            Line {
+                pts: vec![V2::new(a, y), V2::new(b, y)],
+                width: vec![0.4, 0.4],
+                closed: false,
+                kind: Kind::TopSolid,
+                flow: 1.0,
+                overhang: 0.0,
+                object: 0,
+            }
+        };
+        let mut joined = vec![row(0.0, true), row(0.45, false)];
+        connect_open_fills(&mut joined, 0.6);
+        assert_eq!(joined.len(), 1, "the two rows are one stroke");
+        assert_eq!(joined[0].pts.len(), 4, "with the join segment between them");
+        assert_eq!(joined[0].width.len(), joined[0].pts.len());
+
+        let mut apart = vec![row(0.0, true), row(5.0, true)];
+        connect_open_fills(&mut apart, 0.6);
+        assert_eq!(apart.len(), 2, "rows five millimetres apart stay separate");
+
+        let mut same_side = vec![row(0.0, true), row(0.45, true)];
+        connect_open_fills(&mut same_side, 0.6);
+        assert_eq!(same_side.len(), 1, "a row whose far end meets is reversed");
+        assert!(
+            same_side[0].pts.last().unwrap().x < 1.0,
+            "and the stroke turns back, leaving the second row under the first"
+        );
+    }
+
+    fn layer() -> PlannedLayer {
+        let mut l = PlannedLayer {
+            index: 0,
+            bottom_z: 0.0,
+            slice_z: 0.1,
+            print_z: 0.2,
+            reference: vec![vec![
+                V2::new(0.0, 0.0),
+                V2::new(20.0, 0.0),
+                V2::new(20.0, 20.0),
+                V2::new(0.0, 20.0),
+            ]],
+            paths: vec![
+                Line {
+                    pts: vec![
+                        V2::new(0.2, 0.2),
+                        V2::new(19.8, 0.2),
+                        V2::new(19.8, 19.8),
+                        V2::new(0.2, 19.8),
+                    ],
+                    width: vec![0.4; 4],
+                    closed: true,
+                    kind: Kind::Side(0),
+                    flow: 1.0,
+                    overhang: 0.0,
+                    object: 0,
+                },
+                Line {
+                    pts: vec![V2::new(1.0, 5.0), V2::new(19.0, 5.0)],
+                    width: vec![0.4; 2],
+                    closed: false,
+                    kind: Kind::Infill,
+                    flow: 1.0,
+                    overhang: 0.0,
+                    object: 0,
+                },
+            ],
+            counts: LayerCounts::default(),
+            vase: false,
+            first: true,
+        };
+        l.recount();
+        l
+    }
+
+    #[test]
+    fn recount_separates_features() {
+        let l = layer();
+        assert_eq!(l.counts.walls, 1);
+        assert_eq!(l.counts.infill, 1);
+        assert_eq!(l.counts.starts_stops, 2);
+        assert!((l.counts.length - (4.0 * 19.6 + 18.0)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn volume_follows_the_section_each_kind_deposits() {
+        let l = layer();
+        let wall = bead_area(0.4, 0.2) * 4.0 * 19.6;
+        let infill = 0.4 * 0.2 * 18.0;
+        assert!((l.counts.volume - (wall + infill)).abs() < 1e-6);
+        assert!(wall < 0.9 * 4.0 * 19.6 * 0.4 * 0.2);
+    }
+
+    #[test]
+    fn svg_contains_every_feature_and_the_reference() {
+        let svg = layer().to_svg();
+        assert!(svg.starts_with("<svg"));
+        assert!(svg.contains("#172638"));
+        assert!(svg.contains("#c8553d"));
+        assert!(svg.contains("fill-rule=\"evenodd\""));
+    }
+
+    #[test]
+    fn manifest_rows_have_one_column_per_header_field() {
+        let header = MANIFEST_HEADER.split(',').count();
+        assert_eq!(layer().manifest_row().split(',').count(), header);
+    }
+
+    #[test]
+    fn totals_accumulate_layers() {
+        let l = layer();
+        let mut t = JobTotals::default();
+        t.add(&l);
+        t.add(&l);
+        assert_eq!(t.layers, 2);
+        assert_eq!(t.layers_with_paths, 2);
+        assert!((t.volume - 2.0 * l.counts.volume).abs() < 1e-9);
+    }
 }
